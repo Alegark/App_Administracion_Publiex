@@ -1,0 +1,33 @@
+.reports-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.report-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.report-card__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--brand-blue);
+  background: var(--brand-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.report-card h2 {
+  margin: var(--space-2) 0 0;
+  font-size: 1rem;
+}
+
+.report-card p {
+  margin: 0 0 var(--space-2);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}

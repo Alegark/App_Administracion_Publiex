@@ -1,0 +1,44 @@
+.publiex-metric {
+  display: grid;
+  gap: var(--space-1, 4px);
+}
+
+.publiex-metric__label {
+  color: var(--text-muted, #8b8795);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.publiex-metric__value {
+  color: var(--text-primary, #17151f);
+  line-height: 1.15;
+}
+
+.publiex-metric--lg .publiex-metric__value {
+  font-size: 1.75rem;
+}
+
+.publiex-metric--md .publiex-metric__value {
+  font-size: 1.25rem;
+}
+
+.publiex-metric__hint {
+  color: var(--text-secondary, #666272);
+  font-size: 0.8rem;
+}
+
+.publiex-metric--brand .publiex-metric__value {
+  color: var(--brand-blue, #240095);
+}
+
+.publiex-metric--success .publiex-metric__value {
+  color: var(--success, #178a4b);
+}
+
+.publiex-metric--warning .publiex-metric__value {
+  color: var(--warning, #b45309);
+}
+
+.publiex-metric--danger .publiex-metric__value {
+  color: var(--danger, #b42318);
+}

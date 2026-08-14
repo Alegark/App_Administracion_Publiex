@@ -1,0 +1,235 @@
+import { useState } from "react";
+
+import {
+  BarChart3,
+  Boxes,
+  CreditCard,
+  FileText,
+  Globe,
+  Home,
+  LayoutDashboard,
+  Megaphone,
+  MoreHorizontal,
+  Package,
+  Settings,
+  Users,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Drawer, SearchInput, ServiceStatusIndicator } from "@publiex/ui";
+
+import { Dashboard } from "../features/dashboard/Dashboard";
+import { CustomersPage } from "../features/customers/CustomersPage";
+import { MarketingPage } from "../features/marketing/MarketingPage";
+import { NewOrderPage } from "../features/orders/NewOrderPage";
+import { OrdersPage } from "../features/orders/OrdersPage";
+import { PaymentsPage } from "../features/payments/PaymentsPage";
+import { ProductsPage } from "../features/products/ProductsPage";
+import { QuotesPage } from "../features/quotes/QuotesPage";
+import { ReportsPage } from "../features/reports/ReportsPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
+import { WebPage } from "../features/web/WebPage";
+import { ModulePlaceholder } from "./ModulePlaceholder";
+import { QuickMenu } from "./QuickMenu";
+import { useCurrency } from "./currency-utils";
+import { useServiceHealth } from "./useServiceHealth";
+import "./App.css";
+import "../features/page.css";
+
+const NAV_GROUPS = [
+  { label: "Operación", items: ["Pedidos", "Cotizaciones", "Clientes"] },
+  { label: "Catálogo", items: ["Productos"] },
+  { label: "Comercial", items: ["Pagos", "Marketing"] },
+  { label: "Web", items: ["Página web"] },
+  { label: "Sistema", items: ["Informes", "Configuración"] },
+] as const;
+
+const NAV_ICONS: Record<string, LucideIcon> = {
+  Dashboard: LayoutDashboard,
+  Pedidos: Package,
+  Cotizaciones: FileText,
+  Clientes: Users,
+  Productos: Boxes,
+  Pagos: CreditCard,
+  Marketing: Megaphone,
+  "Página web": Globe,
+  Informes: BarChart3,
+  Configuración: Settings,
+};
+
+const MOBILE_PRIMARY = [
+  { id: "Dashboard", label: "Inicio", icon: Home },
+  { id: "Pedidos", label: "Pedidos", icon: Package },
+  { id: "Cotizaciones", label: "Cotizaciones", icon: FileText },
+  { id: "Clientes", label: "Clientes", icon: Users },
+] as const;
+
+export function App() {
+  const [active, setActive] = useState("Dashboard");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { currency, setCurrency } = useCurrency();
+  const serviceStatus = useServiceHealth();
+
+  const navigate = (module: string) => {
+    setActive(module);
+    setMoreOpen(false);
+  };
+
+  const goHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    navigate("Dashboard");
+  };
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Navegación principal">
+        <a className="brand" href="#inicio" onClick={goHome}>
+          Publiex
+        </a>
+        <nav className="nav-groups">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="nav-group">
+              <span className="nav-group__label">{group.label}</span>
+              {group.items.map((item) => {
+                const Icon = NAV_ICONS[item];
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`nav-item ${active === item ? "nav-item--active" : ""}`.trim()}
+                    aria-current={active === item ? "page" : undefined}
+                    onClick={() => navigate(item)}
+                  >
+                    {Icon ? <Icon size={17} strokeWidth={2} aria-hidden="true" /> : null}
+                    <span>{item}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="main-content" id="inicio">
+        <header className="topbar">
+          <div className="topbar__mobile-brand">
+            <a className="brand" href="#inicio" onClick={goHome}>
+              Publiex
+            </a>
+            <ServiceStatusIndicator status={serviceStatus} />
+          </div>
+          <SearchInput
+            className="topbar__search"
+            placeholder="Buscar cliente, pedido, teléfono, RIF..."
+            aria-label="Búsqueda global"
+          />
+          <div className="topbar__actions">
+            <ServiceStatusIndicator status={serviceStatus} className="topbar__sync-desktop" />
+            <div className="topbar__currency" role="group" aria-label="Cambiar moneda">
+              <button
+                type="button"
+                className={`topbar__currency-btn ${currency === "USD" ? "topbar__currency-btn--active" : ""}`.trim()}
+                aria-pressed={currency === "USD"}
+                onClick={() => setCurrency("USD")}
+              >
+                USD
+              </button>
+              <button
+                type="button"
+                className={`topbar__currency-btn ${currency === "VES" ? "topbar__currency-btn--active" : ""}`.trim()}
+                aria-pressed={currency === "VES"}
+                onClick={() => setCurrency("VES")}
+              >
+                BsF
+              </button>
+            </div>
+            <QuickMenu onNavigate={navigate} />
+          </div>
+        </header>
+
+        <div className="content">
+          {active === "Dashboard" ? (
+            <Dashboard onNavigate={navigate} />
+          ) : active === "Nuevo pedido" ? (
+            <NewOrderPage
+              mode="pedido"
+              onBack={() => navigate("Pedidos")}
+              onSaved={() => navigate("Pedidos")}
+            />
+          ) : active === "Nueva cotizacion" ? (
+            <NewOrderPage
+              mode="cotizacion"
+              onBack={() => navigate("Cotizaciones")}
+              onSaved={() => navigate("Cotizaciones")}
+            />
+          ) : active === "Pedidos" ? (
+            <OrdersPage onNavigate={navigate} />
+          ) : active === "Cotizaciones" ? (
+            <QuotesPage onNavigate={navigate} />
+          ) : active === "Clientes" ? (
+            <CustomersPage onNavigate={navigate} />
+          ) : active === "Productos" ? (
+            <ProductsPage />
+          ) : active === "Pagos" ? (
+            <PaymentsPage />
+          ) : active === "Marketing" ? (
+            <MarketingPage />
+          ) : active === "Página web" ? (
+            <WebPage />
+          ) : active === "Informes" ? (
+            <ReportsPage />
+          ) : active === "Configuración" ? (
+            <SettingsPage />
+          ) : (
+            <ModulePlaceholder module={active} onBack={() => navigate("Dashboard")} />
+          )}
+        </div>
+      </main>
+
+      <nav className="mobile-nav" aria-label="Navegación móvil">
+        {MOBILE_PRIMARY.map((item) => {
+          const isActive = active === item.id;
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              className={`mobile-nav__item ${isActive ? "mobile-nav__item--active" : ""}`.trim()}
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => navigate(item.id)}
+            >
+              <Icon size={20} strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="mobile-nav__item"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(true)}
+        >
+          <MoreHorizontal size={20} aria-hidden="true" />
+          <span>Más</span>
+        </button>
+      </nav>
+
+      <Drawer open={moreOpen} onClose={() => setMoreOpen(false)} title="Más">
+        <div className="more-grid">
+          {Object.entries(NAV_ICONS)
+            .filter(([name]) => !MOBILE_PRIMARY.some((item) => item.id === name))
+            .map(([name, Icon]) => (
+              <button
+                key={name}
+                type="button"
+                className={`more-grid__item ${active === name ? "more-grid__item--active" : ""}`.trim()}
+                onClick={() => navigate(name)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{name}</span>
+              </button>
+            ))}
+        </div>
+      </Drawer>
+    </div>
+  );
+}

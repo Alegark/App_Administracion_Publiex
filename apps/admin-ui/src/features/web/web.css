@@ -1,0 +1,142 @@
+.web-summary {
+  grid-template-columns: 1.2fr 1fr;
+}
+
+.web-rate {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.web-rate__value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.web-rate__value svg {
+  flex: none;
+  color: var(--success);
+}
+
+.web-rate__value strong {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.web-rate__value span {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.web-publication {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+
+.web-publication dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.web-publication dd {
+  margin: 2px 0 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.web-banners__row {
+  grid-template-columns: 56px minmax(0, 1.4fr) 120px minmax(120px, 0.6fr);
+}
+
+.web-banners__media {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 40px;
+  color: var(--brand-blue);
+  background: var(--brand-subtle);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 1100px) {
+  .web-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .web-rate .page__panel-head {
+    flex-wrap: wrap;
+  }
+
+  .web-rate .page__panel-head h2 {
+    overflow-wrap: normal;
+    min-width: 0;
+  }
+
+  .web-rate__value strong {
+    white-space: nowrap;
+  }
+
+  .web-banners__row {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-2);
+  }
+
+  .web-banners__media {
+    width: 48px;
+    height: 36px;
+  }
+
+  .web-banners__row .data-row__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 900px) {
+  .page__panel:has(.web-publication) {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .page__panel:has(.web-publication) .page__panel-head {
+    margin-bottom: 0;
+  }
+
+  .web-publication {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .web-publication > div {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+  }
+
+  .web-publication dt {
+    font-size: 0.72rem;
+  }
+
+  .web-publication dd {
+    font-size: 1.15rem;
+  }
+
+  .page__panel:has(.web-publication) > .publiex-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .web-rate__value strong {
+    font-size: 1.25rem;
+  }
+}

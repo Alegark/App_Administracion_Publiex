@@ -1,0 +1,15 @@
+node_modules
+.review-shots
+.pnpm-store
+dist
+target
+coverage
+docs
+Exportacion_Datos
+README.md
+ROADMAP.md
+SPECS.md
+STYLE.md
+AGENTS.md
+pnpm-lock.yaml
+*.tsbuildinfo

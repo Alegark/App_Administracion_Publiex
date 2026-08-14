@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/admin-ui/src-tauri",
+    "crates/publiex-backup",
+    "crates/publiex-core",
+    "crates/publiex-db",
+    "crates/publiex-documents",
+    "crates/publiex-email",
+    "crates/publiex-security",
+    "crates/publiex-server",
+    "crates/publiex-sync",
+]
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+rust-version = "1.85"
+version = "0.0.0"
+
+[workspace.dependencies]
+publiex-backup = { path = "crates/publiex-backup" }
+publiex-core = { path = "crates/publiex-core" }
+publiex-db = { path = "crates/publiex-db" }
+publiex-documents = { path = "crates/publiex-documents" }
+publiex-email = { path = "crates/publiex-email" }
+publiex-security = { path = "crates/publiex-security" }
+publiex-server = { path = "crates/publiex-server" }
+publiex-sync = { path = "crates/publiex-sync" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+

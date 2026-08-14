@@ -1,0 +1,157 @@
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.product-card__media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  color: var(--brand-blue);
+  background: var(--brand-subtle);
+}
+
+.product-card__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.product-card__badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.product-card__body h2 {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+
+.product-card__body p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.product-card__web {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding-top: var(--space-1);
+}
+
+.product-card__web .publiex-switch__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.product-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+
+.product-card__footer strong {
+  font-size: 1.02rem;
+}
+
+.product-card__free {
+  color: var(--success);
+}
+
+.product-card__footer span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+.product-card__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.product-card__button {
+  flex: 1;
+}
+
+@media (max-width: 900px) {
+  .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .product-card__actions {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 700px) {
+  .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .product-card__media {
+    aspect-ratio: auto;
+    height: 92px;
+  }
+
+  .product-card__body {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .product-card__body h2 {
+    font-size: 0.9rem;
+  }
+
+  .product-card__web {
+    min-height: 24px;
+  }
+
+  .product-card__web .publiex-switch__label {
+    display: none;
+  }
+
+  .product-card__footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .product-card__footer span {
+    text-align: left;
+  }
+
+  .product-card__actions {
+    flex-direction: row;
+    margin-top: var(--space-1);
+  }
+
+  .product-card__button {
+    min-height: 36px;
+  }
+}

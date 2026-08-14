@@ -1,0 +1,6 @@
+.publiex-card {
+  padding: var(--space-4, 16px);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e7e5ec);
+  border-radius: var(--radius-md, 10px);
+}

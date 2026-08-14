@@ -1,0 +1,25 @@
+.publiex-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--border, #e7e5ec);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--text-primary, #17151f);
+  background: var(--brand-white, #ffffff);
+  resize: vertical;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-out, ease-out),
+    box-shadow var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.publiex-textarea:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue, #240095) 24%, transparent);
+  outline-offset: 0;
+  border-color: var(--brand-blue, #240095);
+  box-shadow: 0 0 0 1px var(--brand-blue, #240095);
+}
+
+.publiex-textarea--error,
+.publiex-textarea--error:focus-visible {
+  border-color: var(--danger, #b42318);
+}

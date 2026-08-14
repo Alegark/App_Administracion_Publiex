@@ -1,0 +1,42 @@
+.publiex-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.publiex-badge--brand {
+  color: var(--brand-blue, #240095);
+  background: var(--brand-subtle, #f0edff);
+}
+
+.publiex-badge--neutral {
+  color: var(--text-secondary, #666272);
+  background: var(--surface-subtle, #f8f9fc);
+  border: 1px solid var(--border, #e7e5ec);
+}
+
+.publiex-badge--success {
+  color: var(--success, #178a4b);
+  background: var(--success-subtle, #e7f6ee);
+}
+
+.publiex-badge--warning {
+  color: var(--warning, #b45309);
+  background: var(--warning-subtle, #fdf1e3);
+}
+
+.publiex-badge--danger {
+  color: var(--danger, #b42318);
+  background: var(--danger-subtle, #fdeceb);
+}
+
+.publiex-badge--info {
+  color: var(--info, #1d4ed8);
+  background: var(--info-subtle, #e9eefc);
+}

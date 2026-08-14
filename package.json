@@ -1,0 +1,38 @@
+{
+  "name": "publiex-administrativo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @publiex/admin-ui --filter @publiex/api-worker dev",
+    "dev:ui": "pnpm --filter @publiex/admin-ui dev",
+    "dev:worker": "pnpm --filter @publiex/api-worker dev",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "build": "pnpm -r --workspace-concurrency=1 --if-present build",
+    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present test",
+    "scan:bundle": "node scripts/scan-browser-bundle.mjs",
+    "verify:structure": "node scripts/verify-structure.mjs",
+    "check": "pnpm verify:structure && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm scan:bundle"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-prettier": "^10.0.0",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "eslint-plugin-react-refresh": "^0.4.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^4.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "publiex-db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+publiex-core.workspace = true
+turso = "=0.7.2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

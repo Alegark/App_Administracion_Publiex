@@ -1,0 +1,42 @@
+.publiex-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md, 10px);
+  color: var(--text-secondary, #666272);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out, ease-out),
+    color var(--motion-fast, 150ms) var(--ease-out, ease-out),
+    transform var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.publiex-icon-button:hover {
+  background: var(--surface-subtle, #f8f9fc);
+  color: var(--text-primary, #17151f);
+}
+
+.publiex-icon-button:active {
+  transform: translateY(1px);
+}
+
+.publiex-icon-button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue, #240095) 28%, transparent);
+  outline-offset: 2px;
+}
+
+.publiex-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 800px) {
+  .publiex-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}

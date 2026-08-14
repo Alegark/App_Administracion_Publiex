@@ -1,0 +1,45 @@
+.publiex-service-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #e7e5ec);
+  border-radius: 999px;
+  color: var(--text-secondary, #666272);
+  background: var(--surface, #ffffff);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.publiex-service-status__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--text-muted, #8b8795);
+}
+
+.publiex-service-status--available .publiex-service-status__dot {
+  background: var(--success, #178a4b);
+}
+
+.publiex-service-status--checking .publiex-service-status__dot {
+  background: var(--warning, #b45309);
+  animation: publiex-service-pulse 1.6s var(--ease-out, ease-out) infinite;
+}
+
+.publiex-service-status--degraded .publiex-service-status__dot,
+.publiex-service-status--offline .publiex-service-status__dot {
+  background: var(--danger, #b42318);
+}
+
+@keyframes publiex-service-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

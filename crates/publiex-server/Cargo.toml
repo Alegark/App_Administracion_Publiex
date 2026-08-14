@@ -1,0 +1,11 @@
+[package]
+name = "publiex-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+publiex-core.workspace = true
+serde.workspace = true
+

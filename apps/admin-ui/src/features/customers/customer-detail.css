@@ -1,0 +1,259 @@
+.customer-detail {
+  gap: var(--space-4);
+}
+
+.customer-detail__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.customer-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.customer-detail__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.customer-detail__avatar {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--brand-blue);
+  background: var(--brand-subtle);
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.customer-detail__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.customer-detail__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.customer-detail__metrics > div {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.customer-detail__metrics span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.customer-detail__metrics strong {
+  font-size: 1.2rem;
+}
+
+.customer-detail__ok {
+  color: var(--success);
+  font-size: 0.95rem !important;
+}
+
+.customer-detail__stale {
+  color: var(--warning);
+}
+
+.customer-detail__tab {
+  min-width: 0;
+}
+
+.customer-activity__row,
+.customer-list__row {
+  grid-template-columns: minmax(170px, 1fr) minmax(280px, 1.4fr) 150px;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.data-list__head.customer-activity__row > span:nth-child(2),
+.data-list__head.customer-activity__row > span:nth-child(3) {
+  text-align: right;
+}
+
+.data-list__head.customer-list__row > span:last-child {
+  text-align: right;
+}
+
+.data-list__head.customer-list__row > span:nth-child(2) {
+  text-align: right;
+}
+
+.customer-list__row > .data-row__main:nth-child(2) {
+  justify-items: end;
+  text-align: right;
+}
+
+.customer-activity__row {
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.customer-activity__row > .data-row__main:nth-child(2) {
+  text-align: right;
+}
+
+.customer-activity__row > .data-row__main:nth-child(2) strong {
+  display: block;
+}
+
+.customer-activity__row > .data-row__main:nth-child(2) .data-row__hint {
+  display: block;
+  white-space: nowrap;
+}
+
+.customer-activity__row .data-row__actions {
+  justify-content: flex-end;
+}
+
+.customer-detail__tab [aria-label="Resumen del cliente"],
+.customer-detail__tab [aria-label="Pedidos del cliente"],
+.customer-detail__tab [aria-label="Pagos del cliente"] {
+  max-width: 920px;
+}
+
+.customer-payments__row {
+  grid-template-columns: minmax(0, 1.4fr) 120px 110px 150px;
+}
+
+.customer-payments__row > .data-row__cell[data-label="Monto"] strong {
+  color: var(--brand-blue);
+  font-size: 1.05rem;
+}
+
+.data-list__head.customer-payments__row > span:nth-child(3),
+.customer-payments__row > .data-row__cell:nth-child(3) {
+  text-align: right;
+}
+
+.customer-detail__data {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.customer-detail__data > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.customer-detail__data > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.customer-detail__data dt {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.customer-detail__data dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.customer-detail__empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 1100px) {
+  .customer-detail__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .customer-detail__actions {
+    width: 100%;
+  }
+
+  .customer-detail__actions .publiex-button {
+    flex: 1 1 auto;
+  }
+
+  .customer-detail__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .customer-activity__row,
+  .customer-list__row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .customer-payments__row {
+    margin-bottom: var(--space-2);
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .customer-payments__row:last-child {
+    margin-bottom: 0;
+  }
+
+  .customer-payments__row > .data-row__main:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .customer-payments__row > .data-row__main:first-child strong {
+    color: var(--brand-blue);
+    font-size: 0.98rem;
+  }
+
+  .customer-payments__row > .data-row__main:first-child .data-row__hint {
+    margin-left: auto;
+  }
+
+  .customer-payments__row > .data-row__cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .customer-payments__row > .data-row__cell::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+}

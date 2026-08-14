@@ -1,0 +1,62 @@
+.publiex-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  cursor: pointer;
+}
+
+.publiex-checkbox__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.publiex-checkbox__box {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-strong, #d4d0dc);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--brand-white, #ffffff);
+}
+
+.publiex-checkbox__input:checked + .publiex-checkbox__box {
+  border-color: var(--brand-blue, #240095);
+  background: var(--brand-blue, #240095);
+}
+
+.publiex-checkbox__input:checked + .publiex-checkbox__box::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 5px;
+  height: 9px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.publiex-checkbox__input:focus-visible + .publiex-checkbox__box {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue, #240095) 28%, transparent);
+  outline-offset: 2px;
+}
+
+.publiex-checkbox__input:disabled + .publiex-checkbox__box {
+  opacity: 0.55;
+}
+
+.publiex-checkbox__label {
+  color: var(--text-primary, #17151f);
+  font-size: 0.925rem;
+}
+
+@media (max-width: 800px) {
+  .publiex-checkbox {
+    min-height: 44px;
+  }
+}
