@@ -33,6 +33,24 @@
   font-weight: 600;
 }
 
+.quick-create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.quick-create__type {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.quick-create__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 @media (max-width: 1100px) {
   .customers-list__row {
     grid-template-columns: 1fr !important;

@@ -31,9 +31,29 @@ import { WebPage } from "../features/web/WebPage";
 import { ModulePlaceholder } from "./ModulePlaceholder";
 import { QuickMenu } from "./QuickMenu";
 import { useCurrency } from "./currency-utils";
+import { useSession, type SessionStatus } from "./useSession";
 import { useServiceHealth } from "./useServiceHealth";
 import "./App.css";
 import "../features/page.css";
+
+const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
+  checking: "Verificando sesión",
+  authorized: "Sesión activa",
+  unauthorized: "Sesión no validada",
+};
+
+function SessionStatusIndicator({ status }: { status: SessionStatus }) {
+  return (
+    <span
+      className={`session-status session-status--${status}`.trim()}
+      role="status"
+      aria-live="polite"
+    >
+      <span className="session-status__dot" aria-hidden="true" />
+      <span>{SESSION_STATUS_LABELS[status]}</span>
+    </span>
+  );
+}
 
 const NAV_GROUPS = [
   { label: "Operación", items: ["Pedidos", "Cotizaciones", "Clientes"] },
@@ -67,6 +87,7 @@ export function App() {
   const [active, setActive] = useState("Dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
   const { currency, setCurrency } = useCurrency();
+  const session = useSession();
   const serviceStatus = useServiceHealth();
 
   const navigate = (module: string) => {
@@ -115,7 +136,10 @@ export function App() {
             <a className="brand" href="#inicio" onClick={goHome}>
               Publiex
             </a>
-            <ServiceStatusIndicator status={serviceStatus} />
+            <div className="topbar__mobile-status">
+              <ServiceStatusIndicator status={serviceStatus} />
+              <SessionStatusIndicator status={session.status} />
+            </div>
           </div>
           <SearchInput
             className="topbar__search"
@@ -124,6 +148,7 @@ export function App() {
           />
           <div className="topbar__actions">
             <ServiceStatusIndicator status={serviceStatus} className="topbar__sync-desktop" />
+            <SessionStatusIndicator status={session.status} />
             <div className="topbar__currency" role="group" aria-label="Cambiar moneda">
               <button
                 type="button"

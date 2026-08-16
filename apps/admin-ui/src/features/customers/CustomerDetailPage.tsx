@@ -1,39 +1,43 @@
 import { useState } from "react";
 
 import { Badge, Button, Tabs, useToast } from "@publiex/ui";
+import type { Customer } from "@publiex/api-contract";
 import { ArrowLeft, FileText, Mail, MessageCircle, PackagePlus, Phone } from "lucide-react";
 
-import { MoneyText } from "../../app/currency";
-import { orders } from "../orders/orders-data";
-import { payments } from "../payments/payments-data";
-import type { CustomerRow } from "./customers-data";
+import { customerDisplayName } from "./useCustomers";
 import "./customer-detail.css";
 
 interface CustomerDetailPageProps {
-  customer: CustomerRow;
+  customer: Customer;
   onBack: () => void;
   onNavigate: (module: string) => void;
 }
 
-type CustomerTab = "resumen" | "pedidos" | "pagos" | "datos" | "notas";
+type CustomerTab = "resumen" | "pedidos" | "cotizaciones" | "pagos" | "datos" | "notas";
 
 const TABS = [
   { id: "resumen", label: "Resumen" },
   { id: "pedidos", label: "Pedidos" },
+  { id: "cotizaciones", label: "Cotizaciones" },
   { id: "pagos", label: "Pagos" },
   { id: "datos", label: "Datos" },
   { id: "notas", label: "Notas" },
 ] as const;
 
+function typeLabel(customer: Customer): string {
+  return customer.type === "empresa" ? "Empresa" : "Persona";
+}
+
 export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDetailPageProps) {
   const { toast } = useToast();
-  const [tab, setTab] = useState<CustomerTab>("resumen");
+  const [tab, setTab] = useState<CustomerTab>("datos");
+  const displayName = customerDisplayName(customer);
 
-  const firstWord = customer.name.split(" ")[0] ?? "";
-  const customerOrders = orders
-    .filter((order) => order.customer.toLowerCase().includes(firstWord.toLowerCase()))
-    .slice(0, 5);
-  const customerPayments = payments.slice(0, 3);
+  const emptyTab = (message: string) => (
+    <section className="page__panel" aria-label={message}>
+      <p className="customer-detail__empty">{message}</p>
+    </section>
+  );
 
   return (
     <div className="page customer-detail">
@@ -42,17 +46,17 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
           <ArrowLeft size={15} aria-hidden="true" />
           Volver
         </Button>
-        <Badge tone={customer.type === "Empresa" ? "info" : "neutral"}>{customer.type}</Badge>
+        <Badge tone={customer.type === "empresa" ? "info" : "neutral"}>{typeLabel(customer)}</Badge>
       </div>
 
       <header className="customer-detail__header">
         <div className="customer-detail__identity">
           <div className="customer-detail__avatar" aria-hidden="true">
-            {customer.name.charAt(0)}
+            {displayName.charAt(0)}
           </div>
           <div className="page__heading">
-            <h1>{customer.name}</h1>
-            <p>{customer.phone}</p>
+            <h1>{displayName}</h1>
+            <p>{customer.phone ?? "Sin teléfono"}</p>
           </div>
         </div>
         <div className="customer-detail__actions">
@@ -67,7 +71,7 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => toast(`Abriendo WhatsApp con ${customer.name} (demo local).`, "info")}
+            onClick={() => toast(`Abriendo WhatsApp con ${displayName} (demo local).`, "info")}
           >
             <MessageCircle size={15} aria-hidden="true" />
             WhatsApp
@@ -75,7 +79,7 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => toast(`Abriendo correo para ${customer.name} (demo local).`, "info")}
+            onClick={() => toast(`Abriendo correo para ${displayName} (demo local).`, "info")}
           >
             <Mail size={15} aria-hidden="true" />
             Correo
@@ -86,25 +90,19 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
       <section className="customer-detail__metrics" aria-label="Métricas del cliente">
         <div>
           <span>Comprado</span>
-          <strong>
-            <MoneyText value={customer.purchased} />
-          </strong>
+          <strong>—</strong>
         </div>
         <div>
           <span>Pedidos</span>
-          <strong>{customer.orders}</strong>
+          <strong>0</strong>
         </div>
         <div>
           <span>Saldo</span>
-          <strong className={customer.balance === "$0" ? "customer-detail__ok" : ""}>
-            {customer.balance === "$0" ? "Sin saldo" : <MoneyText value={customer.balance} />}
-          </strong>
+          <strong className="customer-detail__ok">Sin saldo</strong>
         </div>
         <div>
           <span>Última compra</span>
-          <strong className={customer.stale ? "customer-detail__stale" : ""}>
-            {customer.lastPurchase}
-          </strong>
+          <strong>—</strong>
         </div>
       </section>
 
@@ -117,121 +115,13 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
 
       <div className="customer-detail__tab">
         {tab === "resumen" ? (
-          <section className="page__panel" aria-label="Resumen del cliente">
-            <div className="page__panel-head">
-              <h2>Actividad reciente</h2>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => toast("Ficha ampliada disponible próximamente (demo).", "info")}
-              >
-                Ver historial
-              </Button>
-            </div>
-            <div className="data-list__head customer-activity__row" aria-hidden="true">
-              <span>Pedido</span>
-              <span>Total y pago</span>
-              <span>Estado</span>
-            </div>
-            <ul className="data-list">
-              {customerOrders.map((order) => (
-                <li key={order.id} className="data-list__row customer-activity__row">
-                  <div className="data-row__main">
-                    <strong>{order.id}</strong>
-                    <span className="data-row__hint">{order.created}</span>
-                  </div>
-                  <div className="data-row__main">
-                    <strong>
-                      <MoneyText value={order.total} />
-                    </strong>
-                    <span className="data-row__hint">
-                      Pagado <MoneyText value={order.paid} />
-                    </span>
-                    <span className="data-row__hint">
-                      Pendiente <MoneyText value={order.balance} />
-                    </span>
-                  </div>
-                  <div className="data-row__actions">
-                    <Badge tone={order.status === "pendiente" ? "warning" : "success"}>
-                      {order.status === "pendiente" ? "Pendiente" : "Pagado"}
-                    </Badge>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          emptyTab("Aún no hay actividad para este cliente.")
         ) : tab === "pedidos" ? (
-          <section className="page__panel" aria-label="Pedidos del cliente">
-            <div className="page__panel-head">
-              <h2>Pedidos</h2>
-              <Badge tone="neutral">{customerOrders.length} recientes</Badge>
-            </div>
-            <div className="data-list__head customer-list__row" aria-hidden="true">
-              <span>Pedido</span>
-              <span>Total y productos</span>
-              <span>Acciones</span>
-            </div>
-            <ul className="data-list">
-              {customerOrders.map((order) => (
-                <li key={order.id} className="data-list__row customer-list__row">
-                  <div className="data-row__main">
-                    <strong>{order.id}</strong>
-                    <span className="data-row__hint">{order.created}</span>
-                  </div>
-                  <div className="data-row__main">
-                    <strong>
-                      <MoneyText value={order.total} />
-                    </strong>
-                    <span className="data-row__hint">
-                      {order.items} {order.items === 1 ? "producto" : "productos"}
-                    </span>
-                  </div>
-                  <div className="data-row__actions">
-                    <Button size="sm" variant="secondary">
-                      Ver
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          emptyTab("Aún no hay pedidos para este cliente.")
+        ) : tab === "cotizaciones" ? (
+          emptyTab("Aún no hay cotizaciones para este cliente.")
         ) : tab === "pagos" ? (
-          <section className="page__panel" aria-label="Pagos del cliente">
-            <div className="page__panel-head">
-              <h2>Pagos</h2>
-              <Badge tone="neutral">{customerPayments.length} recientes</Badge>
-            </div>
-            <div className="data-list__head customer-payments__row" aria-hidden="true">
-              <span>Pago</span>
-              <span>Pedido</span>
-              <span>Monto</span>
-              <span>Método</span>
-            </div>
-            <ul className="data-list">
-              {customerPayments.map((payment) => (
-                <li
-                  key={payment.id}
-                  className="data-list__row customer-list__row customer-payments__row"
-                >
-                  <div className="data-row__main">
-                    <strong>{payment.id}</strong>
-                    <span className="data-row__hint">{payment.date}</span>
-                  </div>
-                  <div className="data-row__cell" data-label="Pedido">
-                    <Badge tone="neutral">{payment.order}</Badge>
-                  </div>
-                  <div className="data-row__cell" data-label="Monto">
-                    <strong>
-                      <MoneyText value={payment.amount} />
-                    </strong>
-                  </div>
-                  <div className="data-row__cell" data-label="Método">
-                    {payment.method}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          emptyTab("Aún no hay pagos para este cliente.")
         ) : tab === "datos" ? (
           <section className="page__panel" aria-label="Datos del cliente">
             <div className="page__panel-head">
@@ -239,24 +129,44 @@ export function CustomerDetailPage({ customer, onBack, onNavigate }: CustomerDet
             </div>
             <dl className="customer-detail__data">
               <div>
-                <dt>Nombre</dt>
-                <dd>{customer.name}</dd>
+                <dt>{customer.type === "empresa" ? "Razón social" : "Nombre"}</dt>
+                <dd>{displayName}</dd>
               </div>
               <div>
                 <dt>Tipo</dt>
-                <dd>{customer.type}</dd>
+                <dd>{typeLabel(customer)}</dd>
               </div>
+              {customer.document_number ? (
+                <div>
+                  <dt>Documento</dt>
+                  <dd>{customer.document_number}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Teléfono</dt>
                 <dd>
                   <Phone size={14} aria-hidden="true" />
-                  {customer.phone}
+                  {customer.phone ?? "Sin teléfono"}
                 </dd>
               </div>
-              <div>
-                <dt>Última compra</dt>
-                <dd>{customer.lastPurchase}</dd>
-              </div>
+              {customer.whatsapp_phone ? (
+                <div>
+                  <dt>WhatsApp</dt>
+                  <dd>{customer.whatsapp_phone}</dd>
+                </div>
+              ) : null}
+              {customer.email ? (
+                <div>
+                  <dt>Correo</dt>
+                  <dd>{customer.email}</dd>
+                </div>
+              ) : null}
+              {customer.city ? (
+                <div>
+                  <dt>Ciudad</dt>
+                  <dd>{customer.city}</dd>
+                </div>
+              ) : null}
             </dl>
           </section>
         ) : (

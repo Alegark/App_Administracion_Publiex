@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@publiex/api-contract": "workspace:*",
-    "@publiex/domain": "workspace:*"
+    "@publiex/domain": "workspace:*",
+    "@tursodatabase/serverless": "^1.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",

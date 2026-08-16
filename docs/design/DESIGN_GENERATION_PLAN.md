@@ -602,15 +602,15 @@ Centro → Ventas → período/comparaciones → preview → exportar.
 
 - integración conectada/desconectada/error;
 - sesiones activas y revocación;
-- QR y dispositivos;
+- identidad Access, expiración, cierre y sesión revocada;
 - backup en progreso/éxito/error;
 - restauración con confirmación;
 - sin conexión y publicación en curso.
 
 ### Prototipos
 
-1. Configuración → ver sesiones → revisar dispositivo → revocar sesión.
-2. Backups → crear → listar → restaurar → confirmación.
+1. Configuración → ver sesiones → revisar acceso → revocar/cerrar sesión.
+2. Backups Turso/R2 → crear/exportar → listar → restaurar aislado → validar → confirmar.
 3. Email → configurar → envío de prueba.
 
 ### Gate 12
@@ -620,6 +620,7 @@ Centro → Ventas → período/comparaciones → preview → exportar.
 - Acciones peligrosas tienen confirmación clara.
 - Moneda principal no aparece en Configuración.
 - Credenciales nunca se representan como texto expuesto.
+- No aparecen servidor LAN, QR de pairing, SQLite operativo ni sync local.
 
 ---
 

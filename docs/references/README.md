@@ -1,12 +1,16 @@
-# Referencias pendientes
+# Inventario de referencias
 
-Este directorio recibirá artefactos proporcionados por el dueño:
+Disponibles en este directorio:
 
-- `Presupuesto-00004.pdf` (guardado 2026-08-11);
+- `Presupuesto-00004.pdf`;
+- logos oficiales `brand/publiex-logo.png` y `brand/publiex-symbol.png`;
+- capturas `shell-1366x768.png`, `shell-1920x1080.png` y
+  `shell-mobile-390x844.png`.
+
+Pendientes o ubicadas en otra fuente controlada:
+
 - plantilla definitiva de recibo;
-- logos oficiales en `brand/publiex-logo.png` y `brand/publiex-symbol.png` (guardados 2026-08-11);
-- fuentes oficiales;
-- capturas del catálogo y panel actual;
-- documentación controlada del esquema/export Supabase.
+- archivos físicos de imágenes legacy;
+- exportaciones completas de datos, que no deben duplicarse aquí.
 
 No guardar credenciales, tokens, backups productivos ni datos personales sin sanitizar.

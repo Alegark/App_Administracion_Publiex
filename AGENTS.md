@@ -5,13 +5,18 @@
 1. El requisito explícito del dueño prevalece.
 2. `SPECS.md` define alcance, arquitectura, datos y reglas de negocio.
 3. `STYLE.md` define UX/UI y responsive.
-4. `ROADMAP.md` define dependencias, gates y orden de implementación.
-5. `README.md` resume el producto y el estado del repositorio.
+4. `ROADMAP.md` define dependencias, gates y el único estado vigente.
+5. `README.md` orienta a personas; no reemplaza el estado del roadmap.
+
+`docs/decisions/` conserva decisiones y motivos. `docs/verification/` contiene
+evidencia fechada y `docs/spikes/` investigación; ninguno define por sí solo el
+trabajo siguiente. Los documentos `docs/tasks/T-xxx` son registros de ejecución,
+no una cola vigente.
 
 No crear `SPEC.md`, `PROJECT_CONTEXT.md` ni `CONVERSATION_CONTEXT.md`; esas
 fuentes duplicarían la documentación vigente.
 
-## Estado y decisión vigente
+## Decisión vigente
 
 - El 2026-08-13 el dueño aprobó cambiar V1 de local-first/Tauri/SQLite a una
   aplicación web online.
@@ -29,7 +34,9 @@ fuentes duplicarían la documentación vigente.
 - Supabase y la web publicada siguen intactos como producción actual/rollback.
   No cambiar RLS, policies, datos, buckets o privilegios sin aprobación.
 - El XLSX ya fue analizado; usar `docs/data/PRODUCT_CATALOG_MODEL.md`.
-- Aún no existen recursos Cloudflare/Turso productivos creados desde este repo.
+- El estado comprobado, la diferencia entre local y staging y el próximo corte
+  se mantienen exclusivamente en `ROADMAP.md`. No copiar aquí números de tests,
+  migraciones, versiones desplegadas ni tareas siguientes.
 
 ## Límites de arquitectura
 
@@ -89,6 +96,63 @@ Reglas de catálogo que permanecen:
   la arquitectura vigente, manda `SPECS.md` y debe constar que fueron
   sustituidos, no deben reinterpretarse como tareas activas.
 
+## Contexto mínimo por tarea
+
+No leer todos los documentos por defecto. Empezar con `AGENTS.md` y la sección
+`Estado vigente y siguiente corte` de `ROADMAP.md`; después cargar solo esto:
+
+| Tipo de tarea | Lectura adicional mínima |
+|---|---|
+| Regla funcional, dominio o API | Sección relacionada de `SPECS.md` y código/tests afectados |
+| UI o responsive | Sección relacionada de `STYLE.md`, matriz del `ROADMAP.md` y componente equivalente |
+| Catálogo o migración | `docs/data/PRODUCT_CATALOG_MODEL.md` y auditoría indicada por `SPECS.md` |
+| Arquitectura o seguridad | ADR vigente y sección relacionada de `SPECS.md` |
+| Verificación de un corte | Nota más reciente de `docs/verification/` citada por `ROADMAP.md` |
+| Diseño externo | `docs/design/` únicamente; no gobierna implementación ni estado |
+
+Si un documento fechado contradice `ROADMAP.md`, tratarlo como evidencia
+histórica y registrar la discrepancia; no reabrir trabajo terminado por su cuenta.
+
+## Uso de skills y subagentes
+
+- Las skills son protocolos de trabajo, no nuevas fuentes de requisitos.
+- Usar solo la skill pertinente; no encadenar metodologías para una tarea simple.
+- Crear subagentes únicamente para subtareas independientes y acotadas que
+  puedan ejecutarse en paralelo sin editar los mismos archivos.
+- Cada subagente recibe objetivo, archivos permitidos, secciones exactas de
+  contexto, criterios de aceptación y verificación; no recibe todos los `.md`.
+- El agente principal revisa resultados, resuelve conflictos y ejecuta la
+  verificación integrada.
+- Un subagente puede auditar o implementar contra contratos cerrados, pero no
+  decide seguridad, esquema, migración, infraestructura, cutover ni secretos.
+
+### Asignación de modelos
+
+| Trabajo | Modelo preferido | Límite |
+|---|---|---|
+| Implementación contra contrato cerrado: TypeScript, tests, Worker, repositorios, SQL aditivo, React y CSS | DeepSeek V4 Flash | Implementador por defecto; no decide arquitectura, seguridad, esquema ni aprueba su propio trabajo |
+| Revisión técnica previa/posterior de contratos, integración, Turso y cambios multiarchivo | DeepSeek V4 Pro | Revisor, no implementador rutinario; devuelve instrucciones concretas para Flash |
+| Revisión integrada, seguridad, inconsistencias difíciles y validación visual | GPT-5.6 Luna con razonamiento `max` | Revisor final; usa visión cuando corresponda y devuelve correcciones para Flash |
+| Arquitectura, esquema, secretos, migración y cierre | Agente principal | Resuelve decisiones, controla aprobaciones y acepta o rechaza el corte |
+
+- Especificar siempre el modelo al crear el subagente; no depender de herencia.
+- DeepSeek V4 Flash recibe la mayor parte de la ejecución una vez que el agente
+  principal y Pro cerraron el contrato. Si encuentra una decisión no cerrada,
+  se detiene y la devuelve; no la inventa.
+- DeepSeek V4 Pro revisa el brief antes de implementar y el diff después cuando
+  haya API, Turso, concurrencia o cambios multiarchivo. No repetir auditorías
+  completas ni usar Pro para trabajo mecánico que Flash pueda ejecutar.
+- Luna `max` revisa al final de cada corte vertical, no cada archivo. Se reserva
+  para integración, seguridad, discrepancias difíciles y responsive/visión.
+- No ejecutar dos implementadores en paralelo sobre archivos compartidos. Un
+  único Flash implementa cada lote y corrige los hallazgos de Pro/Luna.
+- Reutilizar el mismo revisor dentro de un lote cuando conserve el contexto;
+  crear agente nuevo solo al cambiar de unidad o cuando el contexto se degrade.
+- No crear tres revisores para la misma pregunta. Escalar desde Flash a Pro y de
+  Pro a Luna solo por riesgo, evidencia contradictoria o dos fallos repetidos.
+- La revisión final responsive usa navegador y visión; Flash es textual y no
+  puede aprobar por sí solo la apariencia final.
+
 ## Verificación
 
 - Estructura: `pnpm verify:structure`
@@ -102,17 +166,9 @@ Reglas de catálogo que permanecen:
 Una tarea no está terminada si rompe móvil, escritorio, precisión monetaria,
 snapshots, privacidad, autenticación, aislamiento de entornos o rollback.
 
-## Próxima tarea
+## Estado y próxima tarea
 
-Continuar la Fase 2 desde el primer corte local ya aprobado e implementado:
-
-1. revisar `docs/verification/2026-08-13-online-foundations.md` y confirmar que
-   el estado del repositorio coincide;
-2. conservar como gate el smoke local SPA → `/api/v1/health` ya aprobado;
-3. preparar para aprobación separada la autenticación mínima con Cloudflare
-   Access OTP y las rutas `/api/v1/session` y `/api/v1/control`;
-4. no crear cuentas, recursos, secretos ni desplegar sin aprobación específica.
-
-Una IA menor puede ejecutar cargas mecánicas o UI contra contratos cerrados,
-pero no decidir seguridad, esquema, migración, infraestructura, cutover ni
-gestión de secretos.
+Consultar únicamente `ROADMAP.md`. Antes de afirmar que un avance local está en
+staging, exigir evidencia del despliegue o smoke correspondiente. Un archivo
+presente, una prueba unitaria o una pantalla visible no demuestran por sí solos
+que el flujo remoto esté operativo.

@@ -1,14 +1,16 @@
 # Publiex Administrativo — visión V1
 
-> Última actualización arquitectónica: 2026-08-13.  
+> Última actualización: 2026-08-16.
 > El dueño aprobó sustituir la arquitectura local-first por una aplicación web
 > online. `SPECS.md` contiene el contrato completo y `ROADMAP.md` el orden de
 > transición.
 
 ## Estado actual
 
-- Existe un prototipo React del administrativo y un scaffold histórico
-  Tauri/Rust/SQLite. Ninguno es todavía la aplicación funcional definitiva.
+- Existe un prototipo React navegable del administrativo y un scaffold
+  histórico Tauri/Rust/SQLite. El prototipo sirve para validar composición y
+  responsive, pero usa fixtures/estado local y no equivale a funciones
+  operativas persistidas.
 - El scaffold local, su SQLite de staging y los crates Rust se conservan como
   evidencia y posible rollback técnico; quedan congelados y fuera del objetivo
   V1 mientras no exista una decisión nueva.
@@ -18,8 +20,15 @@
   rollback hasta que el nuevo sistema esté completo, validado y aprobado.
 - El catálogo XLSX y los snapshots de Supabase ya fueron analizados. Consultar
   `docs/data/PRODUCT_CATALOG_MODEL.md` y los informes de `docs/spikes/`.
-- No se han creado todavía recursos de Cloudflare ni Turso productivo desde este
-  repositorio.
+- El Worker de staging `publiex-admin` está desplegado en la cuenta personal y
+  protegido por Cloudflare Access OTP. Turso staging está aprovisionado; R2
+  permanece pendiente. No se han creado recursos de producción desde este repo.
+- El árbol local ya contiene el primer corte parcial de clientes conectado al
+  Worker/Turso. El estado exacto, sus faltantes y la diferencia local/staging se
+  mantienen únicamente en `ROADMAP.md`.
+- El QA manual del prototipo está en
+  `docs/verification/2026-08-15-qa-walkthrough.md`; allí se registran los
+  botones muertos, pantallas ausentes y problemas responsive encontrados.
 
 ## Decisión arquitectónica vigente
 
@@ -177,17 +186,21 @@ pnpm format:check
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm check
 ```
+
+El último `pnpm.cmd check` completo fue aprobado el 2026-08-15 con 37 tests,
+builds y escaneo del bundle. El 2026-08-16 el árbol local aprobó estructura,
+lint, formato, TypeScript y 50 tests; build y escaneo no se repitieron después
+del corte de clientes. Los detalles verificables viven en `ROADMAP.md` y
+`docs/verification/`.
 
 Los comandos Rust continúan disponibles únicamente para verificar el trabajo
 histórico congelado; ya no constituyen el gate de la arquitectura V1 online.
 
-## Lectura para el siguiente agente
+## Para contribuir
 
-1. Leer `AGENTS.md`.
-2. Leer `SPECS.md` para arquitectura, seguridad y reglas funcionales.
-3. Leer `STYLE.md` y `docs/design/` antes de cambiar UI.
-4. Seguir `ROADMAP.md`; no ejecutar una tarea histórica de SQLite/Tauri.
-5. Consultar `docs/spikes/current-publiex-audit.md` y
-   `docs/spikes/current-supabase-inventory.md` antes de tocar la web o los datos.
-6. No crear `PROJECT_CONTEXT.md`, `CONVERSATION_CONTEXT.md` ni `SPEC.md`.
+Leer primero `AGENTS.md` y el siguiente corte de `ROADMAP.md`. `AGENTS.md`
+indica qué sección adicional cargar según el tipo de tarea; no es necesario
+leer todos los documentos ni todo el historial. No crear `PROJECT_CONTEXT.md`,
+`CONVERSATION_CONTEXT.md` ni `SPEC.md`.

@@ -1,11 +1,9 @@
 # SPECS.md — Publiex Administrativo
 
 > **Estado:** Baseline técnica/funcional V1 online  
-> **Fecha:** 2026-08-13  
+> **Última revisión:** 2026-08-16
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
-> **Orquestador previsto:** GPT-5.6 Sol. Otros modelos pueden implementar componentes aislados.  
 > **Documento visual complementario:** `STYLE.md`.
-> **Referencia metodológica opcional para agentes:** `https://github.com/addyosmani/agent-skills` (ver sección 49).
 
 ---
 
@@ -22,12 +20,11 @@
 9. Dinero, descuentos, numeración y snapshots históricos son reglas críticas.
 10. Antes de tocar el sitio público existente, auditar el repositorio actual de Publiex.
 
-### Prioridad documental
+### Autoridad
 
-1. `SPECS.md`
-2. `STYLE.md`
-3. Código actual de Publiex, como referencia para migración/reutilización
-4. Plantillas PDF existentes
+La jerarquía documental y el protocolo de lectura mínima están definidos una
+sola vez en `AGENTS.md`. Este archivo no define estado, orden de ejecución ni
+metodología de agentes; contiene requisitos estables del producto.
 
 ---
 
@@ -410,7 +407,8 @@ Cotización sí debe tener al menos un contacto/datos identificables.
 
 ## 10.1 Administración
 
-Toda administración de productos/categorías pasa al administrativo local.
+Toda administración de productos/categorías pasa a la aplicación web
+administrativa. No se administra desde la web pública.
 
 La página pública deja de ser lugar principal para:
 
@@ -461,7 +459,11 @@ Preservar al migrar:
 
 No hay slugs duplicados ni relaciones huérfanas en el XLSX.
 
-El código actual confirma variantes, especificaciones, precios gratuitos, descuentos fijos por unidad, categorías, keywords, imágenes y disponibilidad. Todavía deben confirmarse policies/functions de Supabase, defaults de publicación, uso exacto de keywords y storage.
+El código actual confirma variantes, especificaciones, precios gratuitos,
+descuentos fijos por unidad, categorías, keywords, imágenes y disponibilidad.
+El inventario Supabase/storage está en
+`docs/spikes/current-supabase-inventory.md`; continúan abiertos únicamente los
+defaults de importación/publicación y las excepciones listadas en la sección 48.
 
 ## 10.3 Tamaños y variantes
 
@@ -1168,8 +1170,8 @@ La web:
 - tasa pública;
 - analíticas actuales.
 
-Destino aprobado: Cloudflare. La interfaz se sirve desde Pages o Workers Static
-Assets y la API desde Worker. Staging puede usar el nivel gratuito en la cuenta
+Destino aprobado: Cloudflare Workers Static Assets y Worker/API en el mismo
+origen. Staging puede usar el nivel gratuito en la cuenta
 personal; producción pertenece a la cuenta empresarial aunque inicialmente se
 mantenga dentro de límites gratuitos.
 
@@ -1432,15 +1434,14 @@ Backup de DB y exportaciones de informes son cosas distintas.
 V1:
 
 - un administrador;
-- login web contra una ruta protegida del Worker;
-- password con hash fuerte;
-- cookie de sesión `HttpOnly`, `Secure` y `SameSite` apropiado;
-- expiración, rotación y revocación de sesión;
-- protección CSRF y limitación de intentos de acceso;
-- cerrar sesión;
-- recuperación de acceso mediante procedimiento administrativo seguro.
+- Cloudflare Access OTP protege el administrativo y el Worker valida su JWT;
+- sesión, expiración, revocación y recuperación se administran mediante Access;
+- el navegador no recibe secretos ni implementa una segunda contraseña propia;
+- cerrar sesión usa el flujo de Cloudflare Access;
+- las rutas privadas fallan cerradas cuando falta o no valida la identidad.
 
-Preparar tablas de usuarios/roles/permisos, pero no editor complejo V1.
+V1 no crea tablas propias de usuarios, contraseñas o sesiones. Si en el futuro
+se requieren roles internos, necesitan una decisión nueva de esquema y seguridad.
 
 En futuro los roles podrán limitar modificaciones históricas.
 
@@ -1713,22 +1714,10 @@ Determinar si el generador existente de `Presupuesto-00004.pdf` es reutilizable.
 
 ---
 
-# 44. Orden de implementación sugerido
+# 44. Orden de implementación
 
-1. Cerrar inventario y decisiones de arquitectura.
-2. Spike Cloudflare + Turso + R2 + seguridad.
-3. Preparar staging reproducible con datos ficticios.
-4. Definir contratos de dominio, API y esquema Turso.
-5. Implementar autenticación y shell web responsive.
-6. Migrar catálogo y medios a staging con validación.
-7. Clientes/productos básicos.
-8. Cotizaciones + PDF.
-9. Pedidos + pagos.
-10. Página web, tasa y publicación.
-11. Informes, analíticas y marketing/email.
-12. Backups y restauración Turso/R2.
-13. Ensayo integral de migración y rollback.
-14. Recrear producción en la cuenta empresarial y ejecutar cutover aprobado.
+El único orden vigente, sus dependencias y gates están en `ROADMAP.md`. Esta
+especificación define qué debe cumplir cada módulo, no cuándo se implementa.
 
 ---
 
@@ -1759,25 +1748,25 @@ Evitar dependencias circulares.
 
 ---
 
-# 46. Referencias a incorporar
+# 46. Referencias
 
-Pendiente:
-
-- esquema Supabase;
-- screenshots del admin actual;
-- `Presupuesto-00004.pdf`;
-- plantilla final de recibo;
-- assets/logos oficiales.
-
-Incorporado:
+Incorporado al repositorio:
 
 - `Exportacion_Datos/export-productos-publiex-2026-08-10.xlsx`;
 - `docs/data/PRODUCT_CATALOG_MODEL.md`;
-- `https://www.publiexmaracaibo.com/`;
-- `https://github.com/Alegark/CatalogoPubliex`;
-- `docs/spikes/current-publiex-audit.md`.
+- `docs/references/Presupuesto-00004.pdf`;
+- `docs/references/brand/` y capturas del shell;
+- `docs/spikes/current-publiex-audit.md`;
+- `docs/spikes/current-supabase-inventory.md`.
 
-Cuando el repo esté disponible, actualizar este documento solo si revela decisiones existentes que deban preservarse y no contradigan requisitos explícitos.
+Referencias externas vigentes:
+
+- `https://www.publiexmaracaibo.com/`;
+- `https://github.com/Alegark/CatalogoPubliex`.
+
+Pendiente: plantilla final del recibo y archivos físicos de imágenes legacy.
+
+Actualizar esta lista únicamente cuando cambie la disponibilidad real del repo.
 
 ---
 
@@ -1820,247 +1809,11 @@ Cuando el repo esté disponible, actualizar este documento solo si revela decisi
 - resolver excepciones de precio/variante del XLSX;
 - defaults de activo/visibilidad web para importación;
 - archivos físicos faltantes y correspondencia de imágenes legacy;
-- proveedor/mecanismo definitivo de autenticación y recuperación;
-- Workers Static Assets como runtime aprobado;
 - retención, exportación y restauración exactas de Turso/R2;
 - nombre, dominio, miembros y permisos de la cuenta Cloudflare empresarial;
-- ejecutar setup/build/test del nuevo corte cuando sea autorizado.
 
-# 49. Referencia de metodología para agentes — addyosmani/agent-skills
+# 49. Metodología de agentes
 
-Repositorio de referencia:
-
-```text
-https://github.com/addyosmani/agent-skills
-```
-
-> Nota: el enlace originalmente compartido `addyosmani/agent-skillsmira` no corresponde al repositorio real. La referencia válida es `addyosmani/agent-skills`.
-
-## Rol dentro de Publiex
-
-Este repositorio **NO define la arquitectura técnica de Publiex** y no sustituye este `SPECS.md`.
-
-Se utiliza como referencia de **metodología de trabajo para agentes de programación**, especialmente cuando GPT-5.6 Sol orqueste trabajo delegado a otros modelos.
-
-Las decisiones técnicas y de negocio de `SPECS.md` siempre tienen prioridad.
-
-## Principios adoptados
-
-### 1. Spec antes de implementación
-
-Para features, cambios arquitectónicos o tareas de tamaño significativo:
-
-```text
-SPECIFY -> PLAN -> TASKS -> IMPLEMENT
-```
-
-No comenzar a modificar código si los requisitos relevantes no están claros.
-
-Antes de implementar:
-- consultar la sección relevante de `SPECS.md`;
-- consultar `STYLE.md` si hay UI;
-- inspeccionar el código existente relacionado;
-- identificar supuestos o decisiones faltantes.
-
-Si existe una ambigüedad que puede cambiar comportamiento, datos o arquitectura:
-- no inventarla;
-- registrarla como `TODO/DECISION`;
-- resolverla antes de una implementación irreversible.
-
----
-
-### 2. Planificación por dependencias
-
-Antes de dividir trabajo:
-- identificar dependencias;
-- identificar contratos compartidos;
-- identificar qué puede ejecutarse en paralelo;
-- identificar qué debe ser secuencial.
-
-Ordenar tareas por dependencia técnica, no solo por importancia visual.
-
----
-
-### 3. Preferir vertical slices
-
-Evitar planes del tipo:
-
-```text
-crear toda la DB
--> crear toda la API
--> crear todo el frontend
--> conectar al final
-```
-
-Preferir slices verificables de extremo a extremo.
-
-Ejemplo:
-
-```text
-Cliente:
-schema/migration
--> repository/service
--> API
--> UI
--> tests
--> verificación
-```
-
-Después continuar con el siguiente flujo.
-
-Puede existir trabajo fundacional compartido cuando sea necesario, pero cada fase debe llegar pronto a una funcionalidad ejecutable y verificable.
-
----
-
-### 4. Tareas pequeñas y verificables
-
-Cada tarea delegada a un modelo debe contener:
-
-```markdown
-## Task: [nombre]
-
-### Objetivo
-[qué logra]
-
-### Contexto requerido
-- secciones de SPECS.md
-- secciones de STYLE.md si aplica
-- archivos fuente relevantes
-
-### Acceptance Criteria
-- [ ] condición verificable
-- [ ] condición verificable
-
-### Verification
-- [ ] test
-- [ ] typecheck/build
-- [ ] comprobación manual si aplica
-
-### Dependencias
-[...]
-
-### Archivos probables
-[...]
-```
-
-Evitar tareas demasiado amplias como:
-- “crear el módulo de clientes completo”;
-- “hacer todo el frontend”;
-- “refactorizar toda la arquitectura”.
-
----
-
-### 5. Context engineering selectivo
-
-No cargar todo el proyecto a cada subagente.
-
-Para cada tarea, proporcionar principalmente:
-
-1. reglas persistentes del proyecto;
-2. sección relevante de `SPECS.md`;
-3. sección relevante de `STYLE.md`, si aplica;
-4. archivos fuente que va a modificar;
-5. tests relacionados;
-6. un ejemplo existente del patrón que debe seguir;
-7. errores/resultados concretos durante iteración.
-
-Evitar context flooding.
-
-El orquestador debe entregar a cada modelo el **mínimo contexto suficiente y correcto**.
-
----
-
-### 6. Inspeccionar antes de crear
-
-Antes de generar una solución nueva:
-
-- buscar un patrón similar en el código;
-- comprobar si ya existe utilidad/componente/service;
-- revisar tests relacionados;
-- reutilizar contratos existentes cuando corresponda.
-
-No duplicar componentes, utilidades o patrones porque el subagente no recibió suficiente contexto.
-
----
-
-### 7. Checkpoints frecuentes
-
-Después de un pequeño grupo de tareas:
-
-- tests relevantes;
-- build;
-- typecheck;
-- lint;
-- smoke test del flujo;
-- revisar que no se haya ampliado alcance;
-- revisar `SPECS.md`/`STYLE.md` si surgió una decisión nueva.
-
-No acumular decenas de cambios antes de verificar integración.
-
----
-
-### 8. Riesgo temprano
-
-Los spikes/riesgos definidos en este documento deben resolverse temprano.
-
-Especialmente:
-- migración Supabase -> Turso/R2;
-- runtime, entornos y seguridad Cloudflare;
-- generación de PDF;
-- autenticación y recuperación;
-- estrategia, transferencia y restauración de imágenes;
-- cutover reproducible entre cuentas Cloudflare.
-
-Una incertidumbre de arquitectura debe comprobarse antes de construir muchas features encima.
-
----
-
-## Uso con múltiples modelos
-
-GPT-5.6 Sol actúa como orquestador principal previsto.
-
-Cuando delegue:
-
-1. divide el trabajo en una unidad pequeña;
-2. adjunta solo el contexto relevante;
-3. señala explícitamente los archivos permitidos/probables;
-4. incluye acceptance criteria;
-5. exige verificación;
-6. revisa el diff/resultado;
-7. integra solo cuando respeta `SPECS.md` y `STYLE.md`.
-
-Un modelo delegado **no obtiene autoridad para cambiar arquitectura o alcance** únicamente porque encuentre una alternativa técnicamente válida.
-
----
-
-## Qué NO adoptar automáticamente del repositorio externo
-
-No copiar de forma automática:
-- stack de ejemplo;
-- estructura de carpetas;
-- comandos;
-- herramientas;
-- límites exactos de tamaño de tarea;
-- convenciones específicas de otros proyectos.
-
-Adoptar el principio, no necesariamente sus números o ejemplos literales.
-
-Este proyecto debe adaptar la metodología a su código real.
-
----
-
-## Prioridad
-
-En caso de conflicto:
-
-```text
-Requisito explícito del dueño
-    >
-SPECS.md
-    >
-STYLE.md para UX/UI
-    >
-arquitectura/patrones ya aprobados del repo Publiex
-    >
-agent-skills como referencia metodológica
-```
+El protocolo de lectura, planificación, skills, delegación y verificación vive
+exclusivamente en `AGENTS.md`. Mantenerlo fuera de la especificación evita que
+un cambio de modelo o herramienta altere los requisitos del producto.

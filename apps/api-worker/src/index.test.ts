@@ -1,7 +1,13 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { createWorkerRequestHandler } from "./index";
 import type { Jwk } from "./access-auth";
+import { applyMigrations } from "./migrate";
+import type { TursoExecutor } from "./turso";
 
 const TEAM = "publiex-test";
 const AUD = "0123456789abcdef0123456789abcdef";
@@ -132,5 +138,147 @@ describe("api worker", () => {
     );
     expect(allowed.status).toBe(200);
     expect(await allowed.json()).toMatchObject({ authorized: true });
+  });
+});
+
+function sqliteExecutor(): TursoExecutor {
+  const db = new DatabaseSync(":memory:");
+
+  return {
+    async execute(sql, args = []) {
+      const trimmed = sql.trimStart().toUpperCase();
+      if (trimmed.startsWith("SELECT")) {
+        const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
+          string,
+          unknown
+        >[];
+        return { rows, rowsAffected: rows.length };
+      }
+
+      const result = db.prepare(sql).run(...(args as SQLInputValue[]));
+      return { rows: [], rowsAffected: Number(result.changes) };
+    },
+  };
+}
+
+function loadMigrationSql(): string[] {
+  const dir = fileURLToPath(new URL("../turso/migrations", import.meta.url));
+
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => readFileSync(path.join(dir, name), "utf8"));
+}
+
+describe("control settings (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+
+    return { executor, handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  it("requiere autenticacion Access", async () => {
+    const response = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/control/settings?key=tasa"),
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("escribe y lee una configuracion autorizada", async () => {
+    const { handler, token } = await setup();
+
+    const put = await handler(
+      authorizedRequest("/api/v1/control/settings", token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: "tasa", value: "100.50" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ key: "tasa", value: "100.50", revision: 1 });
+
+    const get = await handler(
+      authorizedRequest("/api/v1/control/settings?key=tasa", token),
+      authorizedEnv(),
+    );
+    expect(get.status).toBe(200);
+    expect(await get.json()).toMatchObject({ key: "tasa", value: "100.50", revision: 1 });
+  });
+
+  it("rechaza un cuerpo invalido", async () => {
+    const { handler, token } = await setup();
+
+    const response = await handler(
+      authorizedRequest("/api/v1/control/settings", token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: "tasa" }),
+      }),
+      authorizedEnv(),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("devuelve 503 cuando la base no esta configurada", async () => {
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+    });
+
+    const response = await handler(
+      authorizedRequest("/api/v1/control/settings?key=tasa", token),
+      authorizedEnv(),
+    );
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(503);
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
+
+  it("devuelve 503 cuando Turso falla sin afirmar que guardo", async () => {
+    const token = await signToken();
+    const failingExecutor: TursoExecutor = {
+      async execute() {
+        throw new Error("sin conexion");
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+
+    const response = await handler(
+      authorizedRequest("/api/v1/control/settings?key=tasa", token),
+      authorizedEnv(),
+    );
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(503);
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
   });
 });

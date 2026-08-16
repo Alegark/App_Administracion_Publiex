@@ -989,19 +989,22 @@ Usar navegación lateral interna desktop y lista de secciones móvil.
 
 - Ver sesiones activas y recientes.
 - Revocar sesión.
-- Recuperar acceso mediante procedimiento seguro.
-- Nombre de red/dispositivo y URL local.
-- QR de emparejamiento.
-- Dispositivos conectados con fecha, nombre y Revocar.
-- Estado de servidor y guía de conexión.
+- Mostrar identidad autorizada, último acceso y expiración cuando Cloudflare
+  Access los exponga de forma segura.
+- Cerrar la sesión actual mediante el flujo de Cloudflare Access.
+- Recuperar acceso mediante procedimiento administrativo seguro.
+- No mostrar red local, URL LAN, QR de emparejamiento ni pairing: no pertenecen
+  a la arquitectura web online V1.
 
 #### SET-07 — Backups
 
-- Backup automático diario.
-- Última copia local/Drive.
-- Crear backup ahora.
-- Lista de hasta siete copias diarias.
-- Restaurar con flujo de validación y confirmación fuerte.
+- Estado de backups/exports de Turso y manifest de R2 por entorno.
+- Última copia verificada y resultado de integridad.
+- Crear export/backup ahora cuando el proveedor y permisos lo permitan.
+- Historial y retención configurada, sin prometer una cantidad no confirmada.
+- Restaurar primero en base/branch aislada con validación y confirmación fuerte.
+- Google Drive o copia local pueden ser destinos de exportación opcionales, no
+  fuente operativa ni requisito V1.
 
 #### SET-08 — Exportaciones
 

@@ -6,7 +6,10 @@
 
 > Fuente analizada: `Exportacion_Datos/export-productos-publiex-2026-08-10.xlsx`
 > Validado: 2026-08-10
-> Alcance: catálogo exportado contrastado con la web y la rama `agent/publish-catalog-updates`; Supabase/storage aún requieren auditoría profunda.
+> Alcance: catálogo exportado contrastado con la web y la rama
+> `agent/publish-catalog-updates`. La auditoría posterior de Supabase/storage
+> está en `../spikes/current-supabase-inventory.md`; este archivo conserva solo
+> el modelo derivado del XLSX.
 
 ## Resumen de la evidencia
 

@@ -28,6 +28,13 @@ interface AccessJwtClaims {
   readonly email?: unknown;
 }
 
+function audMatches(aud: unknown, expected: string): boolean {
+  if (typeof aud === "string") return aud === expected;
+  if (Array.isArray(aud)) return aud.some((value) => value === expected);
+
+  return false;
+}
+
 interface ParsedJwt {
   readonly header: JwtHeader;
   readonly payload: AccessJwtClaims;
@@ -132,7 +139,7 @@ export async function verifyAccessRequest(
 
   const issuer = `https://${accessTeamDomain}.cloudflareaccess.com`;
   if (jwt.payload.iss !== issuer) return undefined;
-  if (jwt.payload.aud !== accessAud) return undefined;
+  if (!audMatches(jwt.payload.aud, accessAud)) return undefined;
   if (typeof jwt.payload.sub !== "string" || typeof jwt.payload.email !== "string") {
     return undefined;
   }

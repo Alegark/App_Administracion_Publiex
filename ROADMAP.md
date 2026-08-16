@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-13.  
+> Última revisión: 2026-08-16, después de reconciliar documentación y estado local.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -22,6 +22,49 @@
 - [ ] Usar `TODO/DECISION` cuando una respuesta cambie seguridad, datos o alcance.
 - [ ] Mantener responsive móvil/escritorio como gate de cada corte.
 
+## Cómo interpretar el avance
+
+- Una pantalla visible con fixtures se marca **Prototipo**, no completada.
+- **Parcial** significa que alguna interacción local funciona, pero faltan
+  persistencia, validación server-side, estados o integración completa.
+- **Operativo** exige contrato, esquema, Worker/API, Turso/R2 cuando aplique,
+  UI, tests y verificación manual móvil/escritorio.
+- Un botón sin efecto, un toast de demo o un cambio que se pierde al recargar
+  cuenta como **Ausente**.
+- Los gates de fase solo se marcan al verificar el flujo extremo a extremo; no
+  se infieren de la apariencia del prototipo.
+
+## Estado vigente y siguiente corte
+
+Separar siempre **local** de **staging**: el árbol de trabajo tiene cambios sin
+commit y su presencia no demuestra que el Worker remoto ejecute la misma versión.
+
+- [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
+- [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
+- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-15, con 37 tests,
+  builds y escaneo del bundle aprobados.
+- [x] Estado local del 2026-08-16: estructura, lint, formato, TypeScript y 50
+  tests aprobados. Build y escaneo del bundle no se repitieron después del
+  último corte de clientes.
+- [x] QA detallado y faltantes registrados en
+  `docs/verification/2026-08-15-qa-walkthrough.md`.
+- [x] Acceso no autenticado a `/api/v1/session`, `/api/v1/control` y
+  `/api/v1/health` devuelve `302` al login de Access (deny-by-default),
+  verificado 2026-08-15.
+- [x] Sesión OTP autenticada y lectura Clientes → Worker → Turso documentadas en
+  `docs/verification/2026-08-15-f2a-auth-smoke-close.md` el 2026-08-16.
+- [ ] Respuesta autenticada de `/api/v1/control` documentada explícitamente.
+- [x] Turso staging aprovisionado y enlazado al Worker (base + migraciones +
+  secretos). R2 staging sigue pendiente de su fase.
+- [x] Local contiene migraciones `0001..0006`, repositorio/API de clientes para
+  listar, obtener y crear, y UI de lista/alta/ficha básica.
+- [ ] Confirmar con evidencia que `0006` y el mismo corte local están desplegados
+  en staging; verificar creación y recarga de un cliente ficticio.
+
+**Siguiente corte:** terminar F3-A Clientes antes de abrir Catálogo: búsqueda,
+edición, archivo, revisión optimista/idempotencia, métricas y tabs reales,
+tests HTTP/UI y verificación responsive. No aprovisionar R2 todavía.
+
 ## Fase 0 — Evidencia y cambio de arquitectura
 
 - [x] Auditar web actual, rama activa, repositorio, Supabase y storage.
@@ -40,7 +83,7 @@
 
 Gate:
 
-- [x] No existen contradicciones activas sobre la arquitectura objetivo.
+- [x] La arquitectura objetivo es única; el estado mutable vive en este roadmap.
 - [x] La web/Supabase actuales permanecen sin modificaciones.
 - [x] La evidencia histórica está marcada como sustituida, no eliminada.
 
@@ -65,7 +108,7 @@ Gate:
 
 ### Seguridad
 
-- [x] Proponer Cloudflare Access OTP como login V1; pendiente de aprobación.
+- [x] Aprobar e implementar Cloudflare Access OTP como login V1 en staging.
 - [x] Definir rol V1, expiración/revocación mediante Access y controles de origen.
 - [x] Definir rate limiting, validación, auditoría y política de mismo origen.
 - [x] Definir carga mediada por Worker y alternativa firmada sin credenciales.
@@ -73,8 +116,8 @@ Gate:
 
 ### Turso y backups
 
-- [x] Proponer Turso Cloud remoto + `@tursodatabase/serverless`; pendiente de
-  aprobación.
+- [x] Aprobar y aprovisionar Turso Cloud remoto con
+  `@tursodatabase/serverless` en staging.
 - [x] Adaptar el modelo normalizado a Turso como fuente completa, no subset.
 - [x] Definir concurrencia/revisión optimista, transacciones e idempotencia.
 - [x] Definir PITR, exports y recuperación aislada de Turso.
@@ -88,29 +131,35 @@ Gate:
 ## Fase 2 — Fundaciones reproducibles de staging
 
 - [x] Ajustar el scaffold al runtime web aprobado sin borrar el histórico.
-- [ ] Configurar lint, formato, typecheck, tests y build reproducible.
-- [ ] Crear configuración por entorno sin secretos en Git.
+- [x] Configurar lint, formato, typecheck, tests y build reproducible.
+- [x] Crear configuración base versionada sin secretos en Git; Turso staging ya
+  está aprovisionado y R2 permanece pendiente de su fase.
 - [x] Implementar `/api/v1/health` y conexión frontend → Worker.
 - [x] Completar smoke ejecutado frontend → Worker (`health` y SPA HTTP 200).
-- [ ] Implementar autenticación/sesión mínima y una ruta privada de control.
-- [ ] Implementar acceso Turso exclusivamente desde Worker.
+- [x] Implementar autenticación/sesión mínima y una ruta privada de control.
+- [x] Implementar acceso Turso exclusivamente desde Worker.
 - [ ] Añadir observabilidad sin PII y manejo uniforme de errores.
-- [ ] Desplegar staging mediante Wrangler solo tras aprobación específica.
+- [x] Desplegar staging mediante Wrangler tras aprobación específica.
 
 Gate:
 
 - [ ] Staging funciona en cuenta personal y no contiene datos reales.
-- [ ] El bundle del navegador no contiene tokens Turso/R2.
-- [ ] Una operación autorizada atraviesa UI → Worker → Turso de staging.
+- [x] El bundle del navegador no contiene tokens Turso/R2 según
+  `scan:bundle` del 2026-08-15.
+- [x] Una lectura autorizada atraviesa UI → Worker → Turso de staging.
+- [ ] Una escritura de negocio ficticia atraviesa UI → Worker → Turso y se
+  conserva después de recargar.
 - [ ] Móvil y escritorio pasan smoke test.
 
 ## Fase 3 — Datos operativos y catálogo
 
-- [ ] Crear migraciones Turso versionadas para empresa, configuración,
-  secuencias, auditoría, clientes y catálogo.
-- [ ] Implementar UUID, revisión optimista, soft-delete y timestamps.
+- [ ] Completar migraciones Turso versionadas: existen fundamentos y clientes
+  `0001..0006`; faltan empresa, catálogo y el resto del dominio.
+- [ ] Completar UUID, revisión optimista, soft-delete y timestamps: clientes ya
+  tiene una base local, pero faltan edición/archivo y cobertura transversal.
 - [ ] Implementar dinero entero, tasas y redondeo aprobados.
-- [ ] Implementar clientes persona/empresa, búsqueda y ficha.
+- [ ] Completar clientes persona/empresa: lista, alta y ficha básica existen;
+  faltan búsqueda, edición, archivo, métricas y tabs persistidos.
 - [ ] Implementar categorías, productos, variantes, keywords y descuentos.
 - [ ] Separar `activo` de `is_web_visible`.
 - [ ] Preservar `0` como `Gratis` y `stockQuantity` como disponibilidad simple.
@@ -201,6 +250,60 @@ Gate:
 - [ ] Documentar deploy, rollback, backup, restauración y rotación de secretos.
 - [ ] Entregar operación sin depender del agente que la construyó.
 
+## Matriz obligatoria de pantallas y flujos
+
+Esta matriz evita confundir presencia visual con implementación. Los IDs y el
+detalle de campos/estados están en `docs/design/UI_UX_BLUEPRINT.md`. Todo corte
+debe cubrir desktop, tablet y móvil 393 px, además de loading, vacío, error, sin
+conexión, validación, éxito y permisos cuando correspondan.
+
+| Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
+|---|---|---|---|
+| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; indicador local y búsqueda sin resultados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
+| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Prototipo con navegación local | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
+| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | Parcial local: lista/alta/ficha usan API; métricas y tabs relacionados siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
+| Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Ausente | CRUD Turso, protección de relaciones y consumo compartido por catálogo público |
+| Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | Parcial: lista y switch solo local; alta/editar/ver no responden | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
+| Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Parcial: flujo local y estados mock; PDF es demo | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Parcial: flujo local, pago/estado y preview mock | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
+| Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Parcial: lista/KPI mock; acciones no responden | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
+| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: resumen mock; acciones y tabs ausentes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
+| Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Ausente: tarjetas con botones deshabilitados | Consultas verificables, filtros, preview y PDF/XLSX/CSV consistentes |
+| Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Parcial y desactualizado | Persistencia, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
+| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Parcial: indicador, sin manejo uniforme | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
+| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | No se toca aún | Lee Turso/R2 mediante API pública controlada y conserva la web actual hasta cutover aprobado |
+
+Reglas de cierre transversal:
+
+- [ ] Cada control visible ejecuta una acción real o se oculta hasta estar listo.
+- [ ] Todos los listados comparten columnas alineadas en desktop y pares
+  etiqueta/valor compactos en móvil; la columna Acciones conserva el mismo eje.
+- [ ] Ningún tab común produce scroll horizontal ni parte palabras en 393 px.
+- [ ] Dinero usa enteros y dos decimales; cero se muestra `Gratis` donde aplica.
+- [ ] Producción, entrega y pago son estados separados y compatibles.
+- [ ] Una recarga conserva los cambios confirmados porque vienen de Turso.
+- [ ] El navegador no contiene credenciales ni aplica reglas críticas por sí solo.
+- [ ] Las escrituras aceptan reintento seguro, auditoría y revisión optimista.
+- [ ] Supabase y la web pública permanecen intactos hasta el cutover aprobado.
+
+## Secuencia inmediata vigente
+
+1. **F3-A, clientes:** terminar CUS-01 a CUS-09 y verificar escritura/recarga en
+   staging. La base local existe, pero no es aún un CRUD completo.
+2. **Cierre residual F2:** documentar `/control` autenticado y completar manejo
+   uniforme de errores/observabilidad sin PII dentro del corte que lo necesite.
+3. **F3-B, catálogo:** CAT-01 y PRO-01/02/04/05/06 completos; PRO-03 queda
+   preparado para R2 sin guardar Base64.
+4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums.
+5. **F5, operación comercial:** cotización → pedido → pagos → documentos.
+6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
+
+No saltar a campañas, informes o migración masiva mientras no exista un CRUD
+vertical persistido y verificado. La UI puede diseñarse en paralelo contra
+contratos cerrados, pero no marcarse operativa.
+
 ## Plantilla de tareas delegadas
 
 - **Objetivo:** resultado único y observable.
@@ -215,14 +318,11 @@ Gate:
 
 ## Próximo corte propuesto
 
-Ejecutar únicamente el spike de Fase 1 y presentar al dueño:
-
-- estructura/reutilización recomendada;
-- contrato Worker/API y autenticación;
-- esquema Turso completo y estrategia R2;
-- configuración staging/production;
-- plan Supabase → Turso/R2 con rollback;
-- primer corte de código exacto.
+Cerrar F3-A Clientes sobre el contrato y migración local existentes. Antes de
+modificar código, el siguiente agente debe presentar el alcance exacto del corte,
+incluidos edición/archivo/búsqueda, idempotencia, tests, responsive, verificación
+en staging y rollback. Esta tarea no autoriza R2, migración masiva, producción,
+commit, push ni despliegue adicional.
 
 Esta ruta documental no autoriza crear recursos, modificar código, migrar datos,
 hacer commit/push o desplegar.

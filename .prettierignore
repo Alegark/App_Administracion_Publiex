@@ -13,3 +13,4 @@ STYLE.md
 AGENTS.md
 pnpm-lock.yaml
 *.tsbuildinfo
+*.sql

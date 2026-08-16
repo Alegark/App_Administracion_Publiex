@@ -1,11 +1,11 @@
 import { useState } from "react";
 
 import { Badge, Button, Tabs } from "@publiex/ui";
-import { MessageCircle, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 
-import { customers } from "./customers-data";
 import { CustomerDetailPage } from "./CustomerDetailPage";
-import { MoneyText } from "../../app/currency";
+import { CustomerQuickCreate } from "./CustomerQuickCreate";
+import { customerDisplayName, useCustomers } from "./useCustomers";
 import "./customers.css";
 
 type CustomerFilter = "todos" | "saldo" | "inactivos";
@@ -22,19 +22,22 @@ const FILTERS = [
 
 export function CustomersPage({ onNavigate }: CustomersPageProps) {
   const [filter, setFilter] = useState<CustomerFilter>("todos");
-  const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { status, customers, reload } = useCustomers();
 
-  const withBalance = customers.filter((customer) => customer.balance !== "$0");
-  const stale = customers.filter((customer) => customer.stale);
-  const visible = filter === "todos" ? customers : filter === "saldo" ? withBalance : stale;
+  // El saldo y la inactividad se calculan desde pedidos/pagos, aún sin datos.
+  const withBalance = customers.filter(() => false);
+  const inactive = customers.filter(() => false);
+  const visible = filter === "todos" ? customers : filter === "saldo" ? withBalance : inactive;
 
-  if (selectedCustomer) {
-    const customer = customers.find((item) => item.name === selectedCustomer);
+  if (selectedId) {
+    const customer = customers.find((item) => item.id === selectedId);
     if (customer) {
       return (
         <CustomerDetailPage
           customer={customer}
-          onBack={() => setSelectedCustomer(null)}
+          onBack={() => setSelectedId(null)}
           onNavigate={onNavigate}
         />
       );
@@ -47,12 +50,12 @@ export function CustomersPage({ onNavigate }: CustomersPageProps) {
         <div className="page__heading">
           <h1>Clientes</h1>
           <p>
-            {customers.length} clientes · {withBalance.length} con saldo · {stale.length} por
+            {customers.length} clientes · {withBalance.length} con saldo · {inactive.length} por
             contactar
           </p>
         </div>
         <div className="page__actions">
-          <Button>
+          <Button onClick={() => setCreateOpen(true)}>
             <UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />
             Nuevo cliente
           </Button>
@@ -66,39 +69,6 @@ export function CustomersPage({ onNavigate }: CustomersPageProps) {
         aria-label="Filtrar clientes"
       />
 
-      <section className="page__panel" aria-label="Clientes para contactar">
-        <div className="page__panel-head">
-          <h2>Clientes para contactar</h2>
-          <Badge tone="warning">{stale.length} clientes</Badge>
-        </div>
-        <ul className="data-list">
-          {stale.map((customer) => (
-            <li key={customer.name} className="data-list__row customers-contact__row">
-              <div className="data-row__main">
-                <strong>{customer.name}</strong>
-                <span>
-                  {customer.orders} pedidos · <MoneyText value={customer.purchased} />
-                </span>
-              </div>
-              <span className="data-row__hint">Última compra: {customer.lastPurchase}</span>
-              <div className="data-row__actions">
-                <Button size="sm" variant="secondary">
-                  <MessageCircle size={14} aria-hidden="true" />
-                  WhatsApp
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setSelectedCustomer(customer.name)}
-                >
-                  Ver ficha
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section className="page__panel" aria-label="Lista de clientes">
         <div className="data-list__head customers-list__row" aria-hidden="true">
           <span>Cliente</span>
@@ -108,53 +78,58 @@ export function CustomersPage({ onNavigate }: CustomersPageProps) {
           <span>Última compra</span>
           <span>Acciones</span>
         </div>
-        <ul className="data-list">
-          {visible.map((customer) => (
-            <li key={customer.name} className="data-list__row customers-list__row">
-              <div className="data-row__main">
-                <strong>{customer.name}</strong>
-                <span className="customers-list__meta">
-                  <Badge tone={customer.type === "Empresa" ? "info" : "neutral"}>
-                    {customer.type}
-                  </Badge>
-                  {customer.phone}
-                </span>
-              </div>
-              <div className="data-row__cell" data-label="Pedidos">
-                <strong>{customer.orders}</strong>
-              </div>
-              <div className="data-row__cell" data-label="Comprado">
-                <strong>
-                  <MoneyText value={customer.purchased} />
-                </strong>
-              </div>
-              <div className="data-row__cell" data-label="Saldo">
-                {customer.balance === "$0" ? (
+
+        {status === "loading" ? (
+          <p className="customer-detail__empty">Cargando clientes…</p>
+        ) : status === "error" ? (
+          <p className="customer-detail__empty">No se pudieron cargar los clientes.</p>
+        ) : visible.length === 0 ? (
+          <p className="customer-detail__empty">
+            {customers.length === 0
+              ? "Todavía no hay clientes. Crea el primero."
+              : "No hay clientes en este filtro."}
+          </p>
+        ) : (
+          <ul className="data-list">
+            {visible.map((customer) => (
+              <li key={customer.id} className="data-list__row customers-list__row">
+                <div className="data-row__main">
+                  <strong>{customerDisplayName(customer)}</strong>
+                  <span className="customers-list__meta">
+                    <Badge tone={customer.type === "empresa" ? "info" : "neutral"}>
+                      {customer.type === "empresa" ? "Empresa" : "Persona"}
+                    </Badge>
+                    {customer.phone ?? "Sin teléfono"}
+                  </span>
+                </div>
+                <div className="data-row__cell" data-label="Pedidos">
+                  <strong>0</strong>
+                </div>
+                <div className="data-row__cell" data-label="Comprado">
+                  <strong>—</strong>
+                </div>
+                <div className="data-row__cell" data-label="Saldo">
                   <Badge tone="success">Sin saldo</Badge>
-                ) : (
-                  <Badge tone="danger">
-                    <MoneyText value={customer.balance} />
-                  </Badge>
-                )}
-              </div>
-              <div className="data-row__cell" data-label="Última compra">
-                <span className={customer.stale ? "customers-list__stale" : ""}>
-                  {customer.lastPurchase}
-                </span>
-              </div>
-              <div className="data-row__actions">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setSelectedCustomer(customer.name)}
-                >
-                  Ver
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+                <div className="data-row__cell" data-label="Última compra">
+                  <span>—</span>
+                </div>
+                <div className="data-row__actions">
+                  <Button size="sm" variant="secondary" onClick={() => setSelectedId(customer.id)}>
+                    Ver
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
+      <CustomerQuickCreate
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={() => void reload()}
+      />
     </div>
   );
 }

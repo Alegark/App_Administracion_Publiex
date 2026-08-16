@@ -1,7 +1,7 @@
 # STYLE.md — Publiex Administrativo
 
 > **Estado:** Guía de referencia UX/UI V1 — diseño final aún abierto  
-> **Fecha:** 2026-08-10  
+> **Última revisión:** 2026-08-16
 > **Propósito:** Fuente de verdad visual para modelos/agentes que creen componentes.  
 > **Especificación funcional/técnica:** `SPECS.md`.
 
@@ -18,7 +18,8 @@
 7. La interfaz debe reducir tiempo operativo.
 8. Toda acción frecuente debe ser fácil de localizar.
 9. Claridad antes que decoración.
-10. Si se proporciona el repositorio GitHub actual, auditar tipografía, componentes, radios, iconografía, espaciado y responsive antes de modificar esta baseline.
+10. La web y el repositorio actuales ya fueron auditados; consultar el informe
+    citado en `AGENTS.md` solo cuando una tarea dependa de esa baseline.
 
 ---
 
@@ -71,7 +72,7 @@ La app debe sentirse clara, limpia y con mucho blanco.
 
 # 2. Neutros baseline
 
-Hasta revisar el repositorio actual:
+Neutros vigentes de la aplicación administrativa:
 
 ```css
 --bg: #ffffff;
@@ -88,7 +89,7 @@ Hasta revisar el repositorio actual:
 
 No hardcodear por componente; usar tokens.
 
-Estos neutros pueden ajustarse después de auditar la web actual.
+Cambiar esta escala requiere una decisión visual explícita, no otra auditoría.
 
 ---
 
@@ -876,7 +877,7 @@ Ejemplo:
 
 ```text
 [img] Hablador L
-Habladores · Desde $3
+Habladores · $4.00
 Activo · Web ON
 ```
 
@@ -1190,7 +1191,7 @@ Desktop: densidad moderada, no excesivamente aireada.
 
 # 42. Radios y sombras
 
-Hasta revisar la web:
+Baseline vigente:
 
 - radio moderado;
 - no usar pills para todo;
@@ -1270,14 +1271,14 @@ Mostrar discreto:
 
 ```text
 Sin conexión
-No se guardarán cambios hasta recuperar la conexión.
+Este cambio aún no se guardó. Recupera la conexión y vuelve a intentarlo.
 
 [Reintentar]
 ```
 
 No prometer operación offline ni sincronización posterior. Conservar en memoria
-el formulario actual cuando sea seguro y bloquear únicamente las acciones que
-escriben datos.
+el formulario actual cuando sea seguro. Bloquear escrituras y mostrar un estado
+accionable cuando una lectura operativa tampoco pueda completarse.
 
 ---
 
@@ -1495,35 +1496,12 @@ Antes de generar:
 
 ---
 
-# 57. Repositorio GitHub pendiente
+# 57. Baseline web auditada
 
-**Sí, el link del proyecto actual de Publiex es muy útil.**
-
-Debe usarse para:
-
-- extraer tipografía real;
-- revisar colores secundarios actuales;
-- inspeccionar componentes;
-- espaciado;
-- editor de productos;
-- responsive;
-- plantilla de presupuesto;
-- lógica reutilizable;
-- iconografía;
-- analytics;
-- evitar reconstruir lo que ya funciona.
-
-Cuando se proporcione:
-
-1. auditar primero;
-2. actualizar `STYLE.md`;
-3. distinguir entre:
-   - identidad a conservar;
-   - UI antigua que puede mejorarse;
-   - lógica reutilizable;
-   - componentes a reemplazar.
-
-No copiar errores de la web solo por consistencia.
+La web actual ya fue auditada. Sus conclusiones y límites están en
+`docs/spikes/current-publiex-audit.md`; no repetir la auditoría en cada tarea.
+Usarla como referencia secundaria de identidad y lógica migrable, nunca como
+obligación de copiar errores visuales o contratos legacy.
 
 ---
 
@@ -1564,195 +1542,12 @@ Una pantalla está bien diseñada si:
 - la marca Publiex está presente sin saturar;
 - la UI ayuda a trabajar.
 
-# 60. Referencia de workflow de diseño — Open Design
+# 60. Metodología de diseño
 
-Repositorio:
-
-```text
-https://github.com/nexu-io/open-design
-```
-
-Plugins oficiales de referencia:
-
-```text
-https://github.com/nexu-io/open-design/tree/main/plugins/_official
-```
-
-## Rol dentro de Publiex
-
-Open Design se utiliza como **referencia de proceso para diseñar, revisar y refinar componentes**, no como una librería visual obligatoria ni como fuente del diseño final.
-
-`STYLE.md` sigue siendo la fuente de coherencia visual del proyecto.
-
-La web actual de Publiex sigue siendo una referencia secundaria de identidad.
-
-## Workflow recomendado para componentes nuevos
-
-Para una pantalla/componente significativo:
-
-```text
-DISCOVER
--> DIRECTION
--> IMPLEMENT
--> CRITIQUE
--> REFINE
-```
-
-### DISCOVER
-
-Antes de diseñar:
-
-- leer el objetivo funcional en `SPECS.md`;
-- leer la sección relevante de `STYLE.md`;
-- inspeccionar componentes existentes equivalentes;
-- identificar desktop/mobile behavior;
-- identificar la acción principal del usuario;
-- identificar restricciones de espacio/datos.
-
-No diseñar primero y buscar la justificación después.
-
----
-
-### DIRECTION
-
-Elegir una dirección visual coherente antes de generar muchas variantes.
-
-Definir brevemente:
-
-- jerarquía;
-- layout;
-- acción principal;
-- densidad;
-- comportamiento responsive;
-- componentes existentes a reutilizar.
-
-Si todavía no existe un patrón aprobado, se puede proponer uno nuevo, pero debe poder reutilizarse posteriormente.
-
----
-
-### IMPLEMENT
-
-Construir el componente con:
-
-- design tokens;
-- componentes base;
-- estados loading/error/empty;
-- responsive real;
-- accesibilidad;
-- reglas funcionales de `SPECS.md`.
-
-No añadir un nuevo lenguaje visual local a una sola pantalla.
-
----
-
-### CRITIQUE
-
-Antes de considerar el componente terminado, revisar al menos:
-
-- claridad;
-- jerarquía;
-- consistencia;
-- densidad;
-- accesibilidad;
-- responsive;
-- fidelidad a la intención;
-- cantidad de clics;
-- campos innecesarios;
-- coherencia con componentes vecinos.
-
-La crítica debe buscar el problema de mayor impacto, no producir una lista infinita de cambios cosméticos.
-
----
-
-### REFINE
-
-Preferir el **cambio mínimo que mejora claramente el componente**.
-
-No rediseñar toda una pantalla cuando el problema es:
-- jerarquía;
-- spacing;
-- un CTA;
-- responsive;
-- accesibilidad;
-- densidad.
-
-Después del cambio:
-- volver a revisar;
-- parar cuando el resultado sea coherente.
-
----
-
-## Workflow para refinar componentes existentes
-
-Cuando el componente ya existe:
-
-1. inspeccionarlo;
-2. identificar el mayor problema;
-3. elegir **una dirección principal de refinamiento**:
-   - claridad;
-   - jerarquía;
-   - polish;
-   - accesibilidad;
-   - responsive;
-   - fidelidad;
-4. hacer un patch pequeño y revisable;
-5. comprobar contra `STYLE.md`;
-6. verificar desktop y móvil;
-7. evitar introducir un lenguaje visual nuevo.
-
----
-
-## No usar Open Design como
-
-- catálogo de componentes que debamos copiar;
-- obligación de instalar sus plugins;
-- sustituto de `STYLE.md`;
-- sustituto de revisión humana;
-- justificación para rediseñar componentes aprobados;
-- fuente automática de colores, tipografías o tokens de Publiex.
-
----
-
-## Uso por subagentes de UI
-
-Cuando GPT-5.6 Sol delegue un componente visual, el prompt del subagente debería incluir:
-
-```text
-1. Objetivo funcional / SPECS
-2. Sección STYLE relevante
-3. Componentes existentes de referencia
-4. Breakpoints/estados necesarios
-5. Acción principal
-6. Restricciones
-7. Acceptance criteria
-```
-
-Al finalizar, el subagente debe indicar:
-
-- qué patrón reutilizó;
-- qué decisiones visuales tomó;
-- comportamiento desktop;
-- comportamiento móvil;
-- estados implementados;
-- comprobaciones realizadas.
-
----
-
-## Prioridad visual
-
-En caso de conflicto:
-
-```text
-Requisito explícito del dueño
-    >
-SPECS.md para comportamiento
-    >
-STYLE.md
-    >
-componentes/patrones ya aprobados de Publiex
-    >
-Open Design como referencia de workflow
-```
+El proceso de agentes y skills vive en `AGENTS.md`. Open Design u otras
+herramientas pueden ayudar a explorar y criticar, pero no son dependencias ni
+fuentes de estilo. Para diseño externo usar `docs/design/`; para implementación
+mandan esta guía, los componentes aprobados y la regla funcional de `SPECS.md`.
 
 ---
 
