@@ -652,21 +652,26 @@ export function ProductEditor({
                         onCheckedChange={(checked) => updateDiscount(index, { is_active: checked })}
                       />
                       {!readOnly ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="product-editor__remove-control"
-                          onClick={() =>
-                            updateForm(
-                              "quantity_discounts",
-                              form.quantity_discounts.filter((_, itemIndex) => itemIndex !== index),
-                            )
-                          }
-                          aria-label="Eliminar oferta"
-                          title="Eliminar oferta"
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </Button>
+                        <div className="product-editor__discount-actions">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="product-editor__remove-control"
+                            onClick={() =>
+                              updateForm(
+                                "quantity_discounts",
+                                form.quantity_discounts.filter(
+                                  (_, itemIndex) => itemIndex !== index,
+                                ),
+                              )
+                            }
+                            aria-label="Eliminar oferta"
+                            title="Eliminar oferta"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            <span>Eliminar</span>
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
                   </div>

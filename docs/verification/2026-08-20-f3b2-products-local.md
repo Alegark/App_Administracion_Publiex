@@ -52,15 +52,23 @@ Después del recorrido se ajustaron dos detalles del editor:
 
 - el selector de base de días ahora oculta el control nativo y muestra una
   flecha/estado de foco coherente con los campos de la aplicación;
-- `Eliminar oferta` conserva su etiqueta accesible y tooltip, pero usa un
-  botón de icono de 36 px alineado al extremo de la fila, sin ocupar una
-  columna completa en móvil.
+- `Eliminar oferta` ahora muestra icono y texto visible en un control secundario
+  con color semántico de eliminación, alineado al extremo de su celda de
+  acciones. Ya no se presenta como un rectángulo estrecho sin contexto.
 
 La comprobación en el servidor local se repitió en el breakpoint móvil
 (ancho observado de 749 px, que activa la regla de una columna) y en la vista
 del modal: el selector conserva el chevron personalizado y el botón de borrar
-queda compacto y alineado. El viewport exacto de 393 px se mantiene como gate
-del smoke autenticado posterior; no se inventaron datos para simularlo.
+muestra `Eliminar`, mide 100 × 44 px, conserva el foco accesible y queda
+alineado a la derecha sin ocupar toda la fila. La acción se probó en el
+navegador local eliminando y restaurando una oferta sin cambiar datos remotos.
+El viewport exacto de 393 px se mantiene como gate del smoke autenticado
+posterior; no se inventaron datos para simularlo.
+
+Para este ajuste puntual también pasaron `pnpm.cmd --filter
+@publiex/admin-ui typecheck`, las 86 pruebas del paquete, `pnpm.cmd
+format:check`, `git diff --check` y el detector mecánico de Impeccable (sin
+hallazgos).
 
 ## Pendientes y límites
 
