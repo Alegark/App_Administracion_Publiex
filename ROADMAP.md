@@ -1,7 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-20, después de cerrar el corte local F3-B.2 de
-> productos del catálogo.
+> Última revisión: 2026-08-20, después de cerrar el smoke autenticado de
+> staging F3-B.3 para Categorías y Productos.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -95,6 +95,11 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   correctamente en móvil y duplicado de `Sesión no validada` oculto en el
   encabezado de acciones hasta 900 px. Validado en 393×852 y 1440×900; sin
   cambios de API, datos, credenciales, staging o producción.
+- [x] Corte F3-B.3 verificado el 2026-08-20 en staging autenticado: migraciones
+  Turso `0007..0010`, creación/recarga/edición/búsqueda y desactivación de una
+  categoría y un producto ficticios, `0` como `Gratis`, revisión optimista y
+  responsive 1440×900/393×852. Evidencia en
+  `docs/verification/2026-08-20-f3b3-staging-catalog-smoke.md`.
 - [ ] Ejecutar el pipeline completo y el smoke local móvil/escritorio de
   búsqueda, archivo y notas; después confirmar que el mismo corte está
   desplegado en staging y verificar con sesión autenticada creación, edición,
@@ -103,11 +108,10 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte:** F3-B.3, smoke autenticado en staging de Categorías y
-Productos (crear, recargar, editar, archivar/desactivar y buscar) con datos
-ficticios. Ese corte requiere aprobación separada para usar secretos y
-desplegar; no autoriza producción ni la web pública. Después seguirá F4/PRO-03
-para imágenes y banners en R2, sin guardar Base64 en Turso.
+**Siguiente corte:** F4/PRO-03, spike e implementación del almacenamiento de
+imágenes y banners en R2 staging con metadatos en Turso, portada/ordenamiento,
+checksum y rollback. No autoriza producción, migración masiva ni cambios en la
+web pública; requiere aprobación separada para recursos y secretos de R2.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -187,19 +191,21 @@ Gate:
 
 Gate:
 
-- [ ] Staging funciona en cuenta personal y no contiene datos reales.
+- [x] Staging funciona en cuenta personal y el smoke F3-B.3 solo contiene
+  datos ficticios inactivos.
 - [x] El bundle del navegador no contiene tokens Turso/R2 según
   `scan:bundle` del 2026-08-15.
 - [x] Una lectura autorizada atraviesa UI → Worker → Turso de staging.
-- [ ] Una escritura de negocio ficticia atraviesa UI → Worker → Turso y se
-  conserva después de recargar.
-- [ ] Móvil y escritorio pasan smoke test.
+- [x] Una escritura de negocio ficticia de Categorías y Productos atraviesa UI
+  → Worker → Turso y se conserva después de recargar; evidencia F3-B.3.
+- [x] Categorías y Productos pasan smoke responsive en móvil y escritorio;
+  clientes y módulos comerciales siguen pendientes de sus propios cortes.
 
 ## Fase 3 — Datos operativos y catálogo
 
-- [ ] Completar migraciones Turso versionadas: existen `0001..0010`, incluidos
-  fundamentos, clientes, notas, disponibilidad WhatsApp, categorías y
-  productos; faltan empresa y el resto del dominio.
+- [x] Aplicar las migraciones Turso versionadas `0001..0010` del alcance actual,
+  incluidos fundamentos, clientes, notas, disponibilidad WhatsApp, categorías y
+  productos; quedan pendientes empresa y el resto del dominio.
 - [ ] Completar UUID, revisión optimista, soft-delete y timestamps de forma
   transversal: el CRUD servidor de clientes y la UI de contacto, búsqueda,
   archivo y notas están localmente implementados; faltan verificación integrada,
@@ -208,10 +214,10 @@ Gate:
 - [ ] Completar clientes persona/empresa: lista, alta, ficha, edición, búsqueda,
   archivo, notas y contacto existen localmente; faltan métricas y tabs
   comerciales persistidos, además del smoke integrado/autenticado.
-- [ ] Implementar categorías, productos, variantes, keywords y descuentos.
-  Categorías (F3-B.1) y Productos (F3-B.2) tienen CRUD local protegido,
-  revisión optimista y UI responsive; faltan smoke autenticado/staging,
-  relaciones completas con el resto del dominio e imágenes.
+- [x] Implementar y verificar Categorías y Productos, variantes, keywords y
+  descuentos: F3-B.1/F3-B.2 tienen CRUD protegido, revisión optimista y UI
+  responsive; F3-B.3 confirmó persistencia autenticada en staging.
+- [ ] Completar relaciones con el resto del dominio e imágenes R2.
 - [ ] Separar `activo` de `is_web_visible`.
 - [ ] Preservar `0` como `Gratis` y `stockQuantity` como disponibilidad simple.
 - [ ] Implementar pickers reutilizables y estados responsive completos.
@@ -347,12 +353,11 @@ Reglas de cierre transversal:
    respectivos módulos.
 2. **Cierre residual F2:** documentar `/control` autenticado y completar manejo
    uniforme de errores/observabilidad sin PII dentro del corte que lo necesite.
-3. **F3-B, catálogo:** F3-B.1 categorías y F3-B.2 productos están
-   implementados localmente; el siguiente corte es F3-B.3, smoke autenticado
-   en staging de ambos módulos. PRO-03 sigue fuera de alcance y preparado para
-   R2 sin guardar Base64.
+3. **F3-B, catálogo:** F3-B.1, F3-B.2 y F3-B.3 están cerrados para
+   Categorías/Productos. PRO-03 sigue fuera de alcance y preparado para R2 sin
+   guardar Base64.
 4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums,
-   después de cerrar el smoke de catálogo.
+   después de la aprobación específica de recursos R2.
 5. **F5, operación comercial:** cotización → pedido → pagos → documentos.
 6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
 
@@ -379,12 +384,11 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Ejecutar F3-B.3: smoke autenticado de staging para Categorías y Productos con
-datos ficticios. Verificar creación, recarga, edición, desactivación/búsqueda,
-revisión optimista, idempotencia y estados responsive en 1440x900 y 393x852.
-La tarea no reimplementa módulos ni autoriza producción, R2, migración masiva o
-la web pública; requiere aprobación separada para desplegar y usar secretos de
-staging.
+Ejecutar F4/PRO-03: preparar R2 staging para imágenes de productos y banners,
+definir metadatos en Turso, carga segura, checksum, portada, ordenamiento y
+rollback. Validar un lote pequeño en 1440×900 y 393×852. La tarea no autoriza
+producción, migración masiva ni cambios en la web pública; requiere aprobación
+separada para crear recursos y configurar secretos R2.
 
 Esta ruta documental no autoriza crear recursos, modificar código, migrar datos,
 hacer commit/push o desplegar.
