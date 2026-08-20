@@ -12,6 +12,7 @@ export interface ExecuteResult {
 
 export interface TursoExecutor {
   execute(sql: string, args?: readonly unknown[]): Promise<ExecuteResult>;
+  transaction?<T>(callback: (executor: TursoExecutor) => Promise<T>): Promise<T>;
 }
 
 export interface TursoClock {
@@ -36,6 +37,28 @@ export class RevisionConflictError extends Error {
     super("El registro fue modificado por otra operacion.");
     this.name = "RevisionConflictError";
   }
+}
+
+export class RecordNotFoundError extends Error {
+  constructor() {
+    super("El registro solicitado no existe.");
+    this.name = "RecordNotFoundError";
+  }
+}
+
+export class IdempotencyConflictError extends Error {
+  constructor() {
+    super("La clave de idempotencia ya fue usada para otra operacion.");
+    this.name = "IdempotencyConflictError";
+  }
+}
+
+export async function inTransaction<T>(
+  executor: TursoExecutor,
+  callback: (transaction: TursoExecutor) => Promise<T>,
+): Promise<T> {
+  if (!executor.transaction) throw new TursoUnavailableError();
+  return executor.transaction(callback);
 }
 
 export interface SettingSnapshot {
@@ -72,31 +95,33 @@ export class SettingsRepository {
     requestId: string,
   ): Promise<SettingSnapshot> {
     const now = this.clock.nowIso();
-    const existing = await this.get(key);
+    return inTransaction(this.executor, async (transaction) => {
+      const existing = await new SettingsRepository(transaction, this.clock).get(key);
 
-    if (existing) {
-      const update = await this.executor.execute(
-        `UPDATE app_settings
-         SET value = ?, revision = revision + 1, updated_at = ?, updated_by = ?
-         WHERE key = ? AND revision = ?`,
-        [value, now, actor, key, existing.revision],
+      if (existing) {
+        const update = await transaction.execute(
+          `UPDATE app_settings
+           SET value = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+           WHERE key = ? AND revision = ?`,
+          [value, now, actor, key, existing.revision],
+        );
+        if (update.rowsAffected !== 1) throw new RevisionConflictError();
+
+        const revision = existing.revision + 1;
+        await this.audit(actor, key, "update", requestId, now, transaction);
+        return { key, value, revision };
+      }
+
+      const insert = await transaction.execute(
+        `INSERT INTO app_settings (key, value, revision, updated_at, updated_by)
+         VALUES (?, ?, 1, ?, ?)`,
+        [key, value, now, actor],
       );
-      if (update.rowsAffected !== 1) throw new RevisionConflictError();
+      if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
 
-      const revision = existing.revision + 1;
-      await this.audit(actor, key, "update", requestId, now);
-      return { key, value, revision };
-    }
-
-    const insert = await this.executor.execute(
-      `INSERT INTO app_settings (key, value, revision, updated_at, updated_by)
-       VALUES (?, ?, 1, ?, ?)`,
-      [key, value, now, actor],
-    );
-    if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
-
-    await this.audit(actor, key, "create", requestId, now);
-    return { key, value, revision: 1 };
+      await this.audit(actor, key, "create", requestId, now, transaction);
+      return { key, value, revision: 1 };
+    });
   }
 
   private async audit(
@@ -105,8 +130,9 @@ export class SettingsRepository {
     action: "create" | "update",
     requestId: string,
     occurredAt: string,
+    executor: TursoExecutor = this.executor,
   ): Promise<void> {
-    await this.executor.execute(
+    await executor.execute(
       `INSERT INTO audit_log
        (id, actor_subject, entity_type, entity_id, action, occurred_at, request_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,

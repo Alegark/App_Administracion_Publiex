@@ -1,7 +1,7 @@
 # SPECS.md — Publiex Administrativo
 
 > **Estado:** Baseline técnica/funcional V1 online  
-> **Última revisión:** 2026-08-16
+> **Última revisión:** 2026-08-17
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
 > **Documento visual complementario:** `STYLE.md`.
 
@@ -372,7 +372,8 @@ Campos recomendados:
 - document_type;
 - document_number;
 - phone;
-- whatsapp_phone;
+- whatsapp_available;
+- whatsapp_phone (legacy, solo lectura/compatibilidad);
 - email;
 - address;
 - city;
@@ -380,6 +381,22 @@ Campos recomendados:
 - updated_at.
 
 La creación rápida debe pedir lo mínimo.
+
+Regla canónica de contacto V1:
+
+- `phone` es el único teléfono nuevo y se persiste normalizado en formato
+  E.164;
+- `whatsapp_available` expresa la declaración operativa de que ese teléfono se
+  usa en WhatsApp;
+- `whatsapp_phone` queda como campo legacy de lectura/compatibilidad y no se
+  duplica ni se escribe en altas o ediciones nuevas;
+- V1 no verifica que una cuenta exista en WhatsApp: la acción solo construye el
+  enlace manual aprobado cuando hay teléfono válido y disponibilidad declarada.
+
+El archivo masivo de contactos del dueño será un corte posterior, únicamente
+cuando la aplicación esté terminada. Deberá incluir preview, normalización,
+deduplicación, reporte de excepciones y confirmación explícita antes de escribir;
+no puede sobrescribir datos silenciosamente ni forma parte del corte actual.
 
 Ficha calculada:
 

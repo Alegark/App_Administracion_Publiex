@@ -8,22 +8,42 @@ import { CustomerRepository } from "./customer-repository";
 import { applyMigrations } from "./migrate";
 import type { TursoExecutor } from "./turso";
 
-function sqliteExecutor(): TursoExecutor {
+function sqliteExecutor(failAudit = false): TursoExecutor {
   const db = new DatabaseSync(":memory:");
+  const execute = async (sql: string, args: readonly unknown[] = []) => {
+    if (failAudit && sql.trimStart().toUpperCase().startsWith("INSERT INTO AUDIT_LOG")) {
+      throw new Error("audit failed");
+    }
+    const trimmed = sql.trimStart().toUpperCase();
+    if (trimmed.startsWith("SELECT")) {
+      const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
+        string,
+        unknown
+      >[];
+      return { rows, rowsAffected: rows.length };
+    }
 
+    const result = db.prepare(sql).run(...(args as SQLInputValue[]));
+    return { rows: [], rowsAffected: Number(result.changes) };
+  };
+  const transactionExecutor: TursoExecutor = {
+    execute,
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+      return callback(transactionExecutor);
+    },
+  };
   return {
-    async execute(sql, args = []) {
-      const trimmed = sql.trimStart().toUpperCase();
-      if (trimmed.startsWith("SELECT")) {
-        const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
-          string,
-          unknown
-        >[];
-        return { rows, rowsAffected: rows.length };
+    execute,
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+      db.exec("BEGIN");
+      try {
+        const result = await callback(transactionExecutor);
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
       }
-
-      const result = db.prepare(sql).run(...(args as SQLInputValue[]));
-      return { rows: [], rowsAffected: Number(result.changes) };
     },
   };
 }
@@ -38,6 +58,13 @@ function loadMigrations() {
       version: name.split("_")[0] ?? "",
       sql: readFileSync(path.join(dir, name), "utf8"),
     }));
+}
+
+async function applyMigrationsThrough(executor: TursoExecutor, version: string): Promise<void> {
+  await applyMigrations(
+    executor,
+    loadMigrations().filter((migration) => migration.version <= version),
+  );
 }
 
 describe("CustomerRepository", () => {
@@ -58,7 +85,7 @@ describe("CustomerRepository", () => {
 
     expect(created.type).toBe("persona");
     expect(created.name).toBe("Carlos Martínez");
-    expect(created.phone).toBe("0414-301 22 10");
+    expect(created.phone).toBe("+584143012210");
     expect(created.revision).toBe(1);
 
     const list = await repo.list();
@@ -81,6 +108,264 @@ describe("CustomerRepository", () => {
     expect(got?.document_type).toBe("rif");
   });
 
+  it("persiste disponibilidad WhatsApp canonica sin duplicar whatsapp_phone", async () => {
+    const { executor, repository: repo } = await repository();
+
+    const created = await repo.create(
+      {
+        type: "persona",
+        phone: "0414-301 22 10",
+        whatsapp_available: true,
+        address: "Av. 4",
+      },
+      "owner",
+      "req-whatsapp-create",
+    );
+
+    expect(created.phone).toBe("+584143012210");
+    expect(created.whatsapp_available).toBe(true);
+    expect(created.address).toBe("Av. 4");
+    const row = await executor.execute(
+      "SELECT phone, whatsapp_phone, whatsapp_available FROM customers",
+    );
+    expect(row.rows[0]?.phone).toBe("+584143012210");
+    expect(row.rows[0]?.whatsapp_phone).toBeNull();
+    expect(row.rows[0]?.whatsapp_available).toBe(1);
+  });
+
+  it("desactiva WhatsApp y fuerza false al limpiar el telefono", async () => {
+    const { repository: repo } = await repository();
+    const created = await repo.create(
+      { type: "persona", phone: "0414 301 22 10", whatsapp_available: true },
+      "owner",
+      "req-whatsapp-update-create",
+    );
+
+    const disabled = await repo.update(
+      created.id,
+      { whatsapp_available: false },
+      1,
+      "actor",
+      "req-whatsapp-disable",
+    );
+    expect(disabled.whatsapp_available).toBe(false);
+    const cleared = await repo.update(
+      created.id,
+      { phone: null },
+      2,
+      "actor",
+      "req-whatsapp-clear",
+    );
+    expect(cleared.phone).toBeNull();
+    expect(cleared.whatsapp_available).toBe(false);
+  });
+
+  it("ignora disponibilidad WhatsApp cuando el cliente no tiene telefono", async () => {
+    const { repository: repo } = await repository();
+    const created = await repo.create(
+      { type: "persona", whatsapp_available: true },
+      "owner",
+      "req-whatsapp-no-phone",
+    );
+
+    const patched = await repo.update(
+      created.id,
+      { whatsapp_available: true },
+      1,
+      "actor",
+      "req-whatsapp-no-phone-patch",
+    );
+    expect(patched.whatsapp_available).toBe(false);
+  });
+
+  it("hace backfill de phone desde whatsapp_phone legacy una sola vez", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrationsThrough(executor, "0007");
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "legacy-customer",
+        "persona",
+        "Legacy",
+        null,
+        "0414 123 45 67",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "invalid-zero-country-customer",
+        "persona",
+        "Invalid zero country",
+        null,
+        "+012345678",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "invalid-repositioned-plus-customer",
+        "persona",
+        "Invalid repositioned plus",
+        null,
+        "(+58 414 123 45 67)",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "invalid-legacy-customer",
+        "persona",
+        "Invalid legacy",
+        null,
+        "abc",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "canonical-customer",
+        "persona",
+        "Canonical",
+        "+573001234567",
+        "0414 999 99 99",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await applyMigrations(
+      executor,
+      loadMigrations().filter((migration) => migration.version === "0008"),
+    );
+    const repo = new CustomerRepository(executor);
+
+    const row = await executor.execute(
+      "SELECT phone, whatsapp_phone, whatsapp_available FROM customers WHERE id = ?",
+      ["legacy-customer"],
+    );
+    expect(row.rows[0]?.phone).toBe("+584141234567");
+    expect(row.rows[0]?.whatsapp_phone).toBe("0414 123 45 67");
+    expect(row.rows[0]?.whatsapp_available).toBe(1);
+
+    const customer = await repo.get("legacy-customer");
+    expect(customer?.phone).toBe("+584141234567");
+    expect(customer?.whatsapp_available).toBe(true);
+
+    const canonical = await repo.get("canonical-customer");
+    expect(canonical?.phone).toBe("+573001234567");
+
+    const invalidRow = await executor.execute(
+      "SELECT phone, whatsapp_phone, whatsapp_available FROM customers WHERE id = ?",
+      ["invalid-legacy-customer"],
+    );
+    expect(invalidRow.rows[0]?.phone).toBeNull();
+    expect(invalidRow.rows[0]?.whatsapp_phone).toBe("abc");
+    expect(invalidRow.rows[0]?.whatsapp_available).toBe(1);
+
+    const invalidCustomer = await repo.get("invalid-legacy-customer");
+    expect(invalidCustomer?.phone).toBeNull();
+    expect(invalidCustomer?.whatsapp_available).toBe(false);
+
+    for (const [id, legacyPhone] of [
+      ["invalid-zero-country-customer", "+012345678"],
+      ["invalid-repositioned-plus-customer", "(+58 414 123 45 67)"],
+    ] as const) {
+      const invalid = await executor.execute(
+        "SELECT phone, whatsapp_phone FROM customers WHERE id = ?",
+        [id],
+      );
+      expect(invalid.rows[0]?.phone).toBeNull();
+      expect(invalid.rows[0]?.whatsapp_phone).toBe(legacyPhone);
+      expect((await repo.get(id))?.phone).toBeNull();
+    }
+  });
+
+  it("no reactiva WhatsApp legacy y no reaparece tras limpiar phone", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrationsThrough(executor, "0007");
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, whatsapp_phone, revision, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "legacy-disabled-customer",
+        "persona",
+        "Legacy disabled",
+        null,
+        "0414 123 45 67",
+        1,
+        "2026-08-17T00:00:00.000Z",
+        "2026-08-17T00:00:00.000Z",
+      ],
+    );
+    await applyMigrations(
+      executor,
+      loadMigrations().filter((migration) => migration.version === "0008"),
+    );
+    const repo = new CustomerRepository(executor);
+
+    const disabled = await repo.update(
+      "legacy-disabled-customer",
+      { whatsapp_available: false },
+      1,
+      "actor",
+      "req-legacy-disable",
+    );
+    expect(disabled.phone).toBe("+584141234567");
+    expect(disabled.whatsapp_available).toBe(false);
+
+    const edited = await repo.update(
+      "legacy-disabled-customer",
+      { address: "Av. 4" },
+      2,
+      "actor",
+      "req-legacy-edit",
+    );
+    expect(edited.phone).toBe("+584141234567");
+    expect(edited.whatsapp_available).toBe(false);
+
+    const cleared = await repo.update(
+      "legacy-disabled-customer",
+      { phone: null },
+      3,
+      "actor",
+      "req-legacy-clear",
+    );
+    expect(cleared.phone).toBeNull();
+    expect(cleared.whatsapp_available).toBe(false);
+
+    const row = await executor.execute(
+      "SELECT phone, whatsapp_phone, whatsapp_available FROM customers WHERE id = ?",
+      ["legacy-disabled-customer"],
+    );
+    expect(row.rows[0]?.phone).toBeNull();
+    expect(row.rows[0]?.whatsapp_phone).toBe("0414 123 45 67");
+    expect(row.rows[0]?.whatsapp_available).toBe(0);
+  });
+
   it("audita la creacion en la tabla audit_log", async () => {
     const { executor, repository: repo } = await repository();
 
@@ -92,5 +377,58 @@ describe("CustomerRepository", () => {
 
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]?.action).toBe("create");
+  });
+
+  it("busca con paginacion y no proyecta direccion en el resumen", async () => {
+    const { repository: repo } = await repository();
+    await repo.create(
+      { type: "persona", name: "Ana Torres", phone: "0414 000 1111", address: "Privada 1" },
+      "owner",
+      "req-1",
+    );
+    await repo.create(
+      { type: "empresa", legal_name: "Acme", trade_name: "Ana Shop" },
+      "owner",
+      "req-2",
+    );
+
+    const page = await repo.list({ q: " ana ", limit: 1, offset: 0 });
+    expect(page.total).toBe(2);
+    expect(page.customers).toHaveLength(1);
+    expect(page.customers[0]).not.toHaveProperty("address");
+  });
+
+  it("edita con revision optimista y archiva excluyendo la ficha", async () => {
+    const { executor, repository: repo } = await repository();
+    const created = await repo.create({ type: "persona", name: "Ana" }, "owner", "req-1");
+    const updated = await repo.update(
+      created.id,
+      { phone: "0414", email: null },
+      1,
+      "owner",
+      "req-2",
+    );
+    expect(updated.revision).toBe(2);
+    await expect(repo.update(created.id, { name: "No" }, 1, "owner", "req-3")).rejects.toThrow(
+      "modificado",
+    );
+    await repo.archive(created.id, 2, "owner", "req-4");
+    expect(await repo.get(created.id)).toBeUndefined();
+    const audit = await executor.execute("SELECT action FROM audit_log WHERE entity_id = ?", [
+      created.id,
+    ]);
+    expect(audit.rows.map((row) => row.action)).toEqual(["create", "update", "archive"]);
+  });
+
+  it("revierte cliente y auditoria si falla la auditoria", async () => {
+    const executor = sqliteExecutor(true);
+    await applyMigrations(executor, loadMigrations());
+    const repo = new CustomerRepository(executor);
+
+    await expect(
+      repo.create({ type: "persona", name: "Rollback" }, "owner", "req-rollback"),
+    ).rejects.toThrow("audit failed");
+    expect((await executor.execute("SELECT * FROM customers")).rows).toHaveLength(0);
+    expect((await executor.execute("SELECT * FROM audit_log")).rows).toHaveLength(0);
   });
 });

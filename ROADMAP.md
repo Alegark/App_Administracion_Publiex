@@ -1,6 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-16, después de reconciliar documentación y estado local.
+> Última revisión: 2026-08-20, después de cerrar el corte local F3-B.1 de
+> categorías del catálogo.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -41,11 +42,18 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
-- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-15, con 37 tests,
-  builds y escaneo del bundle aprobados.
-- [x] Estado local del 2026-08-16: estructura, lint, formato, TypeScript y 50
-  tests aprobados. Build y escaneo del bundle no se repitieron después del
-  último corte de clientes.
+- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-20, ejecutado en
+  local, con 171 tests, lint, formato, typecheck, builds, Wrangler dry-run,
+  escaneo del bundle y verificación de estructura aprobados. Lint conserva un
+  warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
+- [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
+  contrato, 4 de dominio, 17 de UI, 81 de admin-ui y 48 del Worker; total 163.
+- [x] Smoke visual local directo en 1440x900 y 393x852: Clientes carga el
+  estado no autenticado sin overflow; el modal móvil queda dentro del viewport,
+  con teléfono/WhatsApp unificado, switch y dirección opcional.
+- [ ] Smoke autenticado de creación, recarga, detalle, edición y WhatsApp:
+  la sesión local mostró `Sesión no validada` y la lista API falló; falta
+  verificar el flujo extremo a extremo y repetirlo en staging.
 - [x] QA detallado y faltantes registrados en
   `docs/verification/2026-08-15-qa-walkthrough.md`.
 - [x] Acceso no autenticado a `/api/v1/session`, `/api/v1/control` y
@@ -56,14 +64,35 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [ ] Respuesta autenticada de `/api/v1/control` documentada explícitamente.
 - [x] Turso staging aprovisionado y enlazado al Worker (base + migraciones +
   secretos). R2 staging sigue pendiente de su fase.
-- [x] Local contiene migraciones `0001..0006`, repositorio/API de clientes para
-  listar, obtener y crear, y UI de lista/alta/ficha básica.
-- [ ] Confirmar con evidencia que `0006` y el mismo corte local están desplegados
-  en staging; verificar creación y recarga de un cliente ficticio.
+- [x] Local contiene las migraciones base y notas de clientes, repositorio/API
+  para buscar, listar, obtener, crear, editar, archivar e idempotencia, y las
+  pruebas del corte servidor F3-A.
+- [x] Cliente API/UI local integrado para lista, alta, ficha, edición, búsqueda,
+  archivo, notas y acción manual de WhatsApp. La corrección final evita publicar
+  cargas o guardados de notas obsoletos al cambiar de cliente/pestaña o desmontar.
+  Evidencia en `docs/verification/2026-08-17-f3a-customer-contact-local.md` y
+  `docs/verification/2026-08-20-f3a-search-archive-notes-local.md`.
+- [x] Verificación enfocada final del 2026-08-20: 17/17 tests de notas,
+  `@publiex/admin-ui` typecheck y revisión única del diff aprobados.
+- [x] Corte local F3-B.1 verificado el 2026-08-20: migración `0009_categories`,
+  contrato, repositorio, rutas protegidas, cliente API y pestaña responsive de
+  Categorías; 2 tests de contrato, 2 de Worker, 2 de cliente API y 1 de UI.
+  El navegador local mostró el estado de sesión no validada y comunicó el error
+  de API sin datos ficticios ni bypass de Access.
+- [ ] Ejecutar el pipeline completo y el smoke local móvil/escritorio de
+  búsqueda, archivo y notas; después confirmar que el mismo corte está
+  desplegado en staging y verificar con sesión autenticada creación, edición,
+  archivo, notas, detalle, recarga y WhatsApp de un cliente ficticio.
+- [ ] TODO/DECISION: definir un contrato compatible para errores de validación
+  por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
+  exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte:** terminar F3-A Clientes antes de abrir Catálogo: búsqueda,
-edición, archivo, revisión optimista/idempotencia, métricas y tabs reales,
-tests HTTP/UI y verificación responsive. No aprovisionar R2 todavía.
+**Siguiente corte:** F3-B.2, persistencia de productos contra un contrato
+cerrado. Categorías queda implementado y verificado localmente, pero requiere
+smoke autenticado y despliegue separado antes de marcarse operativo en staging.
+Los tabs/métricas dependientes de pedidos, cotizaciones y pagos permanecen para
+sus módulos. No aprovisionar R2 ni iniciar migración masiva de imágenes en este
+corte.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -153,14 +182,20 @@ Gate:
 
 ## Fase 3 — Datos operativos y catálogo
 
-- [ ] Completar migraciones Turso versionadas: existen fundamentos y clientes
-  `0001..0006`; faltan empresa, catálogo y el resto del dominio.
-- [ ] Completar UUID, revisión optimista, soft-delete y timestamps: clientes ya
-  tiene una base local, pero faltan edición/archivo y cobertura transversal.
+- [ ] Completar migraciones Turso versionadas: existen `0001..0009`, incluidos
+  fundamentos, clientes, notas, disponibilidad WhatsApp y categorías; faltan
+  empresa, productos y el resto del dominio.
+- [ ] Completar UUID, revisión optimista, soft-delete y timestamps de forma
+  transversal: el CRUD servidor de clientes y la UI de contacto, búsqueda,
+  archivo y notas están localmente implementados; faltan verificación integrada,
+  staging y cobertura del resto del dominio.
 - [ ] Implementar dinero entero, tasas y redondeo aprobados.
-- [ ] Completar clientes persona/empresa: lista, alta y ficha básica existen;
-  faltan búsqueda, edición, archivo, métricas y tabs persistidos.
+- [ ] Completar clientes persona/empresa: lista, alta, ficha, edición, búsqueda,
+  archivo, notas y contacto existen localmente; faltan métricas y tabs
+  comerciales persistidos, además del smoke integrado/autenticado.
 - [ ] Implementar categorías, productos, variantes, keywords y descuentos.
+  Categorías (F3-B.1) ya tiene CRUD local protegido, desactivación con revisión
+  optimista y UI; faltan smoke autenticado/staging y relaciones con productos.
 - [ ] Separar `activo` de `is_web_visible`.
 - [ ] Preservar `0` como `Gratis` y `stockQuantity` como disponibilidad simple.
 - [ ] Implementar pickers reutilizables y estados responsive completos.
@@ -261,8 +296,8 @@ conexión, validación, éxito y permisos cuando correspondan.
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; indicador local y búsqueda sin resultados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Prototipo con navegación local | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
-| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | Parcial local: lista/alta/ficha usan API; métricas y tabs relacionados siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
-| Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Ausente | CRUD Turso, protección de relaciones y consumo compartido por catálogo público |
+| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | Parcial local: CRUD, búsqueda, archivo, notas y WhatsApp usan contratos reales; falta smoke integrado/staging y los tabs comerciales siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
+| Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Parcial local: CRUD protegido, slug derivado, revisión y UI responsive; staging/auth pendiente | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | Parcial: lista y switch solo local; alta/editar/ver no responden | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Parcial: flujo local y estados mock; PDF es demo | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
@@ -290,12 +325,15 @@ Reglas de cierre transversal:
 
 ## Secuencia inmediata vigente
 
-1. **F3-A, clientes:** terminar CUS-01 a CUS-09 y verificar escritura/recarga en
-   staging. La base local existe, pero no es aún un CRUD completo.
+1. **F3-A, clientes:** ejecutar pipeline y smoke local móvil/escritorio de
+   búsqueda, archivo y notas; después verificar escritura/recarga y contacto en
+   staging. Los CUS que dependan de módulos comerciales se cierran con sus
+   respectivos módulos.
 2. **Cierre residual F2:** documentar `/control` autenticado y completar manejo
    uniforme de errores/observabilidad sin PII dentro del corte que lo necesite.
-3. **F3-B, catálogo:** CAT-01 y PRO-01/02/04/05/06 completos; PRO-03 queda
-   preparado para R2 sin guardar Base64.
+3. **F3-B, catálogo:** F3-B.1 categorías está implementado localmente; el
+   siguiente corte es F3-B.2 productos (lista, alta, edición y publicación).
+   PRO-03 queda preparado para R2 sin guardar Base64.
 4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums.
 5. **F5, operación comercial:** cotización → pedido → pagos → documentos.
 6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
@@ -306,6 +344,11 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Plantilla de tareas delegadas
 
+- **Equipo:** máximo un implementador y un revisor por corte; reutilizar ambos
+  para correcciones y revalidación, sin agentes auxiliares ni trabajo paralelo
+  sobre los mismos archivos.
+- **Secuencia:** implementar → verificar → revisar por navegador/código →
+  corregir con el mismo implementador → comprobar → documentar.
 - **Objetivo:** resultado único y observable.
 - **Contexto:** secciones exactas de `SPECS.md`, `STYLE.md` y archivos relevantes.
 - **Dependencias:** gates previos y aprobación aplicable.
@@ -318,11 +361,13 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Cerrar F3-A Clientes sobre el contrato y migración local existentes. Antes de
-modificar código, el siguiente agente debe presentar el alcance exacto del corte,
-incluidos edición/archivo/búsqueda, idempotencia, tests, responsive, verificación
-en staging y rollback. Esta tarea no autoriza R2, migración masiva, producción,
-commit, push ni despliegue adicional.
+Implementar F3-B.2 Productos contra contrato cerrado: migración y repositorio
+server-side, rutas protegidas, cliente API y UI de lista/alta/edición con
+`activo` separado de `is_web_visible`. El agente no debe reimplementar
+Categorías ni introducir imágenes/R2; debe ejecutar pruebas locales, validar
+1440x900 y 393x852, documentar evidencia y dejar el smoke autenticado de
+staging para una aprobación separada. Esta tarea no autoriza R2, migración
+masiva, producción, commit, push ni despliegue adicional.
 
 Esta ruta documental no autoriza crear recursos, modificar código, migrar datos,
 hacer commit/push o desplegar.

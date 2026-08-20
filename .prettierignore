@@ -1,5 +1,6 @@
 node_modules
 .review-shots
+.superpowers
 .pnpm-store
 dist
 target

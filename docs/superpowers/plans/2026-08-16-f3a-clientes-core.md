@@ -1,7 +1,8 @@
 # F3-A Clientes Core — plan de implementación
 
-**Estado:** propuesta cerrada para aprobación; no autoriza todavía cambios de
-código, esquema, staging, commit, push ni despliegue.
+**Estado:** T2–T6 implementado localmente y aceptado por revisión de
+especificación y calidad. El diff sigue sin commit y no autoriza staging,
+push ni despliegue.
 
 **Objetivo:** completar el núcleo operativo de Clientes sobre el Worker y Turso:
 búsqueda, alta segura, edición, archivo lógico, revisión optimista,
@@ -154,10 +155,10 @@ independientes.
 
 ## 4. Orden TDD y delegación de bajo costo
 
-No ejecutar dos implementadores sobre archivos compartidos. DeepSeek V4 Flash
-implementa por defecto; DeepSeek V4 Pro revisa briefs/diffs de integración y
-Luna `max` realiza la revisión integrada final. No se repetirán tres auditorías
-equivalentes por tarea.
+No ejecutar dos implementadores sobre archivos compartidos. GPT-5.6 Luna de
+OpenCode Go implementa por defecto; GPT-5.6 Luna nativo con razonamiento `max`
+revisa contratos, configuración, integración, seguridad y visuales. DeepSeek no
+se usa por defecto. No se repetirán auditorías equivalentes por tarea.
 
 ### Tarea 0 — Crear baseline recuperable
 
@@ -172,18 +173,20 @@ equivalentes por tarea.
 
 ### Tarea 1 — Revisión previa del lote servidor
 
-**Modelo:** DeepSeek V4 Pro, solo revisión.
+**Modelo:** GPT-5.6 Luna nativo con razonamiento `max`, solo revisión.
 
 - Revisar decisiones 1–9, contratos HTTP, atomicidad y orden TDD.
 - Señalar contradicciones, riesgos o instrucciones insuficientes.
-- Entregar un brief corregido y cerrado para Flash; no editar archivos.
+- Entregar un brief corregido y cerrado para Luna de OpenCode Go; no editar
+  archivos.
 
 **Gate:** el agente principal resuelve cualquier decisión de arquitectura o
 esquema antes de iniciar implementación.
 
 ### Tarea 2 — Contratos y validación
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go
+(`router_opencode_go_responses_gpt_5_6_luna`).
 
 **Archivos:**
 
@@ -198,7 +201,7 @@ documento incompletos, `revision` no entera ni parámetros fuera de rango.
 
 ### Tarea 3 — Atomicidad e idempotencia
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos:**
 
@@ -214,7 +217,7 @@ idéntico y conflicto por hash distinto. Después adaptar Turso y SQLite de test
 
 ### Tarea 4 — Repositorio Clientes
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos:**
 
@@ -228,7 +231,7 @@ PATCH que incrementa revisión, 404 vs conflicto y archivo excluido de list/get.
 
 ### Tarea 5 — Notas y migración
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos:**
 
@@ -242,7 +245,7 @@ edición/importancia, revisión optimista y cliente archivado/no existente.
 
 ### Tarea 6 — Rutas Worker
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos:**
 
@@ -256,17 +259,18 @@ query; POST/PATCH/DELETE idempotentes; notas; ETag/If-Match.
 
 ### Tarea 7 — Revisión del lote servidor
 
-**Modelo:** DeepSeek V4 Pro, solo revisión.
+**Modelo:** GPT-5.6 Luna nativo con razonamiento `max`, solo revisión.
 
 - Revisar el diff completo de las tareas 2–6 y sus pruebas.
 - Priorizar atomicidad, idempotencia, validación, PII, errores y compatibilidad
   Turso/SQLite.
-- Entregar hallazgos accionables por severidad; Flash corrige el mismo lote.
+- Entregar hallazgos accionables por severidad; Luna de OpenCode Go corrige el
+  mismo lote.
 - No reimplementar el corte salvo escalamiento explícito del agente principal.
 
 ### Tarea 8 — Cliente API y estado React
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos:**
 
@@ -280,7 +284,7 @@ estado después de PATCH/DELETE/nota.
 
 ### Tarea 9 — UI Clientes responsive
 
-**Modelo:** DeepSeek V4 Flash.
+**Modelo:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Archivos permitidos:**
 
@@ -307,21 +311,22 @@ estado después de PATCH/DELETE/nota.
 
 ### Tarea 10 — Revisión integrada
 
-**Modelo:** GPT-5.6 Luna con razonamiento `max`, solo revisión.
+**Modelo:** GPT-5.6 Luna nativo con razonamiento `max`, solo revisión.
 
 - Revisar el corte servidor + cliente completo contra este plan.
 - Revisar seguridad, errores, estados de datos y coherencia funcional.
 - Revisar visualmente 393x852, 768x1024 y 1440x900 con navegador/visión.
-- Entregar correcciones concretas para Flash; no duplicar la auditoría de Pro.
+- Entregar correcciones concretas para Luna de OpenCode Go; no duplicar la
+  revisión previa del mismo gate.
 
 ### Tarea 11 — Correcciones y cierre
 
-**Implementación:** DeepSeek V4 Flash.
+**Implementación:** GPT-5.6 Luna mediante OpenCode Go.
 
 **Aceptación:** agente principal.
 
 - Revisar contrato y seguridad contra `SPECS.md`.
-- Aplicar únicamente los hallazgos aceptados de Pro/Luna.
+- Aplicar únicamente los hallazgos aceptados de Luna nativo `max`.
 - Revalidar visualmente 393x852, 768x1024 y 1440x900 con navegador.
 - Probar teclado, foco, errores, reintentos y confirmaciones.
 - Ejecutar `pnpm.cmd check`.

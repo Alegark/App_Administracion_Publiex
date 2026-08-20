@@ -1,35 +1,177 @@
-import { useEffect, useState } from "react";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { Customer } from "@publiex/api-contract";
+import type { CustomerSummary } from "@publiex/api-contract";
 
 import { listCustomers } from "./customers-api";
 
 export type CustomersLoadState =
-  | { status: "loading"; customers: Customer[] }
-  | { status: "ready"; customers: Customer[] }
-  | { status: "error"; customers: Customer[] };
+  | { status: "loading"; customers: CustomerSummary[] }
+  | { status: "ready"; customers: CustomerSummary[] }
+  | { status: "error"; customers: CustomerSummary[] };
+
+export type CustomerSearchQuery = { q: string };
+
+export interface CustomerReloadCoordinator {
+  reload: (query?: CustomerSearchQuery) => Promise<void>;
+  begin: (query?: CustomerSearchQuery) => void;
+  activate: () => void;
+  invalidate: () => void;
+}
+
+export interface DebouncedQueryScheduler {
+  schedule: (query?: CustomerSearchQuery) => void;
+  cancel: () => void;
+}
+
+export function createCustomerReloadCoordinator(
+  loader: (query?: CustomerSearchQuery) => Promise<CustomerSummary[]>,
+  publish: (state: CustomersLoadState) => void,
+): CustomerReloadCoordinator {
+  let active = true;
+  let latestIntent = 0;
+  let currentQuery: CustomerSearchQuery | undefined;
+
+  return {
+    activate() {
+      active = true;
+    },
+    begin(query?: CustomerSearchQuery) {
+      latestIntent += 1;
+      currentQuery = query;
+      if (active) {
+        publish({ status: "loading", customers: [] });
+      }
+    },
+    async reload(query?: CustomerSearchQuery) {
+      const intent = ++latestIntent;
+      currentQuery = query;
+      try {
+        const customers = await (query ? loader(query) : loader());
+        if (active && intent === latestIntent && query === currentQuery) {
+          publish({ status: "ready", customers });
+        }
+      } catch {
+        if (active && intent === latestIntent && query === currentQuery) {
+          publish({ status: "error", customers: [] });
+        }
+      }
+    },
+    invalidate() {
+      active = false;
+      latestIntent += 1;
+      currentQuery = undefined;
+    },
+  };
+}
+
+export function createDebouncedQuery(
+  delay: number,
+  run: (query?: CustomerSearchQuery) => void,
+): DebouncedQueryScheduler {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancel = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  return {
+    schedule(query?: CustomerSearchQuery) {
+      cancel();
+      timer = setTimeout(() => {
+        timer = undefined;
+        run(query);
+      }, delay);
+    },
+    cancel,
+  };
+}
+
+export interface CustomerSearchController {
+  type: (value: string) => string;
+  clear: () => void;
+  retry: () => Promise<void>;
+  cancel: () => void;
+  dispose: () => void;
+}
+
+export function customerReloadQuery(value: string): CustomerSearchQuery | undefined {
+  const trimmed = value.trim();
+  return trimmed ? { q: trimmed } : undefined;
+}
+
+export function createCustomerSearchController(options: {
+  begin: (query?: CustomerSearchQuery) => void;
+  reload: (query?: CustomerSearchQuery) => Promise<void>;
+  delay?: number;
+}): CustomerSearchController {
+  const delay = options.delay ?? 300;
+  const scheduler = createDebouncedQuery(delay, (query?: CustomerSearchQuery) => {
+    void options.reload(query);
+  });
+  let activeQuery = "";
+
+  const dispatch = (term: string) => {
+    const query = customerReloadQuery(term);
+    options.begin(query);
+    scheduler.schedule(query);
+  };
+
+  return {
+    type(value: string) {
+      const bounded = value.slice(0, 100);
+      activeQuery = bounded.trim();
+      const query = customerReloadQuery(activeQuery);
+      options.begin(query);
+      scheduler.schedule(query);
+      return activeQuery;
+    },
+    clear() {
+      activeQuery = "";
+      dispatch("");
+    },
+    retry() {
+      const query = customerReloadQuery(activeQuery);
+      options.begin(query);
+      return options.reload(query);
+    },
+    cancel() {
+      scheduler.cancel();
+    },
+    dispose() {
+      scheduler.cancel();
+    },
+  };
+}
 
 export function useCustomers() {
   const [state, setState] = useState<CustomersLoadState>({ status: "loading", customers: [] });
-
-  const reload = useCallback(async () => {
-    try {
-      const customers = await listCustomers();
-      setState({ status: "ready", customers });
-    } catch {
-      setState({ status: "error", customers: [] });
-    }
-  }, []);
+  const coordinator = useRef<CustomerReloadCoordinator | null>(null);
+  if (!coordinator.current) {
+    coordinator.current = createCustomerReloadCoordinator(listCustomers, setState);
+  }
+  const reload = useCallback(
+    (query?: CustomerSearchQuery) => coordinator.current!.reload(query),
+    [],
+  );
+  const begin = useCallback((query?: CustomerSearchQuery) => coordinator.current!.begin(query), []);
 
   useEffect(() => {
+    coordinator.current?.activate();
     void reload();
+    return () => {
+      coordinator.current?.invalidate();
+    };
   }, [reload]);
 
-  return { ...state, reload };
+  return { ...state, reload, begin };
 }
 
-export function customerDisplayName(customer: Customer): string {
+export function customerDisplayName(
+  customer: Pick<CustomerSummary, "type" | "name" | "legal_name" | "trade_name">,
+): string {
   if (customer.type === "empresa") {
     return customer.legal_name ?? customer.trade_name ?? customer.name ?? "Empresa";
   }

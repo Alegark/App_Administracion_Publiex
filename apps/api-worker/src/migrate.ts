@@ -25,6 +25,72 @@ export async function checksum(sql: string): Promise<string> {
     .join("");
 }
 
+export function splitMigrationStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | undefined;
+  let lineComment = false;
+  let blockComment = false;
+
+  for (let index = 0; index < sql.length; index += 1) {
+    const character = sql[index] ?? "";
+    const next = sql[index + 1] ?? "";
+
+    if (lineComment) {
+      current += character;
+      if (character === "\n") lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      current += character;
+      if (character === "*" && next === "/") {
+        current += next;
+        index += 1;
+        blockComment = false;
+      }
+      continue;
+    }
+    if (quote) {
+      current += character;
+      if (character === quote) {
+        if (next === quote) {
+          current += next;
+          index += 1;
+        } else {
+          quote = undefined;
+        }
+      }
+      continue;
+    }
+    if (character === "-" && next === "-") {
+      current += character + next;
+      index += 1;
+      lineComment = true;
+      continue;
+    }
+    if (character === "/" && next === "*") {
+      current += character + next;
+      index += 1;
+      blockComment = true;
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      current += character;
+      quote = character;
+      continue;
+    }
+    if (character === ";") {
+      if (current.trim()) statements.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
+
 export async function applyMigrations(
   executor: TursoExecutor,
   migrations: readonly Migration[],
@@ -44,7 +110,9 @@ export async function applyMigrations(
       continue;
     }
 
-    await executor.execute(migration.sql);
+    for (const statement of splitMigrationStatements(migration.sql)) {
+      await executor.execute(statement);
+    }
     await executor.execute(
       "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)",
       [migration.version, await checksum(migration.sql), nowIso()],

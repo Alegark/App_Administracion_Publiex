@@ -1,26 +1,36 @@
 import {
   CONTROL_ENDPOINT,
   CONTROL_SETTINGS_ENDPOINT,
+  CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
   HEALTH_ENDPOINT,
   SESSION_ENDPOINT,
   isControlSettingsWriteRequest,
+  isCreateCategoryRequest,
+  isCreateCustomerNoteRequest,
   isCreateCustomerRequest,
+  isPatchCategoryRequest,
+  isPatchCustomerNoteRequest,
+  isPatchCustomerRequest,
+  parseCustomerListQuery,
 } from "@publiex/api-contract";
-import type {
-  ApiErrorBody,
-  ControlSettingsResponse,
-  ControlResponse,
-  CustomerListResponse,
-  CustomerResponse,
-  HealthResponse,
-  SessionResponse,
-} from "@publiex/api-contract";
-
 import { verifyAccessRequest } from "./access-auth";
 import type { AccessAuthContext } from "./access-auth";
+import {
+  CategoryRepository,
+  CategorySlugConflictError,
+  CategoryValidationError,
+} from "./category-repository";
+import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
-import { RevisionConflictError, SettingsRepository, TursoUnavailableError } from "./turso";
+import { isUuid, withIdempotency } from "./idempotency";
+import {
+  IdempotencyConflictError,
+  RecordNotFoundError,
+  RevisionConflictError,
+  SettingsRepository,
+  TursoUnavailableError,
+} from "./turso";
 import type { TursoClock, TursoExecutor } from "./turso";
 import { createTursoExecutor } from "./turso-executor";
 
@@ -29,21 +39,52 @@ const JSON_HEADERS = {
   "cache-control": "no-store",
 } as const;
 
-function json(
-  body:
-    | HealthResponse
-    | SessionResponse
-    | ControlResponse
-    | ControlSettingsResponse
-    | CustomerListResponse
-    | CustomerResponse
-    | ApiErrorBody,
-  init: ResponseInit = {},
-): Response {
+function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   for (const [name, value] of Object.entries(JSON_HEADERS)) headers.set(name, value);
 
   return Response.json(body, { ...init, headers });
+}
+
+function errorResponse(
+  code:
+    | "VALIDATION_ERROR"
+    | "PRECONDITION_REQUIRED"
+    | "IDEMPOTENCY_CONFLICT"
+    | "REVISION_CONFLICT"
+    | "NOT_FOUND"
+    | "METHOD_NOT_ALLOWED"
+    | "UNAUTHORIZED"
+    | "SERVICE_UNAVAILABLE"
+    | "INTERNAL",
+  message: string,
+  requestId: string,
+  status: number,
+): Response {
+  return json({ error: { code, message, request_id: requestId } }, { status });
+}
+
+function parseIfMatch(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const match = /^"([1-9]\d*)"$/.exec(value);
+  if (!match) return undefined;
+  const revision = Number(match[1]);
+  return Number.isSafeInteger(revision) ? revision : undefined;
+}
+
+function decodePathSegment(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
+class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
 }
 
 export interface WorkerDeps {
@@ -311,142 +352,694 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       );
     }
 
-    if (url.pathname === CUSTOMERS_ENDPOINT || url.pathname.startsWith(`${CUSTOMERS_ENDPOINT}/`)) {
+    if (
+      url.pathname === CATEGORIES_ENDPOINT ||
+      url.pathname.startsWith(`${CATEGORIES_ENDPOINT}/`)
+    ) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) {
-        return json(
-          {
-            error: {
-              code: "UNAUTHORIZED",
-              message: "Acceso no autorizado.",
-              request_id: requestId,
-            },
-          },
-          { status: 401 },
-        );
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
 
       if (!executor) {
-        return json(
-          {
-            error: {
-              code: "SERVICE_UNAVAILABLE",
-              message: "La base de datos no esta configurada.",
-              request_id: requestId,
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new CategoryRepository(executor, deps.turso?.clock);
+
+      if (url.pathname === CATEGORIES_ENDPOINT && request.method === "GET") {
+        try {
+          return json({ categories: await repository.list(), request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron listar las categorias.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === CATEGORIES_ENDPOINT && request.method === "POST") {
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isCreateCategoryRequest(body)) {
+          return errorResponse("VALIDATION_ERROR", "La categoria no es valida.", requestId, 400);
+        }
+
+        try {
+          const result = await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
             },
+            "categories:create",
+            key,
+            identity.subject,
+            body,
+            (transaction) =>
+              new CategoryRepository(transaction, deps.turso?.clock).create(
+                body,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json(
+            { category: result.value, request_id: requestId },
+            { status: 201, headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (
+            error instanceof CategorySlugConflictError ||
+            error instanceof CategoryValidationError
+          ) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar la categoria.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === CATEGORIES_ENDPOINT) {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const segments = url.pathname.slice(CATEGORIES_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+      if (request.method !== "PATCH") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+      if (expectedRevision === undefined) {
+        return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+      }
+      const key = request.headers.get("Idempotency-Key");
+      if (!isUuid(key)) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Falta una clave de idempotencia UUID.",
+          requestId,
+          400,
+        );
+      }
+
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+      }
+      if (!isPatchCategoryRequest(body)) {
+        return errorResponse("VALIDATION_ERROR", "La categoria no es valida.", requestId, 400);
+      }
+
+      try {
+        const result = await withIdempotency(
+          executor,
+          deps.turso?.clock ?? {
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
           },
-          { status: 503 },
+          `categories:${id}:patch`,
+          key,
+          identity.subject,
+          { id, revision: expectedRevision, body },
+          (transaction) =>
+            new CategoryRepository(transaction, deps.turso?.clock).update(
+              id,
+              body,
+              expectedRevision,
+              identity.subject,
+              requestId,
+            ),
+        );
+        return json(
+          { category: result.value, request_id: requestId },
+          { headers: { ETag: `"${result.value.revision}"` } },
+        );
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return errorResponse(
+            "IDEMPOTENCY_CONFLICT",
+            "La clave de idempotencia no coincide.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RevisionConflictError) {
+          return errorResponse(
+            "REVISION_CONFLICT",
+            "La categoria cambio antes de guardar.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RecordNotFoundError) {
+          return errorResponse("NOT_FOUND", "La categoria solicitada no existe.", requestId, 404);
+        }
+        if (
+          error instanceof CategorySlugConflictError ||
+          error instanceof CategoryValidationError
+        ) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo actualizar la categoria.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (url.pathname === CUSTOMERS_ENDPOINT || url.pathname.startsWith(`${CUSTOMERS_ENDPOINT}/`)) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
         );
       }
 
       const repository = new CustomerRepository(executor, deps.turso?.clock);
+      const notes = new CustomerNoteRepository(executor, deps.turso?.clock);
 
       if (url.pathname === CUSTOMERS_ENDPOINT && request.method === "GET") {
+        const query = parseCustomerListQuery(url.searchParams);
+        if (!query)
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de consulta no son validos.",
+            requestId,
+            400,
+          );
         try {
-          const customers = await repository.list();
-          return json({ customers, request_id: requestId });
+          const page = await repository.list(query);
+          return json({ ...page, request_id: requestId });
         } catch {
-          return json(
-            {
-              error: {
-                code: "SERVICE_UNAVAILABLE",
-                message: "No se pudieron listar los clientes.",
-                request_id: requestId,
-              },
-            },
-            { status: 503 },
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron listar los clientes.",
+            requestId,
+            503,
           );
         }
       }
 
       if (url.pathname === CUSTOMERS_ENDPOINT && request.method === "POST") {
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
         let body: unknown;
         try {
           body = await request.json();
         } catch {
-          return json(
-            {
-              error: {
-                code: "INTERNAL",
-                message: "El cuerpo no es JSON valido.",
-                request_id: requestId,
-              },
-            },
-            { status: 400 },
-          );
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
         }
 
         if (!isCreateCustomerRequest(body)) {
-          return json(
-            {
-              error: {
-                code: "INTERNAL",
-                message: "La solicitud no es un cliente valido.",
-                request_id: requestId,
-              },
-            },
-            { status: 400 },
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La solicitud no es un cliente valido.",
+            requestId,
+            400,
           );
         }
 
         try {
-          const customer = await repository.create(body, identity.subject, requestId);
-          return json({ customer, request_id: requestId }, { status: 201 });
-        } catch {
-          return json(
-            {
-              error: {
-                code: "SERVICE_UNAVAILABLE",
-                message: "No se pudo guardar el cliente.",
-                request_id: requestId,
-              },
+          const result = await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
             },
-            { status: 503 },
+            "customers:create",
+            key,
+            identity.subject,
+            body,
+            (transaction) =>
+              new CustomerRepository(transaction, deps.turso?.clock).create(
+                body,
+                identity.subject,
+                requestId,
+              ),
+          );
+          const headers = new Headers({ ETag: '"1"' });
+          return json({ customer: result.value, request_id: requestId }, { status: 201, headers });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar el cliente.",
+            requestId,
+            503,
           );
         }
       }
 
+      if (url.pathname === CUSTOMERS_ENDPOINT) {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const segments = url.pathname.slice(CUSTOMERS_ENDPOINT.length + 1).split("/");
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id)
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      const isNotesPath = segments[1] === "notes";
+      const hasNoteIdSegment = segments.length > 2 && segments[2] !== "";
+      const noteId = hasNoteIdSegment ? decodePathSegment(segments[2] as string) : undefined;
+      if (hasNoteIdSegment && !noteId) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "El identificador de nota no es valido.",
+          requestId,
+          400,
+        );
+      }
+
+      if (isNotesPath) {
+        let customer;
+        try {
+          customer = await repository.get(id);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer el cliente.",
+            requestId,
+            503,
+          );
+        }
+        if (!customer)
+          return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+        if (request.method === "GET" && segments.length === 2) {
+          try {
+            return json({ notes: await notes.list(id), request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron leer las notas.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (request.method === "POST" && segments.length === 2) {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key))
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isCreateCustomerNoteRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "La nota no es valida.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              deps.turso?.clock ?? {
+                nowIso: () => new Date().toISOString(),
+                uuid: () => crypto.randomUUID(),
+              },
+              `customers:${id}:notes:create`,
+              key,
+              identity.subject,
+              body,
+              (transaction) =>
+                new CustomerNoteRepository(transaction, deps.turso?.clock).create(
+                  id,
+                  body,
+                  identity.subject,
+                  requestId,
+                ),
+            );
+            const headers = new Headers({ ETag: `"${result.value.revision}"` });
+            return json({ note: result.value, request_id: requestId }, { status: 201, headers });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la nota.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (request.method === "PATCH" && segments.length === 3 && noteId) {
+          const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+          if (expectedRevision === undefined) {
+            return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+          }
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key))
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isPatchCustomerNoteRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "La nota no es valida.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              deps.turso?.clock ?? {
+                nowIso: () => new Date().toISOString(),
+                uuid: () => crypto.randomUUID(),
+              },
+              `customers:${id}:notes:${noteId}:patch`,
+              key,
+              identity.subject,
+              { id: noteId, revision: expectedRevision, body },
+              (transaction) =>
+                new CustomerNoteRepository(transaction, deps.turso?.clock).update(
+                  id,
+                  noteId,
+                  body,
+                  expectedRevision,
+                  identity.subject,
+                  requestId,
+                ),
+            );
+            const headers = new Headers({ ETag: `"${result.value.revision}"` });
+            return json({ note: result.value, request_id: requestId }, { headers });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La nota cambio antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La nota solicitada no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo actualizar la nota.",
+              requestId,
+              503,
+            );
+          }
+        }
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      if (segments.length !== 1)
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
       if (request.method === "GET") {
-        const id = decodeURIComponent(url.pathname.slice(CUSTOMERS_ENDPOINT.length + 1));
         try {
           const customer = await repository.get(id);
           if (!customer) {
-            return json(
-              {
-                error: {
-                  code: "NOT_FOUND",
-                  message: "El cliente solicitado no existe.",
-                  request_id: requestId,
-                },
-              },
-              { status: 404 },
-            );
+            return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
           }
 
-          return json({ customer, request_id: requestId });
-        } catch {
           return json(
-            {
-              error: {
-                code: "SERVICE_UNAVAILABLE",
-                message: "No se pudo leer el cliente.",
-                request_id: requestId,
-              },
-            },
-            { status: 503 },
+            { customer, request_id: requestId },
+            { headers: { ETag: `"${customer.revision}"` } },
+          );
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer el cliente.",
+            requestId,
+            503,
           );
         }
       }
 
-      return json(
-        {
-          error: {
-            code: "METHOD_NOT_ALLOWED",
-            message: "Metodo no permitido para esta ruta.",
-            request_id: requestId,
-          },
-        },
-        { status: 405 },
+      if (request.method === "PATCH" || request.method === "DELETE") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined) {
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        if (request.method === "PATCH") {
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isPatchCustomerRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "La solicitud no es valida.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              deps.turso?.clock ?? {
+                nowIso: () => new Date().toISOString(),
+                uuid: () => crypto.randomUUID(),
+              },
+              `customers:${id}:patch`,
+              key,
+              identity.subject,
+              { id, revision: expectedRevision, body },
+              async (transaction) => {
+                const current = await new CustomerRepository(transaction, deps.turso?.clock).get(
+                  id,
+                );
+                if (!current) throw new RecordNotFoundError();
+                const nextType =
+                  body.document_type === undefined ? current.document_type : body.document_type;
+                const nextNumber =
+                  body.document_number === undefined
+                    ? current.document_number
+                    : body.document_number;
+                if ((nextType === null) !== (nextNumber === null)) {
+                  throw new ValidationError("Los datos del documento deben ir juntos.");
+                }
+                return new CustomerRepository(transaction, deps.turso?.clock).update(
+                  id,
+                  body,
+                  expectedRevision,
+                  identity.subject,
+                  requestId,
+                );
+              },
+            );
+            const headers = new Headers({ ETag: `"${result.value.revision}"` });
+            return json({ customer: result.value, request_id: requestId }, { headers });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "El cliente cambio antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+            }
+            if (error instanceof ValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo actualizar el cliente.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        try {
+          await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            },
+            `customers:${id}:archive`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision },
+            async (transaction) => {
+              await new CustomerRepository(transaction, deps.turso?.clock).archive(
+                id,
+                expectedRevision,
+                identity.subject,
+                requestId,
+              );
+              return { archived: true };
+            },
+          );
+          return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "El cliente cambio antes de archivar.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo archivar el cliente.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
       );
     }
 

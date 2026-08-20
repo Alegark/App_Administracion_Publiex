@@ -23,5 +23,24 @@ export function createTursoExecutor(url: string, authToken: string): TursoExecut
         rowsAffected: Number(result.changes ?? 0),
       };
     },
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>): Promise<T> {
+      const transaction = connection.transactionAsync(async (tx) => {
+        const transactionExecutor: TursoExecutor = {
+          async execute(sql: string, args: readonly unknown[] = []) {
+            const result = await tx.execute(sql, args as unknown[]);
+            const rows = (result.rows ?? []) as readonly SqlRow[];
+            return {
+              rows,
+              rowsAffected: Number(result.rowsAffected ?? rows.length),
+            };
+          },
+          async transaction<T>(nestedCallback: (executor: TursoExecutor) => Promise<T>) {
+            return nestedCallback(transactionExecutor);
+          },
+        };
+        return callback(transactionExecutor);
+      });
+      return transaction();
+    },
   };
 }
