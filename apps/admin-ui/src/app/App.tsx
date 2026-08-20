@@ -42,10 +42,16 @@ const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
   unauthorized: "Sesión no validada",
 };
 
-function SessionStatusIndicator({ status }: { status: SessionStatus }) {
+function SessionStatusIndicator({
+  status,
+  className,
+}: {
+  status: SessionStatus;
+  className?: string;
+}) {
   return (
     <span
-      className={`session-status session-status--${status}`.trim()}
+      className={`session-status session-status--${status} ${className ?? ""}`.trim()}
       role="status"
       aria-live="polite"
     >
@@ -148,7 +154,7 @@ export function App() {
           />
           <div className="topbar__actions">
             <ServiceStatusIndicator status={serviceStatus} className="topbar__sync-desktop" />
-            <SessionStatusIndicator status={session.status} />
+            <SessionStatusIndicator status={session.status} className="topbar__session-desktop" />
             <div className="topbar__currency" role="group" aria-label="Cambiar moneda">
               <button
                 type="button"

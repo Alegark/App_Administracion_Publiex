@@ -48,7 +48,7 @@ rellenaron fixtures ni se modificaron datos reales para ocultarlo.
 
 ## Corrección visual posterior
 
-Después del recorrido se ajustaron dos detalles del editor:
+Después del recorrido se ajustaron varios detalles del editor y del encabezado:
 
 - el selector de base de días ya no usa `<select>` nativo: ahora es un
   combobox/listbox Publiex con opciones propias, estados de foco/selección,
@@ -59,6 +59,12 @@ Después del recorrido se ajustaron dos detalles del editor:
 - `Eliminar oferta` ahora muestra icono y texto visible en un control secundario
   con color semántico de eliminación, alineado al extremo de su celda de
   acciones. Ya no se presenta como un rectángulo estrecho sin contexto.
+- el switch `Oferta activa` y el botón `Eliminar` comparten el mismo eje
+  vertical en la fila compacta de escritorio; en móvil la cuadrícula los apila
+  sin forzar una fila comprimida y conserva objetivos táctiles de 44 px;
+- el indicador `Sesión no validada` duplicado dentro de las acciones del
+  encabezado se oculta hasta 900 px. Se conserva el indicador del encabezado
+  móvil, mientras que en escritorio permanece visible el indicador de acciones.
 
 La comprobación en el servidor local se repitió en 393×852 y 1440×900: no
 quedan elementos `<select>`, las dos instancias del editor exponen
@@ -66,6 +72,13 @@ quedan elementos `<select>`, las dos instancias del editor exponen
 selección cambia y el menú se cierra; Home/Enter y el clic fuera también fueron
 verificados. Los controles miden 44 px en móvil y 40 px en escritorio. La
 acción se probó en el navegador local sin cambiar datos remotos.
+
+En la revisión específica de este ajuste, el centro vertical del switch y de
+`Eliminar oferta` coincidió (diferencia de 0 px) en 1440×900; en 393×852 los
+controles quedaron apilados por diseño y el botón mantuvo 44 px de alto. En
+móvil solo quedó visible un `role="status"` de sesión; en escritorio quedó
+visible el indicador de acciones. No se modificaron API, datos, credenciales,
+staging ni producción.
 
 Para este ajuste puntual también pasaron `pnpm.cmd verify:structure`,
 `pnpm.cmd lint` (solo conserva el warning previo de Fast Refresh),

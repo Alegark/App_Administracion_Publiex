@@ -90,6 +90,11 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   con teclado, clic fuera, campo oculto compatible con formularios y objetivos
   táctiles de 44 px. Validada en 393×852 y 1440×900; no modifica API, datos ni
   staging.
+- [x] Ajuste visual adicional de F3-B.2 verificado el 2026-08-20: switch
+  `Oferta activa` y `Eliminar oferta` alineados en escritorio, controles apilados
+  correctamente en móvil y duplicado de `Sesión no validada` oculto en el
+  encabezado de acciones hasta 900 px. Validado en 393×852 y 1440×900; sin
+  cambios de API, datos, credenciales, staging o producción.
 - [ ] Ejecutar el pipeline completo y el smoke local móvil/escritorio de
   búsqueda, archivo y notas; después confirmar que el mismo corte está
   desplegado en staging y verificar con sesión autenticada creación, edición,

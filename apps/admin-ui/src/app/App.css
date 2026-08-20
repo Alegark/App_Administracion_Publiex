@@ -341,6 +341,10 @@
     display: none;
   }
 
+  .topbar__actions .topbar__session-desktop {
+    display: none;
+  }
+
   .quick-menu {
     flex: 1;
   }

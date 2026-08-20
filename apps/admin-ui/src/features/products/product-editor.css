@@ -128,6 +128,15 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
 
+.product-editor__repeat-card--compact .publiex-switch,
+.product-editor__repeat-card--compact .product-editor__discount-actions {
+  align-self: center;
+}
+
+.product-editor__repeat-card--compact .product-editor__discount-actions {
+  align-items: center;
+}
+
 .product-editor__publication {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
