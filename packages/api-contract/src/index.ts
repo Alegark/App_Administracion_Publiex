@@ -1,8 +1,10 @@
 import { normalizeCustomerPhone } from "./customer-phone";
 import { normalizeCategorySlug } from "./category-slug";
+import { normalizeProductKeyword, normalizeProductSlug } from "./product-slug";
 
 export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
+export { normalizeProductKeyword, normalizeProductSlug };
 
 export const API_V1_PREFIX = "/api/v1" as const;
 export const HEALTH_ENDPOINT = `${API_V1_PREFIX}/health` as const;
@@ -11,6 +13,7 @@ export const CONTROL_ENDPOINT = `${API_V1_PREFIX}/control` as const;
 export const CONTROL_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/settings` as const;
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
+export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -28,6 +31,10 @@ export function customerNoteEndpoint(customerId: string, noteId: string): string
 
 export function categoryEndpoint(id: string): string {
   return `${CATEGORIES_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function productEndpoint(id: string): string {
+  return `${PRODUCTS_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -227,6 +234,159 @@ export interface PatchCategoryRequest {
   readonly is_active?: boolean;
 }
 
+export type ProductLeadTimeBasis = "calendar_days" | "business_days" | "unspecified";
+export type ProductVisibilityFilter = "all" | "web" | "internal";
+export type ProductAvailabilityFilter = "all" | "encargo";
+
+export const PRODUCT_STRING_LIMITS = {
+  name: 200,
+  slug: 200,
+  description: 4000,
+  lead_time_note: 500,
+  variant_name: 200,
+  measurements_text: 300,
+  acrylic_color: 100,
+  keyword: 100,
+} as const;
+
+export const PRODUCT_COLLECTION_LIMITS = {
+  variants: 50,
+  keywords: 50,
+  quantity_discounts: 20,
+} as const;
+
+export interface ProductVariant {
+  readonly id: string;
+  readonly product_id: string;
+  readonly sort_order: number;
+  readonly name: string;
+  readonly price_minor_usd: number;
+  readonly measurements_text: string | null;
+  readonly acrylic_thickness_mm: number | null;
+  readonly acrylic_color: string | null;
+  readonly is_active: boolean;
+}
+
+export interface ProductKeyword {
+  readonly product_id: string;
+  readonly sort_order: number;
+  readonly value: string;
+  readonly normalized_value: string;
+}
+
+export interface QuantityDiscount {
+  readonly id: string;
+  readonly product_id: string;
+  readonly sort_order: number;
+  readonly minimum_quantity: number;
+  readonly amount_off_minor_usd: number;
+  readonly is_active: boolean;
+}
+
+export interface ProductSummary {
+  readonly id: string;
+  readonly legacy_id: number | null;
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly base_price_minor_usd: number;
+  readonly is_active: boolean;
+  readonly is_web_visible: boolean;
+  readonly web_available_quantity: number | null;
+  readonly variant_count: number;
+  readonly keyword_count: number;
+  readonly quantity_discount_count: number;
+  readonly revision: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface Product extends ProductSummary {
+  readonly description: string | null;
+  readonly lead_time_min_days: number | null;
+  readonly lead_time_max_days: number | null;
+  readonly lead_time_basis: ProductLeadTimeBasis;
+  readonly lead_time_note: string | null;
+  readonly variants: readonly ProductVariant[];
+  readonly keywords: readonly ProductKeyword[];
+  readonly quantity_discounts: readonly QuantityDiscount[];
+}
+
+export interface ProductVariantInput {
+  readonly id?: string;
+  readonly name: string;
+  readonly price_minor_usd: number;
+  readonly measurements_text?: string | null;
+  readonly acrylic_thickness_mm?: number | null;
+  readonly acrylic_color?: string | null;
+  readonly is_active?: boolean;
+}
+
+export interface QuantityDiscountInput {
+  readonly id?: string;
+  readonly minimum_quantity: number;
+  readonly amount_off_minor_usd: number;
+  readonly is_active?: boolean;
+}
+
+export interface CreateProductRequest {
+  readonly category_id: string;
+  readonly name: string;
+  readonly slug?: string;
+  readonly description?: string | null;
+  readonly base_price_minor_usd: number;
+  readonly lead_time_min_days?: number | null;
+  readonly lead_time_max_days?: number | null;
+  readonly lead_time_basis?: ProductLeadTimeBasis;
+  readonly lead_time_note?: string | null;
+  readonly is_active?: boolean;
+  readonly is_web_visible?: boolean;
+  readonly web_available_quantity?: number | null;
+  readonly variants?: readonly ProductVariantInput[];
+  readonly keywords?: readonly string[];
+  readonly quantity_discounts?: readonly QuantityDiscountInput[];
+}
+
+export interface PatchProductRequest {
+  readonly category_id?: string;
+  readonly name?: string;
+  readonly slug?: string;
+  readonly description?: string | null;
+  readonly base_price_minor_usd?: number;
+  readonly lead_time_min_days?: number | null;
+  readonly lead_time_max_days?: number | null;
+  readonly lead_time_basis?: ProductLeadTimeBasis;
+  readonly lead_time_note?: string | null;
+  readonly is_active?: boolean;
+  readonly is_web_visible?: boolean;
+  readonly web_available_quantity?: number | null;
+  readonly variants?: readonly ProductVariantInput[];
+  readonly keywords?: readonly string[];
+  readonly quantity_discounts?: readonly QuantityDiscountInput[];
+}
+
+export interface ProductListQuery {
+  readonly q?: string;
+  readonly visibility: ProductVisibilityFilter;
+  readonly availability: ProductAvailabilityFilter;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+export interface ProductListResponse {
+  readonly products: readonly ProductSummary[];
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+  readonly request_id: string;
+}
+
+export interface ProductResponse {
+  readonly product: Product;
+  readonly request_id: string;
+}
+
 export type ApiErrorCode =
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
@@ -244,6 +404,93 @@ export interface ApiErrorBody {
     readonly code: ApiErrorCode;
     readonly message: string;
     readonly request_id: string;
+  };
+}
+
+export function isCreateProductRequest(value: unknown): value is CreateProductRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, [
+      "category_id",
+      "name",
+      "slug",
+      "description",
+      "base_price_minor_usd",
+      "lead_time_min_days",
+      "lead_time_max_days",
+      "lead_time_basis",
+      "lead_time_note",
+      "is_active",
+      "is_web_visible",
+      "web_available_quantity",
+      "variants",
+      "keywords",
+      "quantity_discounts",
+    ])
+  ) {
+    return false;
+  }
+
+  return (
+    typeof candidate.category_id === "string" &&
+    candidate.category_id.trim().length > 0 &&
+    validProductFields(candidate, false) &&
+    validProductCollections(candidate)
+  );
+}
+
+export function isPatchProductRequest(value: unknown): value is PatchProductRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (Object.keys(candidate).length === 0) return false;
+  if (
+    !hasOnlyKeys(candidate, [
+      "category_id",
+      "name",
+      "slug",
+      "description",
+      "base_price_minor_usd",
+      "lead_time_min_days",
+      "lead_time_max_days",
+      "lead_time_basis",
+      "lead_time_note",
+      "is_active",
+      "is_web_visible",
+      "web_available_quantity",
+      "variants",
+      "keywords",
+      "quantity_discounts",
+    ])
+  ) {
+    return false;
+  }
+
+  return validProductFields(candidate, true) && validProductCollections(candidate);
+}
+
+export function parseProductListQuery(params: URLSearchParams): ProductListQuery | undefined {
+  const rawQ = params.get("q");
+  const q = rawQ === null ? undefined : rawQ.trim();
+  if (q !== undefined && q.length > 100) return undefined;
+
+  const visibility = params.get("visibility") ?? "all";
+  const availability = params.get("availability") ?? "all";
+  if (visibility !== "all" && visibility !== "web" && visibility !== "internal") return undefined;
+  if (availability !== "all" && availability !== "encargo") return undefined;
+
+  const limit = parseIntegerParam(params.get("limit"), 50);
+  const offset = parseIntegerParam(params.get("offset"), 0);
+  if (limit === undefined || limit < 1 || limit > 100 || offset === undefined || offset < 0) {
+    return undefined;
+  }
+
+  return {
+    q: q || undefined,
+    visibility,
+    availability,
+    limit,
+    offset,
   };
 }
 
@@ -346,6 +593,175 @@ export function isCategory(value: unknown): value is Category {
     Number(candidate.revision) >= 1 &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string"
+  );
+}
+
+export function isProductVariant(value: unknown): value is ProductVariant {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "product_id",
+      "sort_order",
+      "name",
+      "price_minor_usd",
+      "measurements_text",
+      "acrylic_thickness_mm",
+      "acrylic_color",
+      "is_active",
+    ]) &&
+    typeof candidate.id === "string" &&
+    typeof candidate.product_id === "string" &&
+    isNonNegativeInteger(candidate.sort_order) &&
+    typeof candidate.name === "string" &&
+    withinLimit(candidate.name, PRODUCT_STRING_LIMITS.variant_name) &&
+    isNonNegativeInteger(candidate.price_minor_usd) &&
+    (candidate.measurements_text === undefined ||
+      isNullableBoundedString(
+        candidate.measurements_text,
+        PRODUCT_STRING_LIMITS.measurements_text,
+      )) &&
+    (candidate.acrylic_thickness_mm === undefined ||
+      isNullableNonNegativeInteger(candidate.acrylic_thickness_mm)) &&
+    (candidate.acrylic_color === undefined ||
+      isNullableBoundedString(candidate.acrylic_color, PRODUCT_STRING_LIMITS.acrylic_color)) &&
+    typeof candidate.is_active === "boolean"
+  );
+}
+
+export function isProductKeyword(value: unknown): value is ProductKeyword {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["product_id", "sort_order", "value", "normalized_value"]) &&
+    typeof candidate.product_id === "string" &&
+    isNonNegativeInteger(candidate.sort_order) &&
+    typeof candidate.value === "string" &&
+    withinLimit(candidate.value, PRODUCT_STRING_LIMITS.keyword) &&
+    typeof candidate.normalized_value === "string" &&
+    withinLimit(candidate.normalized_value, PRODUCT_STRING_LIMITS.keyword) &&
+    normalizeProductKeyword(candidate.value) === candidate.normalized_value
+  );
+}
+
+export function isQuantityDiscount(value: unknown): value is QuantityDiscount {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "product_id",
+      "sort_order",
+      "minimum_quantity",
+      "amount_off_minor_usd",
+      "is_active",
+    ]) &&
+    typeof candidate.id === "string" &&
+    typeof candidate.product_id === "string" &&
+    isNonNegativeInteger(candidate.sort_order) &&
+    isPositiveInteger(candidate.minimum_quantity) &&
+    isNonNegativeInteger(candidate.amount_off_minor_usd) &&
+    typeof candidate.is_active === "boolean"
+  );
+}
+
+export function isProductSummary(value: unknown): value is ProductSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "legacy_id",
+      "category_id",
+      "category_name",
+      "name",
+      "slug",
+      "base_price_minor_usd",
+      "is_active",
+      "is_web_visible",
+      "web_available_quantity",
+      "variant_count",
+      "keyword_count",
+      "quantity_discount_count",
+      "revision",
+      "created_at",
+      "updated_at",
+    ]) && isProductSummaryFields(candidate)
+  );
+}
+
+export function isProduct(value: unknown): value is Product {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "legacy_id",
+      "category_id",
+      "category_name",
+      "name",
+      "slug",
+      "base_price_minor_usd",
+      "is_active",
+      "is_web_visible",
+      "web_available_quantity",
+      "variant_count",
+      "keyword_count",
+      "quantity_discount_count",
+      "revision",
+      "created_at",
+      "updated_at",
+      "description",
+      "lead_time_min_days",
+      "lead_time_max_days",
+      "lead_time_basis",
+      "lead_time_note",
+      "variants",
+      "keywords",
+      "quantity_discounts",
+    ]) &&
+    isProductSummaryFields(candidate) &&
+    isNullableBoundedString(candidate.description, PRODUCT_STRING_LIMITS.description) &&
+    isNullableNonNegativeInteger(candidate.lead_time_min_days) &&
+    isNullableNonNegativeInteger(candidate.lead_time_max_days) &&
+    isProductLeadTimeBasis(candidate.lead_time_basis) &&
+    isNullableBoundedString(candidate.lead_time_note, PRODUCT_STRING_LIMITS.lead_time_note) &&
+    Array.isArray(candidate.variants) &&
+    candidate.variants.length <= PRODUCT_COLLECTION_LIMITS.variants &&
+    candidate.variants.every(isProductVariant) &&
+    Array.isArray(candidate.keywords) &&
+    candidate.keywords.length <= PRODUCT_COLLECTION_LIMITS.keywords &&
+    candidate.keywords.every(isProductKeyword) &&
+    Array.isArray(candidate.quantity_discounts) &&
+    candidate.quantity_discounts.length <= PRODUCT_COLLECTION_LIMITS.quantity_discounts &&
+    candidate.quantity_discounts.every(isQuantityDiscount)
+  );
+}
+
+export function isProductResponse(value: unknown): value is ProductResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["product", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isProduct(candidate.product)
+  );
+}
+
+export function isProductListResponse(value: unknown): value is ProductListResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["products", "total", "limit", "offset", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.products) &&
+    candidate.products.every(isProductSummary) &&
+    isNonNegativeInteger(candidate.total) &&
+    Number.isSafeInteger(candidate.limit) &&
+    Number(candidate.limit) >= 1 &&
+    Number(candidate.limit) <= 100 &&
+    isNonNegativeInteger(candidate.offset)
   );
 }
 
@@ -535,6 +951,200 @@ function parseIntegerParam(value: string | null, fallback: number): number | und
   if (!/^\d+$/.test(value)) return undefined;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function isProductSummaryFields(candidate: Record<string, unknown>): boolean {
+  return (
+    typeof candidate.id === "string" &&
+    isNullableNonNegativeInteger(candidate.legacy_id) &&
+    typeof candidate.category_id === "string" &&
+    typeof candidate.category_name === "string" &&
+    withinLimit(candidate.category_name, CATEGORY_STRING_LIMITS.name) &&
+    typeof candidate.name === "string" &&
+    withinLimit(candidate.name, PRODUCT_STRING_LIMITS.name) &&
+    typeof candidate.slug === "string" &&
+    normalizeProductSlug(candidate.slug) === candidate.slug &&
+    isNonNegativeInteger(candidate.base_price_minor_usd) &&
+    typeof candidate.is_active === "boolean" &&
+    typeof candidate.is_web_visible === "boolean" &&
+    isNullableNonNegativeInteger(candidate.web_available_quantity) &&
+    isNonNegativeInteger(candidate.variant_count) &&
+    isNonNegativeInteger(candidate.keyword_count) &&
+    isNonNegativeInteger(candidate.quantity_discount_count) &&
+    isPositiveInteger(candidate.revision) &&
+    typeof candidate.created_at === "string" &&
+    typeof candidate.updated_at === "string"
+  );
+}
+
+function validProductFields(candidate: Record<string, unknown>, nullable: boolean): boolean {
+  if (
+    (!nullable &&
+      (typeof candidate.name !== "string" ||
+        !withinLimit(candidate.name, PRODUCT_STRING_LIMITS.name))) ||
+    ("name" in candidate &&
+      (typeof candidate.name !== "string" ||
+        !withinLimit(candidate.name, PRODUCT_STRING_LIMITS.name)))
+  ) {
+    return false;
+  }
+  if (
+    "slug" in candidate &&
+    (typeof candidate.slug !== "string" ||
+      !withinLimit(candidate.slug, PRODUCT_STRING_LIMITS.slug) ||
+      normalizeProductSlug(candidate.slug) === null)
+  ) {
+    return false;
+  }
+  if (
+    "description" in candidate &&
+    !isNullableOrBoundedString(candidate.description, PRODUCT_STRING_LIMITS.description, nullable)
+  ) {
+    return false;
+  }
+  if (
+    "base_price_minor_usd" in candidate &&
+    !isNonNegativeInteger(candidate.base_price_minor_usd)
+  ) {
+    return false;
+  }
+  for (const field of ["lead_time_min_days", "lead_time_max_days"] as const) {
+    if (field in candidate && !isNullableNonNegativeInteger(candidate[field])) return false;
+  }
+  if ("lead_time_basis" in candidate && !isProductLeadTimeBasis(candidate.lead_time_basis)) {
+    return false;
+  }
+  if (
+    "lead_time_note" in candidate &&
+    !isNullableOrBoundedString(
+      candidate.lead_time_note,
+      PRODUCT_STRING_LIMITS.lead_time_note,
+      nullable,
+    )
+  ) {
+    return false;
+  }
+  if (
+    "category_id" in candidate &&
+    (typeof candidate.category_id !== "string" || candidate.category_id.trim().length === 0)
+  ) {
+    return false;
+  }
+  if ("is_active" in candidate && typeof candidate.is_active !== "boolean") return false;
+  if ("is_web_visible" in candidate && typeof candidate.is_web_visible !== "boolean") return false;
+  if (
+    "web_available_quantity" in candidate &&
+    !isNullableNonNegativeInteger(candidate.web_available_quantity)
+  ) {
+    return false;
+  }
+  if (!nullable && !isNonNegativeInteger(candidate.base_price_minor_usd)) return false;
+  return true;
+}
+
+function validProductCollections(candidate: Record<string, unknown>): boolean {
+  if ("variants" in candidate) {
+    if (
+      !Array.isArray(candidate.variants) ||
+      candidate.variants.length > PRODUCT_COLLECTION_LIMITS.variants
+    ) {
+      return false;
+    }
+    if (!candidate.variants.every(isProductVariantInput)) return false;
+  }
+  if ("keywords" in candidate) {
+    if (
+      !Array.isArray(candidate.keywords) ||
+      candidate.keywords.length > PRODUCT_COLLECTION_LIMITS.keywords
+    ) {
+      return false;
+    }
+    if (
+      !candidate.keywords.every(
+        (keyword) =>
+          typeof keyword === "string" && withinLimit(keyword, PRODUCT_STRING_LIMITS.keyword),
+      )
+    ) {
+      return false;
+    }
+  }
+  if ("quantity_discounts" in candidate) {
+    if (
+      !Array.isArray(candidate.quantity_discounts) ||
+      candidate.quantity_discounts.length > PRODUCT_COLLECTION_LIMITS.quantity_discounts
+    ) {
+      return false;
+    }
+    if (!candidate.quantity_discounts.every(isQuantityDiscountInput)) return false;
+  }
+  return true;
+}
+
+function isProductVariantInput(value: unknown): value is ProductVariantInput {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "name",
+      "price_minor_usd",
+      "measurements_text",
+      "acrylic_thickness_mm",
+      "acrylic_color",
+      "is_active",
+    ]) &&
+    (candidate.id === undefined || typeof candidate.id === "string") &&
+    typeof candidate.name === "string" &&
+    withinLimit(candidate.name, PRODUCT_STRING_LIMITS.variant_name) &&
+    isNonNegativeInteger(candidate.price_minor_usd) &&
+    (candidate.measurements_text === undefined ||
+      isNullableBoundedString(
+        candidate.measurements_text,
+        PRODUCT_STRING_LIMITS.measurements_text,
+      )) &&
+    (candidate.acrylic_thickness_mm === undefined ||
+      isNullableNonNegativeInteger(candidate.acrylic_thickness_mm)) &&
+    (candidate.acrylic_color === undefined ||
+      isNullableBoundedString(candidate.acrylic_color, PRODUCT_STRING_LIMITS.acrylic_color)) &&
+    (candidate.is_active === undefined || typeof candidate.is_active === "boolean")
+  );
+}
+
+function isQuantityDiscountInput(value: unknown): value is QuantityDiscountInput {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["id", "minimum_quantity", "amount_off_minor_usd", "is_active"]) &&
+    (candidate.id === undefined || typeof candidate.id === "string") &&
+    isPositiveInteger(candidate.minimum_quantity) &&
+    isNonNegativeInteger(candidate.amount_off_minor_usd) &&
+    (candidate.is_active === undefined || typeof candidate.is_active === "boolean")
+  );
+}
+
+function isProductLeadTimeBasis(value: unknown): value is ProductLeadTimeBasis {
+  return value === "calendar_days" || value === "business_days" || value === "unspecified";
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) > 0;
+}
+
+function isNullableNonNegativeInteger(value: unknown): value is number | null {
+  return value === null || isNonNegativeInteger(value);
+}
+
+function isNullableBoundedString(value: unknown, limit: number): value is string | null {
+  return value === null || (typeof value === "string" && value.length <= limit);
+}
+
+function isNullableOrBoundedString(value: unknown, limit: number, nullable: boolean): boolean {
+  if (value === null) return nullable;
+  return typeof value === "string" && value.length <= limit;
 }
 
 function withinLimit(value: string, limit: number): boolean {

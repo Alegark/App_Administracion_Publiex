@@ -141,6 +141,135 @@ describe("api worker", () => {
   });
 });
 
+describe("products (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    return { handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  it("crea, lista y actualiza un producto completo con revision", async () => {
+    const { handler, token } = await setup();
+    const categoryResponse = await handler(
+      authorizedRequest("/api/v1/categories", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "14141414-1414-4141-8141-141414141414",
+        },
+        body: JSON.stringify({ name: "Habladores" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(categoryResponse.status).toBe(201);
+    const categoryBody = (await categoryResponse.json()) as { category: { id: string } };
+
+    const create = await handler(
+      authorizedRequest("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "15151515-1515-4151-8151-151515151515",
+        },
+        body: JSON.stringify({
+          category_id: categoryBody.category.id,
+          name: "Reparación de Cubos",
+          base_price_minor_usd: 0,
+          is_web_visible: true,
+          web_available_quantity: 0,
+          variants: [{ name: "Gratis", price_minor_usd: 0 }],
+          keywords: ["Reparación"],
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(create.status).toBe(201);
+    expect(create.headers.get("etag")).toBe('"1"');
+    const createBody = (await create.json()) as {
+      product: { id: string; revision: number; variants: readonly { id: string }[] };
+    };
+
+    const list = await handler(
+      authorizedRequest("/api/v1/products?visibility=web&availability=encargo", token),
+      authorizedEnv(),
+    );
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({
+      total: 1,
+      products: [{ name: "Reparación de Cubos" }],
+    });
+
+    const get = await handler(
+      authorizedRequest(`/api/v1/products/${createBody.product.id}`, token),
+      authorizedEnv(),
+    );
+    expect(get.status).toBe(200);
+    expect(get.headers.get("etag")).toBe('"1"');
+
+    const patch = await handler(
+      authorizedRequest(`/api/v1/products/${createBody.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "16161616-1616-4161-8161-161616161616",
+        },
+        body: JSON.stringify({ is_web_visible: false, name: "Reparación actualizada" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(patch.status).toBe(200);
+    expect(patch.headers.get("etag")).toBe('"2"');
+
+    const stale = await handler(
+      authorizedRequest(`/api/v1/products/${createBody.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "17171717-1717-4171-8171-171717171717",
+        },
+        body: JSON.stringify({ is_active: false }),
+      }),
+      authorizedEnv(),
+    );
+    expect(stale.status).toBe(409);
+  });
+
+  it("rechaza filtros invalidos y protege la ruta sin Access", async () => {
+    const { handler, token } = await setup();
+    const invalid = await handler(
+      authorizedRequest("/api/v1/products?availability=desconocida", token),
+      authorizedEnv(),
+    );
+    expect(invalid.status).toBe(400);
+
+    const denied = await handler(
+      new Request("https://publiex.test/api/v1/products"),
+      authorizedEnv(),
+    );
+    expect(denied.status).toBe(401);
+  });
+});
+
 function sqliteExecutor(): TursoExecutor {
   const db = new DatabaseSync(":memory:");
   const execute = async (sql: string, args: readonly unknown[] = []) => {

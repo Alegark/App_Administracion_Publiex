@@ -4,15 +4,19 @@ import {
   CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
   HEALTH_ENDPOINT,
+  PRODUCTS_ENDPOINT,
   SESSION_ENDPOINT,
   isControlSettingsWriteRequest,
   isCreateCategoryRequest,
   isCreateCustomerNoteRequest,
   isCreateCustomerRequest,
+  isCreateProductRequest,
   isPatchCategoryRequest,
   isPatchCustomerNoteRequest,
   isPatchCustomerRequest,
+  isPatchProductRequest,
   parseCustomerListQuery,
+  parseProductListQuery,
 } from "@publiex/api-contract";
 import { verifyAccessRequest } from "./access-auth";
 import type { AccessAuthContext } from "./access-auth";
@@ -23,6 +27,11 @@ import {
 } from "./category-repository";
 import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
+import {
+  ProductRepository,
+  ProductSlugConflictError,
+  ProductValidationError,
+} from "./product-repository";
 import { isUuid, withIdempotency } from "./idempotency";
 import {
   IdempotencyConflictError,
@@ -555,6 +564,238 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
           "No se pudo actualizar la categoria.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (url.pathname === PRODUCTS_ENDPOINT || url.pathname.startsWith(`${PRODUCTS_ENDPOINT}/`)) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new ProductRepository(executor, deps.turso?.clock);
+
+      if (url.pathname === PRODUCTS_ENDPOINT) {
+        if (request.method === "GET") {
+          const query = parseProductListQuery(url.searchParams);
+          if (!query) {
+            return errorResponse("VALIDATION_ERROR", "Los filtros no son validos.", requestId, 400);
+          }
+          try {
+            const result = await repository.list(query);
+            return json({ ...result, request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron listar los productos.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (request.method === "POST") {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isCreateProductRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "El producto no es valido.", requestId, 400);
+          }
+
+          try {
+            const result = await withIdempotency(
+              executor,
+              deps.turso?.clock ?? {
+                nowIso: () => new Date().toISOString(),
+                uuid: () => crypto.randomUUID(),
+              },
+              "products:create",
+              key,
+              identity.subject,
+              body,
+              (transaction) =>
+                new ProductRepository(transaction, deps.turso?.clock).create(
+                  body,
+                  identity.subject,
+                  requestId,
+                ),
+            );
+            return json(
+              { product: result.value, request_id: requestId },
+              { status: 201, headers: { ETag: `"${result.value.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (
+              error instanceof ProductSlugConflictError ||
+              error instanceof ProductValidationError
+            ) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar el producto.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const segments = url.pathname.slice(PRODUCTS_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+
+      if (request.method === "GET") {
+        try {
+          const product = await repository.get(id);
+          if (!product) return errorResponse("NOT_FOUND", "El producto no existe.", requestId, 404);
+          return json(
+            { product, request_id: requestId },
+            { headers: { ETag: `"${product.revision}"` } },
+          );
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo cargar el producto.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method !== "PATCH") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+      if (expectedRevision === undefined) {
+        return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+      }
+      const key = request.headers.get("Idempotency-Key");
+      if (!isUuid(key)) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Falta una clave de idempotencia UUID.",
+          requestId,
+          400,
+        );
+      }
+
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+      }
+      if (!isPatchProductRequest(body)) {
+        return errorResponse("VALIDATION_ERROR", "El producto no es valido.", requestId, 400);
+      }
+
+      try {
+        const result = await withIdempotency(
+          executor,
+          deps.turso?.clock ?? {
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          },
+          `products:${id}:patch`,
+          key,
+          identity.subject,
+          { id, revision: expectedRevision, body },
+          (transaction) =>
+            new ProductRepository(transaction, deps.turso?.clock).update(
+              id,
+              body,
+              expectedRevision,
+              identity.subject,
+              requestId,
+            ),
+        );
+        return json(
+          { product: result.value, request_id: requestId },
+          { headers: { ETag: `"${result.value.revision}"` } },
+        );
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return errorResponse(
+            "IDEMPOTENCY_CONFLICT",
+            "La clave de idempotencia no coincide.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RevisionConflictError) {
+          return errorResponse(
+            "REVISION_CONFLICT",
+            "El producto cambio antes de guardar.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RecordNotFoundError) {
+          return errorResponse("NOT_FOUND", "El producto solicitado no existe.", requestId, 404);
+        }
+        if (error instanceof ProductSlugConflictError || error instanceof ProductValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo actualizar el producto.",
           requestId,
           503,
         );

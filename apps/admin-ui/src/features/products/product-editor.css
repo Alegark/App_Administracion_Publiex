@@ -1,0 +1,150 @@
+.product-editor-modal {
+  width: min(920px, calc(100vw - 32px));
+}
+
+.product-editor__loading,
+.product-editor__empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.product-editor {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.product-editor__error {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.product-editor__section {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.product-editor__section-head,
+.product-editor__repeat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.product-editor__section-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.product-editor__section-head p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.product-editor fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.product-editor fieldset:disabled {
+  opacity: 0.9;
+}
+
+.product-editor__grid {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.product-editor__grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.product-editor__grid--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.product-editor__repeat-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.product-editor__repeat-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.product-editor__repeat-card--compact {
+  padding: var(--space-2) var(--space-3);
+}
+
+.product-editor__inline-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.product-editor__inline-actions .publiex-button {
+  min-width: 34px;
+  padding: 0 8px;
+}
+
+.product-editor__publication {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.product-editor__publication .publiex-field {
+  grid-column: 1 / -1;
+}
+
+.product-editor__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .product-editor-modal {
+    width: calc(100vw - 16px);
+  }
+
+  .product-editor__section {
+    padding: var(--space-3);
+  }
+
+  .product-editor__grid--four,
+  .product-editor__grid--two,
+  .product-editor__publication {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product-editor__publication .publiex-field {
+    grid-column: auto;
+  }
+
+  .product-editor__section-head {
+    flex-direction: column;
+  }
+
+  .product-editor__section-head > .publiex-button {
+    width: 100%;
+  }
+}
