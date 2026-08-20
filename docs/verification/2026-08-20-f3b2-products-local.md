@@ -46,6 +46,22 @@ validada` y el mensaje de indisponibilidad al cargar datos. Esto es una
 condición del entorno local, no un bypass ni evidencia de staging. No se
 rellenaron fixtures ni se modificaron datos reales para ocultarlo.
 
+## Corrección visual posterior
+
+Después del recorrido se ajustaron dos detalles del editor:
+
+- el selector de base de días ahora oculta el control nativo y muestra una
+  flecha/estado de foco coherente con los campos de la aplicación;
+- `Eliminar oferta` conserva su etiqueta accesible y tooltip, pero usa un
+  botón de icono de 36 px alineado al extremo de la fila, sin ocupar una
+  columna completa en móvil.
+
+La comprobación en el servidor local se repitió en el breakpoint móvil
+(ancho observado de 749 px, que activa la regla de una columna) y en la vista
+del modal: el selector conserva el chevron personalizado y el botón de borrar
+queda compacto y alineado. El viewport exacto de 393 px se mantiene como gate
+del smoke autenticado posterior; no se inventaron datos para simularlo.
+
 ## Pendientes y límites
 
 El siguiente trabajo de catálogo es Fase 4/PRO-03: imágenes y banners con R2,

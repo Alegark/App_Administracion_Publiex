@@ -655,6 +655,7 @@ export function ProductEditor({
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="product-editor__remove-control"
                           onClick={() =>
                             updateForm(
                               "quantity_discounts",
@@ -662,6 +663,7 @@ export function ProductEditor({
                             )
                           }
                           aria-label="Eliminar oferta"
+                          title="Eliminar oferta"
                         >
                           <Trash2 size={14} aria-hidden="true" />
                         </Button>

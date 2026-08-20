@@ -104,6 +104,20 @@
   padding: 0 8px;
 }
 
+.product-editor__remove-control.publiex-button {
+  justify-self: end;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.product-editor__remove-control:hover {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border-strong));
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+
 .product-editor__publication {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;

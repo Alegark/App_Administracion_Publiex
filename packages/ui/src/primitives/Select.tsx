@@ -20,12 +20,14 @@ export function Select({ className = "", label, hint, error, id, ...props }: Sel
           {label}
         </label>
       ) : null}
-      <select
-        id={selectId}
-        className={`publiex-select ${error ? "publiex-select--error" : ""}`.trim()}
-        aria-invalid={error ? true : undefined}
-        {...props}
-      />
+      <div className="publiex-select-wrap">
+        <select
+          id={selectId}
+          className={`publiex-select ${error ? "publiex-select--error" : ""}`.trim()}
+          aria-invalid={error ? true : undefined}
+          {...props}
+        />
+      </div>
       {error ? (
         <p className="publiex-field__message publiex-field__message--error">{error}</p>
       ) : hint ? (
