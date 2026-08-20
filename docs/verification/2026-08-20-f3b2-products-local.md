@@ -50,25 +50,28 @@ rellenaron fixtures ni se modificaron datos reales para ocultarlo.
 
 Después del recorrido se ajustaron dos detalles del editor:
 
-- el selector de base de días ahora oculta el control nativo y muestra una
-  flecha/estado de foco coherente con los campos de la aplicación;
+- el selector de base de días ya no usa `<select>` nativo: ahora es un
+  combobox/listbox Publiex con opciones propias, estados de foco/selección,
+  cierre por clic fuera o Escape y navegación con flechas, Home/End y
+  Enter/Space. Conserva `value`, `defaultValue`, `onChange`, `children`,
+  `options`, `placeholder`, `name`, `required` y `disabled`; el campo oculto
+  mantiene la compatibilidad de formulario sin enviar opciones del navegador;
 - `Eliminar oferta` ahora muestra icono y texto visible en un control secundario
   con color semántico de eliminación, alineado al extremo de su celda de
   acciones. Ya no se presenta como un rectángulo estrecho sin contexto.
 
-La comprobación en el servidor local se repitió en el breakpoint móvil
-(ancho observado de 749 px, que activa la regla de una columna) y en la vista
-del modal: el selector conserva el chevron personalizado y el botón de borrar
-muestra `Eliminar`, mide 100 × 44 px, conserva el foco accesible y queda
-alineado a la derecha sin ocupar toda la fila. La acción se probó en el
-navegador local eliminando y restaurando una oferta sin cambiar datos remotos.
-El viewport exacto de 393 px se mantiene como gate del smoke autenticado
-posterior; no se inventaron datos para simularlo.
+La comprobación en el servidor local se repitió en 393×852 y 1440×900: no
+quedan elementos `<select>`, las dos instancias del editor exponen
+`role="combobox"`, el menú expone `role="listbox"` y sus tres opciones, la
+selección cambia y el menú se cierra; Home/Enter y el clic fuera también fueron
+verificados. Los controles miden 44 px en móvil y 40 px en escritorio. La
+acción se probó en el navegador local sin cambiar datos remotos.
 
-Para este ajuste puntual también pasaron `pnpm.cmd --filter
-@publiex/admin-ui typecheck`, las 86 pruebas del paquete, `pnpm.cmd
-format:check`, `git diff --check` y el detector mecánico de Impeccable (sin
-hallazgos).
+Para este ajuste puntual también pasaron `pnpm.cmd verify:structure`,
+`pnpm.cmd lint` (solo conserva el warning previo de Fast Refresh),
+`pnpm.cmd typecheck`, las 180 pruebas de todos los workspaces,
+`pnpm.cmd format:check`, build completo con Wrangler dry-run, `git diff
+--check` y el detector mecánico de Impeccable (sin hallazgos).
 
 ## Pendientes y límites
 

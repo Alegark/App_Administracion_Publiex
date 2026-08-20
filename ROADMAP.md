@@ -85,6 +85,11 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   descuentos, disponibilidad, separación activo/web, revisión optimista,
   idempotencia y auditoría. Evidencia en
   `docs/verification/2026-08-20-f3b2-products-local.md`.
+- [x] Corrección visual local de F3-B.2 verificada el 2026-08-20: el selector
+  de base de días usa un combobox/listbox Publiex accesible, sin `<select>` nativo,
+  con teclado, clic fuera, campo oculto compatible con formularios y objetivos
+  táctiles de 44 px. Validada en 393×852 y 1440×900; no modifica API, datos ni
+  staging.
 - [ ] Ejecutar el pipeline completo y el smoke local móvil/escritorio de
   búsqueda, archivo y notas; después confirmar que el mismo corte está
   desplegado en staging y verificar con sesión autenticada creación, edición,
