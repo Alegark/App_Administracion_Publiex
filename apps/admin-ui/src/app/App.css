@@ -154,6 +154,11 @@
   animation: quick-menu-in var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
 }
 
+.quick-menu__panel--closing {
+  pointer-events: none;
+  animation: quick-menu-out var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
+}
+
 .quick-menu__item {
   display: flex;
   align-items: center;
@@ -183,6 +188,20 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+
+@keyframes quick-menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-menu__panel,
+  .quick-menu__panel--closing {
+    animation-duration: 1ms;
   }
 }
 

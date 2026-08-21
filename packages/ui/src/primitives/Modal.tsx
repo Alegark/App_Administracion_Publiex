@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -14,14 +14,55 @@ export interface ModalProps {
   className?: string;
 }
 
+type ModalPhase = "closed" | "open" | "closing";
+
+const MODAL_CLOSE_MS = 150;
+
 export function Modal({ open, onClose, title, children, footer, className = "" }: ModalProps) {
+  const [mounted, setMounted] = useState(open);
+  const [phase, setPhase] = useState<ModalPhase>(open ? "open" : "closed");
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (!open) {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+
+    if (open) {
+      setMounted(true);
+      setPhase("open");
+      return;
+    }
+
+    if (!mounted) {
+      setPhase("closed");
+      return;
+    }
+
+    setPhase("closing");
+    closeTimerRef.current = setTimeout(() => {
+      setMounted(false);
+      setPhase("closed");
+      closeTimerRef.current = null;
+    }, MODAL_CLOSE_MS);
+  }, [open, mounted]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && phase !== "closing") {
         onClose();
       }
     };
@@ -34,25 +75,29 @@ export function Modal({ open, onClose, title, children, footer, className = "" }
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [mounted, onClose, phase]);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
   const handleBackdropMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) {
+    if (phase !== "closing" && event.target === event.currentTarget) {
       onClose();
     }
   };
 
   return (
-    <div className="publiex-modal-overlay" onMouseDown={handleBackdropMouseDown}>
+    <div
+      className={`publiex-modal-overlay ${phase === "closing" ? "publiex-modal-overlay--closing" : ""}`.trim()}
+      aria-hidden={phase === "closing" ? true : undefined}
+      onMouseDown={handleBackdropMouseDown}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title ?? "Diálogo"}
-        className={`publiex-modal ${className}`.trim()}
+        className={`publiex-modal ${phase === "closing" ? "publiex-modal--closing" : ""} ${className}`.trim()}
       >
         {title ? (
           <header className="publiex-modal__header">

@@ -112,6 +112,11 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   portada y servido desde R2 por el Worker; tamaño y SHA-256 coinciden entre
   origen y metadatos Turso, y la lectura del objeto se verificó en el navegador
   en móvil y escritorio.
+- [x] Corte local de movimiento UI del 2026-08-21: salidas animadas para
+  modal, drawer, menú Nuevo, menú compartido, selector de método de pago y
+  toast; switch alineado a tokens de movimiento y `prefers-reduced-motion`.
+  Verificación en `docs/verification/2026-08-21-motion-ui-local.md`. No cambia
+  contratos, datos, staging ni la web pública.
 - [ ] Crear manifest reproducible/inventario R2 y reporte de faltantes. La API
   administrativa de inventario de esta cuenta devuelve `10042` aunque el
   binding del Worker sirve el objeto; no hacer migración masiva hasta habilitar

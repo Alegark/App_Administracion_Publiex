@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import "./menu.css";
@@ -17,23 +17,47 @@ export interface MenuProps {
   align?: "start" | "end";
 }
 
+type MenuPhase = "closed" | "open" | "closing";
+
+const MENU_CLOSE_MS = 150;
+
 export function Menu({ trigger, label, items, align = "end" }: MenuProps) {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<MenuPhase>("closed");
   const rootRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const closeMenu = useCallback(() => {
+    if (phase === "closed" || phase === "closing") {
+      return;
+    }
+    setPhase("closing");
+    closeTimerRef.current = setTimeout(() => {
+      setPhase("closed");
+      closeTimerRef.current = null;
+    }, MENU_CLOSE_MS);
+  }, [phase]);
+
+  const openMenu = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setPhase("open");
+  }, []);
 
   useEffect(() => {
-    if (!open) {
+    if (phase !== "open") {
       return;
     }
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        closeMenu();
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpen(false);
+        closeMenu();
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -42,7 +66,15 @@ export function Menu({ trigger, label, items, align = "end" }: MenuProps) {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [closeMenu, phase]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div ref={rootRef} className={`publiex-menu publiex-menu--${align}`}>
@@ -50,14 +82,19 @@ export function Menu({ trigger, label, items, align = "end" }: MenuProps) {
         type="button"
         className="publiex-menu__trigger"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={phase === "open"}
         aria-label={label}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (phase === "open" ? closeMenu() : openMenu())}
       >
         {trigger}
       </button>
-      {open ? (
-        <div className="publiex-menu__panel" role="menu" aria-label={label}>
+      {phase !== "closed" ? (
+        <div
+          className={`publiex-menu__panel ${phase === "closing" ? "publiex-menu__panel--closing" : ""}`.trim()}
+          role="menu"
+          aria-label={label}
+          aria-hidden={phase === "closing" ? true : undefined}
+        >
           {items.map((item) => (
             <button
               key={item.label}
@@ -65,7 +102,7 @@ export function Menu({ trigger, label, items, align = "end" }: MenuProps) {
               role="menuitem"
               className={`publiex-menu__item ${item.danger ? "publiex-menu__item--danger" : ""}`.trim()}
               onClick={() => {
-                setOpen(false);
+                closeMenu();
                 item.onSelect();
               }}
             >

@@ -44,6 +44,11 @@
   animation: publiex-menu-in var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
 }
 
+.publiex-menu__panel--closing {
+  pointer-events: none;
+  animation: publiex-menu-out var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
+}
+
 .publiex-menu--end .publiex-menu__panel {
   right: 0;
 }
@@ -96,5 +101,18 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+
+@keyframes publiex-menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publiex-menu__panel {
+    animation: none !important;
   }
 }

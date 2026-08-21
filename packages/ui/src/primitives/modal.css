@@ -9,6 +9,11 @@
   animation: publiex-fade-in var(--motion-base, 220ms) var(--ease-out, ease-out) both;
 }
 
+.publiex-modal-overlay--closing {
+  pointer-events: none;
+  animation: publiex-fade-out var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
+}
+
 .publiex-modal {
   width: min(480px, 100%);
   max-height: min(640px, 90vh);
@@ -19,6 +24,11 @@
   border-radius: var(--radius-lg, 14px);
   box-shadow: var(--shadow-lg, 0 20px 60px rgba(23, 21, 31, 0.2));
   animation: publiex-modal-in var(--motion-base, 220ms) var(--ease-out, ease-out) both;
+}
+
+.publiex-modal--closing {
+  pointer-events: none;
+  animation: publiex-modal-out var(--motion-fast, 150ms) var(--ease-out, ease-out) both;
 }
 
 .publiex-modal__header {
@@ -63,9 +73,29 @@
   }
 }
 
+@keyframes publiex-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes publiex-modal-in {
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes publiex-modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publiex-modal-overlay,
+  .publiex-modal {
+    animation: none !important;
   }
 }

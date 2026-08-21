@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Boxes, CreditCard, FileText, Package, Plus, UserPlus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -16,9 +16,41 @@ const QUICK_ACTIONS: Array<{ module: string; label: string; icon: LucideIcon }> 
   { module: "Productos", label: "Nuevo producto", icon: Boxes },
 ];
 
+const QUICK_MENU_CLOSE_MS = 150;
+type QuickMenuPhase = "closed" | "open" | "closing";
+
 export function QuickMenu({ onNavigate }: QuickMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<QuickMenuPhase>("closed");
   const rootRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const open = phase === "open";
+  const mounted = phase !== "closed";
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closeMenu = useCallback(() => {
+    if (phase !== "open") {
+      return;
+    }
+    clearCloseTimer();
+    setPhase("closing");
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setPhase("closed");
+    }, QUICK_MENU_CLOSE_MS);
+  }, [clearCloseTimer, phase]);
+
+  const openMenu = useCallback(() => {
+    clearCloseTimer();
+    setPhase("open");
+  }, [clearCloseTimer]);
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
   useEffect(() => {
     if (!open) {
@@ -27,12 +59,12 @@ export function QuickMenu({ onNavigate }: QuickMenuProps) {
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        closeMenu();
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpen(false);
+        closeMenu();
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -41,21 +73,31 @@ export function QuickMenu({ onNavigate }: QuickMenuProps) {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [closeMenu, open]);
 
   const select = (module: string) => {
-    setOpen(false);
+    clearCloseTimer();
+    setPhase("closed");
     onNavigate(module);
   };
 
   return (
     <div ref={rootRef} className="quick-menu">
-      <Button aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((value) => !value)}>
+      <Button
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => (open ? closeMenu() : openMenu())}
+      >
         <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
         Nuevo
       </Button>
-      {open ? (
-        <div className="quick-menu__panel" role="menu" aria-label="Acciones rápidas">
+      {mounted ? (
+        <div
+          className={`quick-menu__panel${phase === "closing" ? " quick-menu__panel--closing" : ""}`}
+          role="menu"
+          aria-label="Acciones rápidas"
+          aria-hidden={phase === "closing"}
+        >
           {QUICK_ACTIONS.map((action) => {
             const Icon = action.icon;
             return (

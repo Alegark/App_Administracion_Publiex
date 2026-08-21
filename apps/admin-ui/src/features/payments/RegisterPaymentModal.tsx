@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button, Input, Modal, Select, useToast } from "@publiex/ui";
@@ -25,6 +25,8 @@ interface RegisterPaymentModalProps {
 }
 
 const METHODS = ["Efectivo", "Transferencia", "Pago móvil", "Tarjeta", "Otro"] as const;
+const METHOD_CLOSE_MS = 150;
+type MethodPhase = "closed" | "open" | "closing";
 
 function parseUsd(value: string): number {
   const parsed = Number.parseFloat(value);
@@ -41,10 +43,41 @@ export function RegisterPaymentModal({
   const [orderId, setOrderId] = useState(presetOrderId ?? "");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<string>("Efectivo");
-  const [methodOpen, setMethodOpen] = useState(false);
+  const [methodPhase, setMethodPhase] = useState<MethodPhase>("closed");
   const [methodRect, setMethodRect] = useState<DOMRect | null>(null);
   const methodRef = useRef<HTMLDivElement>(null);
   const methodListRef = useRef<HTMLDivElement>(null);
+  const methodCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const methodOpen = methodPhase === "open";
+  const methodMounted = methodPhase !== "closed";
+
+  const clearMethodCloseTimer = useCallback(() => {
+    if (methodCloseTimerRef.current) {
+      clearTimeout(methodCloseTimerRef.current);
+      methodCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const closeMethod = useCallback(() => {
+    if (methodPhase !== "open") {
+      return;
+    }
+    clearMethodCloseTimer();
+    setMethodPhase("closing");
+    methodCloseTimerRef.current = setTimeout(() => {
+      methodCloseTimerRef.current = null;
+      setMethodPhase("closed");
+    }, METHOD_CLOSE_MS);
+  }, [clearMethodCloseTimer, methodPhase]);
+
+  useEffect(() => () => clearMethodCloseTimer(), [clearMethodCloseTimer]);
+
+  useEffect(() => {
+    if (!open) {
+      clearMethodCloseTimer();
+      setMethodPhase("closed");
+    }
+  }, [clearMethodCloseTimer, open]);
 
   useEffect(() => {
     if (!methodOpen) {
@@ -53,17 +86,17 @@ export function RegisterPaymentModal({
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!methodRef.current?.contains(target) && !methodListRef.current?.contains(target)) {
-        setMethodOpen(false);
+        closeMethod();
       }
     };
-    const handleScroll = () => setMethodOpen(false);
+    const handleScroll = () => closeMethod();
     document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("scroll", handleScroll, true);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("scroll", handleScroll, true);
     };
-  }, [methodOpen]);
+  }, [closeMethod, methodOpen]);
 
   const pendingWithBalance = useMemo(() => orders.filter((order) => order.balance !== "$0"), []);
 
@@ -127,7 +160,8 @@ export function RegisterPaymentModal({
       return;
     }
     setMethodRect(rect);
-    setMethodOpen(true);
+    clearMethodCloseTimer();
+    setMethodPhase("open");
   };
 
   const methodStyle = (() => {
@@ -194,7 +228,7 @@ export function RegisterPaymentModal({
               aria-expanded={methodOpen}
               onClick={() => {
                 if (methodOpen) {
-                  setMethodOpen(false);
+                  closeMethod();
                 } else {
                   openMethod();
                 }
@@ -203,14 +237,17 @@ export function RegisterPaymentModal({
               <span>{method}</span>
               <ChevronDown size={16} aria-hidden="true" />
             </button>
-            {methodOpen && methodStyle
+            {methodMounted && methodStyle
               ? createPortal(
                   <div
                     ref={methodListRef}
-                    className="register-payment__method-list"
+                    className={`register-payment__method-list${
+                      methodPhase === "closing" ? " register-payment__method-list--closing" : ""
+                    }`}
                     style={methodStyle}
                     role="listbox"
                     aria-label="Método de pago"
+                    aria-hidden={methodPhase === "closing"}
                   >
                     {METHODS.map((item) => (
                       <button
@@ -223,7 +260,8 @@ export function RegisterPaymentModal({
                         }`.trim()}
                         onClick={() => {
                           setMethod(item);
-                          setMethodOpen(false);
+                          clearMethodCloseTimer();
+                          setMethodPhase("closed");
                         }}
                       >
                         <span>{item}</span>

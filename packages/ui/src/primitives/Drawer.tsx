@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -14,14 +14,55 @@ export interface DrawerProps {
   className?: string;
 }
 
+type DrawerPhase = "closed" | "open" | "closing";
+
+const DRAWER_CLOSE_MS = 150;
+
 export function Drawer({ open, onClose, title, children, footer, className = "" }: DrawerProps) {
+  const [mounted, setMounted] = useState(open);
+  const [phase, setPhase] = useState<DrawerPhase>(open ? "open" : "closed");
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (!open) {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+
+    if (open) {
+      setMounted(true);
+      setPhase("open");
+      return;
+    }
+
+    if (!mounted) {
+      setPhase("closed");
+      return;
+    }
+
+    setPhase("closing");
+    closeTimerRef.current = setTimeout(() => {
+      setMounted(false);
+      setPhase("closed");
+      closeTimerRef.current = null;
+    }, DRAWER_CLOSE_MS);
+  }, [open, mounted]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && phase !== "closing") {
         onClose();
       }
     };
@@ -34,20 +75,27 @@ export function Drawer({ open, onClose, title, children, footer, className = "" 
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [mounted, onClose, phase]);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
   return (
-    <div className="publiex-drawer">
-      <div className="publiex-drawer__scrim" onClick={onClose} aria-hidden="true" />
+    <div
+      className={`publiex-drawer ${phase === "closing" ? "publiex-drawer--closing" : ""}`.trim()}
+      aria-hidden={phase === "closing" ? true : undefined}
+    >
+      <div
+        className={`publiex-drawer__scrim ${phase === "closing" ? "publiex-drawer__scrim--closing" : ""}`.trim()}
+        onClick={phase === "closing" ? undefined : onClose}
+        aria-hidden="true"
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`publiex-drawer__panel ${className}`.trim()}
+        className={`publiex-drawer__panel ${phase === "closing" ? "publiex-drawer__panel--closing" : ""} ${className}`.trim()}
       >
         <header className="publiex-drawer__header">
           <h2>{title}</h2>

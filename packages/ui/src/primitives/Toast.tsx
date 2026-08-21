@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, Bell, CheckCircle2, CircleAlert, Info, X } from "lucide-react";
 
@@ -27,6 +35,8 @@ export interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
+const TOAST_CLOSE_MS = 150;
+
 let nextToastId = 1;
 
 export interface ToastProviderProps {
@@ -35,13 +45,33 @@ export interface ToastProviderProps {
 
 export function ToastProvider({ children }: ToastProviderProps) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
+  const [closingToastIds, setClosingToastIds] = useState<Set<number>>(() => new Set());
+  const closingToastIdsRef = useRef<Set<number>>(new Set());
+  const closeTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   const toast = useCallback((message: string, tone: ToastTone = "neutral") => {
     setToasts((current) => [...current, { id: nextToastId++, message, tone }]);
   }, []);
 
   const dismiss = useCallback((id: number) => {
-    setToasts((current) => current.filter((item) => item.id !== id));
+    if (closingToastIdsRef.current.has(id)) {
+      return;
+    }
+
+    closingToastIdsRef.current.add(id);
+    setClosingToastIds((current) => new Set(current).add(id));
+
+    const timer = setTimeout(() => {
+      setToasts((current) => current.filter((item) => item.id !== id));
+      setClosingToastIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+      closingToastIdsRef.current.delete(id);
+      closeTimersRef.current.delete(id);
+    }, TOAST_CLOSE_MS);
+    closeTimersRef.current.set(id, timer);
   }, []);
 
   useEffect(() => {
@@ -54,6 +84,14 @@ export function ToastProvider({ children }: ToastProviderProps) {
     };
   }, [toasts, dismiss]);
 
+  useEffect(() => {
+    const closeTimers = closeTimersRef.current;
+    return () => {
+      closeTimers.forEach((timer) => clearTimeout(timer));
+      closeTimers.clear();
+    };
+  }, []);
+
   const value = useMemo(() => ({ toast }), [toast]);
 
   return (
@@ -64,7 +102,8 @@ export function ToastProvider({ children }: ToastProviderProps) {
           <div
             key={item.id}
             role={item.tone === "danger" ? "alert" : "status"}
-            className={`publiex-toast publiex-toast--${item.tone}`}
+            aria-hidden={closingToastIds.has(item.id) ? true : undefined}
+            className={`publiex-toast publiex-toast--${item.tone} ${closingToastIds.has(item.id) ? "publiex-toast--closing" : ""}`.trim()}
           >
             {(() => {
               const ToneIcon = TONE_ICONS[item.tone];

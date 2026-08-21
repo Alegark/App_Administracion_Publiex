@@ -17,7 +17,7 @@
   height: 24px;
   border-radius: 999px;
   background: var(--border-strong, #d4d0dc);
-  transition: background 120ms ease;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-out, ease-out);
 }
 
 .publiex-switch__thumb {
@@ -28,7 +28,7 @@
   height: 18px;
   border-radius: 999px;
   background: #ffffff;
-  transition: transform 120ms ease;
+  transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out);
 }
 
 .publiex-switch--on .publiex-switch__track {
@@ -58,5 +58,12 @@
 @media (max-width: 800px) {
   .publiex-switch {
     min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publiex-switch__track,
+  .publiex-switch__thumb {
+    transition: none !important;
   }
 }
