@@ -14,6 +14,8 @@ export const CONTROL_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/settings` as 
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
+export const BANNERS_ENDPOINT = `${API_V1_PREFIX}/banners` as const;
+export const MEDIA_ENDPOINT = `${API_V1_PREFIX}/media` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -35,6 +37,30 @@ export function categoryEndpoint(id: string): string {
 
 export function productEndpoint(id: string): string {
   return `${PRODUCTS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function productMediaEndpoint(id: string): string {
+  return `${productEndpoint(id)}/media`;
+}
+
+export function productMediaItemEndpoint(productId: string, mediaId: string): string {
+  return `${productMediaEndpoint(productId)}/${encodeURIComponent(mediaId)}`;
+}
+
+export function bannerEndpoint(id: string): string {
+  return `${BANNERS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function bannerMediaEndpoint(id: string): string {
+  return `${bannerEndpoint(id)}/media`;
+}
+
+export function bannerMediaItemEndpoint(bannerId: string, mediaId: string): string {
+  return `${bannerMediaEndpoint(bannerId)}/${encodeURIComponent(mediaId)}`;
+}
+
+export function mediaEndpoint(id: string): string {
+  return `${MEDIA_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -385,6 +411,77 @@ export interface ProductListResponse {
 export interface ProductResponse {
   readonly product: Product;
   readonly request_id: string;
+}
+
+export type MediaStatus = "ready" | "deleted" | "error";
+
+export interface MediaObject {
+  readonly id: string;
+  readonly r2_key: string;
+  readonly mime_type: string;
+  readonly size_bytes: number;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly checksum_sha256: string;
+  readonly original_filename: string;
+  readonly status: MediaStatus;
+  readonly alt_text: string | null;
+  readonly sort_order: number;
+  readonly is_cover: boolean;
+  readonly url: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface ProductMediaResponse {
+  readonly media: readonly MediaObject[];
+  readonly request_id: string;
+}
+
+export interface PatchMediaRequest {
+  readonly sort_order?: number;
+  readonly is_cover?: boolean;
+  readonly alt_text?: string | null;
+}
+
+export interface Banner {
+  readonly id: string;
+  readonly legacy_id: string | null;
+  readonly title: string;
+  readonly product_id: string | null;
+  readonly link_url: string | null;
+  readonly position: number;
+  readonly is_active: boolean;
+  readonly revision: number;
+  readonly media: readonly MediaObject[];
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface BannerListResponse {
+  readonly banners: readonly Banner[];
+  readonly request_id: string;
+}
+
+export interface BannerResponse {
+  readonly banner: Banner;
+  readonly request_id: string;
+}
+
+export interface CreateBannerRequest {
+  readonly title: string;
+  readonly product_id?: string | null;
+  readonly link_url?: string | null;
+  readonly position?: number;
+  readonly is_active?: boolean;
+}
+
+export interface PatchBannerRequest {
+  readonly title?: string;
+  readonly product_id?: string | null;
+  readonly link_url?: string | null;
+  readonly position?: number;
+  readonly is_active?: boolean;
 }
 
 export type ApiErrorCode =
@@ -1257,6 +1354,63 @@ export function isCustomerResponse(value: unknown): value is CustomerResponse {
     hasOnlyKeys(candidate, ["customer", "request_id"]) &&
     typeof candidate.request_id === "string" &&
     isCustomer(candidate.customer)
+  );
+}
+
+export function isPatchMediaRequest(value: unknown): value is PatchMediaRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  if (keys.length === 0 || !hasOnlyKeys(candidate, ["sort_order", "is_cover", "alt_text"])) {
+    return false;
+  }
+  return (
+    (candidate.sort_order === undefined || isNonNegativeInteger(candidate.sort_order)) &&
+    (candidate.is_cover === undefined || typeof candidate.is_cover === "boolean") &&
+    (candidate.alt_text === undefined ||
+      candidate.alt_text === null ||
+      (typeof candidate.alt_text === "string" && candidate.alt_text.length <= 500))
+  );
+}
+
+export function isCreateBannerRequest(value: unknown): value is CreateBannerRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["title", "product_id", "link_url", "position", "is_active"]) &&
+    typeof candidate.title === "string" &&
+    candidate.title.trim().length > 0 &&
+    candidate.title.length <= 200 &&
+    (candidate.product_id === undefined ||
+      candidate.product_id === null ||
+      typeof candidate.product_id === "string") &&
+    (candidate.link_url === undefined ||
+      candidate.link_url === null ||
+      (typeof candidate.link_url === "string" && candidate.link_url.length <= 1000)) &&
+    (candidate.position === undefined || isNonNegativeInteger(candidate.position)) &&
+    (candidate.is_active === undefined || typeof candidate.is_active === "boolean")
+  );
+}
+
+export function isPatchBannerRequest(value: unknown): value is PatchBannerRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  return (
+    keys.length > 0 &&
+    hasOnlyKeys(candidate, ["title", "product_id", "link_url", "position", "is_active"]) &&
+    (candidate.title === undefined ||
+      (typeof candidate.title === "string" &&
+        candidate.title.trim().length > 0 &&
+        candidate.title.length <= 200)) &&
+    (candidate.product_id === undefined ||
+      candidate.product_id === null ||
+      typeof candidate.product_id === "string") &&
+    (candidate.link_url === undefined ||
+      candidate.link_url === null ||
+      (typeof candidate.link_url === "string" && candidate.link_url.length <= 1000)) &&
+    (candidate.position === undefined || isNonNegativeInteger(candidate.position)) &&
+    (candidate.is_active === undefined || typeof candidate.is_active === "boolean")
   );
 }
 

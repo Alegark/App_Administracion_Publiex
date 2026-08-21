@@ -4,6 +4,8 @@ import {
   CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
   HEALTH_ENDPOINT,
+  BANNERS_ENDPOINT,
+  MEDIA_ENDPOINT,
   PRODUCTS_ENDPOINT,
   SESSION_ENDPOINT,
   isControlSettingsWriteRequest,
@@ -42,6 +44,7 @@ import {
 } from "./turso";
 import type { TursoClock, TursoExecutor } from "./turso";
 import { createTursoExecutor } from "./turso-executor";
+import { handleMediaRoutes } from "./media-routes";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -110,6 +113,7 @@ export interface WorkerEnv {
   readonly ACCESS_AUD?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
+  readonly MEDIA_BUCKET?: R2Bucket;
 }
 
 export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
@@ -358,6 +362,30 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           },
         },
         { status: 405 },
+      );
+    }
+
+    const mediaRoute =
+      url.pathname === BANNERS_ENDPOINT ||
+      url.pathname.startsWith(`${BANNERS_ENDPOINT}/`) ||
+      url.pathname === MEDIA_ENDPOINT ||
+      url.pathname.startsWith(`${MEDIA_ENDPOINT}/`) ||
+      (url.pathname.startsWith(`${PRODUCTS_ENDPOINT}/`) && url.pathname.includes("/media"));
+    if (mediaRoute) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      return (
+        (await handleMediaRoutes(
+          request,
+          env,
+          executor,
+          identity.subject,
+          requestId,
+          deps.turso?.clock ?? {
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          },
+        )) ?? errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404)
       );
     }
 

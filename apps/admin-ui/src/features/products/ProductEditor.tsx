@@ -14,6 +14,7 @@ import { Button, Input, Modal, Select, Switch, Textarea } from "@publiex/ui";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 
 import { createProduct, updateProduct } from "./products-api";
+import { ProductMediaSection } from "./ProductMediaSection";
 import "./product-editor.css";
 
 type ProductEditorMode = "create" | "edit" | "view";
@@ -281,16 +282,23 @@ export function ProductEditor({
       return null;
     }
 
+    const description = form.description.trim();
+    const leadTimeNote = form.lead_time_note.trim();
+
     return {
       category_id: categoryId,
       name,
       ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
-      description: form.description.trim() || null,
+      ...(description ? { description } : product ? { description: null } : {}),
       base_price_minor_usd: basePrice,
       lead_time_min_days: minDays,
       lead_time_max_days: maxDays,
       lead_time_basis: form.lead_time_basis,
-      lead_time_note: form.lead_time_note.trim() || null,
+      ...(leadTimeNote
+        ? { lead_time_note: leadTimeNote }
+        : product
+          ? { lead_time_note: null }
+          : {}),
       is_active: form.is_active,
       is_web_visible: form.is_web_visible,
       web_available_quantity: availableQuantity,
@@ -450,6 +458,8 @@ export function ProductEditor({
             </div>
           </fieldset>
         </section>
+
+        <ProductMediaSection productId={product?.id ?? null} readOnly={readOnly} />
 
         <section className="product-editor__section" aria-labelledby="product-variants-title">
           <div className="product-editor__section-head">

@@ -1,7 +1,8 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-20, después de cerrar el smoke autenticado de
-> staging F3-B.3 para Categorías y Productos.
+> Última revisión: 2026-08-21, después de cerrar el corte de UI de banners y
+> carga binaria de prueba en staging. El manifest reproducible y el inventario
+> R2 entre cuentas todavía quedan fuera del gate.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -42,7 +43,7 @@ local no demuestran que el Worker remoto ejecute la misma versión.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
-- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-20, ejecutado en
+- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-21, ejecutado en
   local, con las suites de tests, lint, formato, typecheck, builds, Wrangler
   dry-run, escaneo del bundle y verificación de estructura aprobados. Lint
   conserva un warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
@@ -63,7 +64,8 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   `docs/verification/2026-08-15-f2a-auth-smoke-close.md` el 2026-08-16.
 - [ ] Respuesta autenticada de `/api/v1/control` documentada explícitamente.
 - [x] Turso staging aprovisionado y enlazado al Worker (base + migraciones +
-  secretos). R2 staging sigue pendiente de su fase.
+  secretos). R2 staging privado está creado y enlazado al Worker; contiene el
+  único fixture ficticio documentado en el cierre F4.
 - [x] Local contiene las migraciones base y notas de clientes, repositorio/API
   para buscar, listar, obtener, crear, editar, archivar e idempotencia, y las
   pruebas del corte servidor F3-A.
@@ -100,6 +102,20 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   categoría y un producto ficticios, `0` como `Gratis`, revisión optimista y
   responsive 1440×900/393×852. Evidencia en
   `docs/verification/2026-08-20-f3b3-staging-catalog-smoke.md`.
+- [x] F4/PRO-03 desplegada el 2026-08-21 en staging: migración `0011`,
+  rutas protegidas de medios y banners, binding privado `MEDIA_BUCKET`,
+  validación de tipo/tamaño/contenido, SHA-256, portada, orden y borrado
+  recuperable. El editor de Productos y el panel de Banners ya muestran las
+  secciones de imágenes sin Base64. Evidencia en
+  `docs/verification/2026-08-21-f4-banner-r2-staging.md`.
+- [x] Fixture binario autenticado de un banner ficticio cargado, marcado como
+  portada y servido desde R2 por el Worker; tamaño y SHA-256 coinciden entre
+  origen y metadatos Turso, y la lectura del objeto se verificó en el navegador
+  en móvil y escritorio.
+- [ ] Crear manifest reproducible/inventario R2 y reporte de faltantes. La API
+  administrativa de inventario de esta cuenta devuelve `10042` aunque el
+  binding del Worker sirve el objeto; no hacer migración masiva hasta habilitar
+  esa capacidad en la cuenta destino.
 - [ ] Ejecutar el pipeline completo y el smoke local móvil/escritorio de
   búsqueda, archivo y notas; después confirmar que el mismo corte está
   desplegado en staging y verificar con sesión autenticada creación, edición,
@@ -108,10 +124,9 @@ local no demuestran que el Worker remoto ejecute la misma versión.
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte:** F4/PRO-03, spike e implementación del almacenamiento de
-imágenes y banners en R2 staging con metadatos en Turso, portada/ordenamiento,
-checksum y rollback. No autoriza producción, migración masiva ni cambios en la
-web pública; requiere aprobación separada para recursos y secretos de R2.
+**Siguiente corte:** preparar el manifest reproducible y el procedimiento de
+reconciliación R2 para la futura cuenta empresarial. No autoriza producción,
+migración masiva ni cambios en la web pública.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -230,18 +245,29 @@ Gate:
 
 ## Fase 4 — R2, imágenes y banners
 
-- [ ] Crear esquema de metadatos para objetos, posición, portada y borrado.
-- [ ] Definir rutas `products/`, `banners/` y `documents/`.
-- [ ] Implementar optimización de imagen y límites de formato/tamaño.
-- [ ] Implementar carga segura, checksum, reordenamiento, portada y eliminación.
-- [ ] Implementar gestión de banners desde el administrativo.
+- [x] Crear esquema de metadatos para objetos, posición, portada y borrado
+  (`0011` en Turso staging).
+- [x] Definir rutas `products/` y `banners/` en R2; `documents/` queda fuera de
+  PRO-03 hasta F5.
+- [ ] Implementar optimización de imagen; los límites de formato, tamaño y
+  contenido detectable ya están implementados.
+- [x] Implementar carga segura, checksum, reordenamiento, portada y eliminación
+  recuperable en Worker/API y editor de Productos.
+- [x] Conectar la gestión de banners del Worker con el panel administrativo,
+  incluyendo alta, edición, activación, asociación opcional, posición y media.
 - [ ] Crear manifest reproducible de objetos y reporte de faltantes.
-- [ ] Probar un lote pequeño; autorizar después la migración masiva.
+- [x] Probar un fixture binario real en staging y verificar su persistencia,
+  checksum, portada, servicio por Worker y responsive.
 
 Gate:
 
-- [ ] Ningún archivo se almacena Base64/BLOB en Turso.
-- [ ] Conteos, bytes y SHA-256 coinciden entre origen y R2.
+- [x] Ningún archivo se almacena Base64/BLOB en Turso; la migración y el fixture
+  conservan únicamente metadatos y la clave R2.
+- [x] Para el fixture de staging, bytes y SHA-256 coinciden entre el origen y
+  los metadatos Turso generados por la carga; la lectura del objeto se confirmó
+  por la ruta protegida del Worker.
+- [ ] Inventario directo R2 y conteo reproducible entre cuentas: pendiente por
+  el error de permisos Cloudflare `10042`.
 - [ ] Una IA menor puede ejecutar el lote mediante script sin tomar decisiones.
 
 ## Fase 5 — Cotizaciones, pedidos, pagos y documentos
@@ -320,13 +346,13 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Prototipo con navegación local | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | Parcial local: CRUD, búsqueda, archivo, notas y WhatsApp usan contratos reales; falta smoke integrado/staging y los tabs comerciales siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Parcial local: CRUD protegido, slug derivado, revisión y UI responsive; staging/auth pendiente | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
-| Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | Parcial local: CRUD, variantes, keywords, ofertas y publicación básica responden contra contratos; imágenes/R2 y smoke staging pendientes | CRUD Turso operativo, activo y web independientes, `Gratis`, disponibilidad, preview, imágenes R2 y responsive |
-| Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
+| Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | Parcial staging: CRUD, variantes, keywords, ofertas, publicación básica y sección de imágenes; falta inventario/manifest R2 | CRUD Turso operativo, activo y web independientes, `Gratis`, disponibilidad, preview, imágenes R2 y responsive |
+| Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial staging: esquema/API/UI, fixture de banner servido por R2 y smoke responsive; manifest e inventario R2 pendientes | Binarios R2, metadatos Turso, checksum, confirmación, reconciliación y recuperación de errores |
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Parcial: flujo local y estados mock; PDF es demo | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Parcial: flujo local, pago/estado y preview mock | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Parcial: lista/KPI mock; acciones no responden | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
-| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: resumen mock; acciones y tabs ausentes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
+| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: CRUD y media de banners ya atraviesan Worker/Turso/R2 en staging; tasa, publicación, analítica y manifest siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Ausente: tarjetas con botones deshabilitados | Consultas verificables, filtros, preview y PDF/XLSX/CSV consistentes |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Parcial y desactualizado | Persistencia, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Parcial: indicador, sin manejo uniforme | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
@@ -354,10 +380,11 @@ Reglas de cierre transversal:
 2. **Cierre residual F2:** documentar `/control` autenticado y completar manejo
    uniforme de errores/observabilidad sin PII dentro del corte que lo necesite.
 3. **F3-B, catálogo:** F3-B.1, F3-B.2 y F3-B.3 están cerrados para
-   Categorías/Productos. PRO-03 sigue fuera de alcance y preparado para R2 sin
-   guardar Base64.
-4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums,
-   después de la aprobación específica de recursos R2.
+   Categorías/Productos. PRO-03 ya tiene su esquema/API/UI de imágenes y queda
+   ligado al cierre operativo de F4 sin guardar Base64.
+4. **F4, archivos:** la UI de banners y el fixture binario de staging están
+   verificados. Falta el manifest/reconciliación de R2 antes de proponer una
+   migración entre cuentas.
 5. **F5, operación comercial:** cotización → pedido → pagos → documentos.
 6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
 
@@ -384,11 +411,10 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Ejecutar F4/PRO-03: preparar R2 staging para imágenes de productos y banners,
-definir metadatos en Turso, carga segura, checksum, portada, ordenamiento y
-rollback. Validar un lote pequeño en 1440×900 y 393×852. La tarea no autoriza
-producción, migración masiva ni cambios en la web pública; requiere aprobación
-separada para crear recursos y configurar secretos R2.
+Preparar el manifest reproducible y la reconciliación de objetos R2 para la
+cuenta empresarial, manteniendo el fixture de staging como prueba. Validar el
+procedimiento en 1440×900 y 393×852 sin autorizar producción, migración masiva ni
+cambios en la web pública.
 
 Esta ruta documental no autoriza crear recursos, modificar código, migrar datos,
 hacer commit/push o desplegar.

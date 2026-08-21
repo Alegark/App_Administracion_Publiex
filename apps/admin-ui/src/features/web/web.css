@@ -50,17 +50,143 @@
 }
 
 .web-banners__row {
-  grid-template-columns: 56px minmax(0, 1.4fr) 120px minmax(120px, 0.6fr);
+  grid-template-columns: 56px minmax(0, 1fr) 120px minmax(220px, 0.7fr);
+  align-items: start;
 }
 
 .web-banners__media {
+  position: relative;
   display: grid;
   place-items: center;
   width: 56px;
-  height: 40px;
+  height: 48px;
+  overflow: hidden;
   color: var(--brand-blue);
   background: var(--brand-subtle);
   border-radius: var(--radius-sm);
+}
+
+.web-banners__media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.web-banners__hint {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.web-banners__head-actions,
+.web-banners__actions,
+.web-banners__media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.web-banners__head-actions {
+  justify-content: flex-end;
+}
+
+.web-banners__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.web-banners__title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.web-banners__main > span,
+.web-banners__main > a {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-banners__main > a {
+  color: var(--brand-blue);
+}
+
+.web-banners__media-list {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--space-2);
+}
+
+.web-banners__media-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.web-banners__media-item > span {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-banners__media-actions {
+  gap: 4px;
+}
+
+.web-banners__media-actions .publiex-button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 7px;
+}
+
+.web-banners__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.web-banners__delete {
+  color: var(--danger);
+}
+
+.web-banners__message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 88px;
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.web-banners__message p {
+  margin: 0;
+}
+
+.web-banner-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.web-banner-modal {
+  width: min(560px, calc(100vw - 32px));
 }
 
 @media (max-width: 1100px) {
@@ -95,10 +221,37 @@
   .web-banners__row .data-row__actions {
     grid-column: 1 / -1;
     justify-content: flex-start;
+    align-items: stretch;
+  }
+
+  .web-banners__row > .publiex-badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .web-banners__head-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .web-banners__head-actions .publiex-button {
+    flex: 1;
+  }
+
+  .web-banners__actions .publiex-button {
+    flex: 1 1 140px;
+  }
+
+  .web-banners__media-item > span {
+    max-width: min(100%, 220px);
   }
 }
 
 @media (max-width: 900px) {
+  .web-banners .web-banners__row {
+    grid-template-columns: 48px minmax(0, 1fr) !important;
+  }
+
   .page__panel:has(.web-publication) {
     display: grid;
     gap: var(--space-4);
@@ -138,5 +291,9 @@
 
   .web-rate__value strong {
     font-size: 1.25rem;
+  }
+
+  .web-banner-modal {
+    width: calc(100vw - 16px);
   }
 }
