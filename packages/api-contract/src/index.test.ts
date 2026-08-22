@@ -36,9 +36,41 @@ import {
   isMediaObject,
   isProductMedia,
   isProductMediaListResponse,
+  isCreateMarketingCampaignRequest,
+  isPatchMarketingCampaignRequest,
 } from "./index";
 
 describe("API contract", () => {
+  it("valida campañas de marketing draft para todos o selección manual", () => {
+    const base = {
+      name: "Reactivación",
+      subject: "Novedades",
+      message: "Hola",
+      selection: "all",
+    };
+    expect(isCreateMarketingCampaignRequest(base)).toBe(true);
+    expect(
+      isCreateMarketingCampaignRequest({
+        ...base,
+        selection: "manual",
+        customer_ids: ["customer-1", "customer-2"],
+      }),
+    ).toBe(true);
+    expect(
+      isCreateMarketingCampaignRequest({ ...base, selection: "manual", customer_ids: [] }),
+    ).toBe(false);
+    expect(
+      isCreateMarketingCampaignRequest({
+        ...base,
+        name: " ",
+        message: "x".repeat(20_001),
+      }),
+    ).toBe(false);
+    expect(isPatchMarketingCampaignRequest({ subject: "Nuevo asunto" })).toBe(true);
+    expect(isPatchMarketingCampaignRequest({ selection: "manual", customer_ids: [] })).toBe(false);
+    expect(isPatchMarketingCampaignRequest({ unexpected: true })).toBe(false);
+  });
+
   it("mantiene la API versionada", () => {
     expect(API_V1_PREFIX).toBe("/api/v1");
     expect(HEALTH_ENDPOINT).toBe("/api/v1/health");

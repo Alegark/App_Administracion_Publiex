@@ -467,6 +467,71 @@ export interface ProductMediaResponse {
   readonly request_id: string;
 }
 
+export type MarketingCampaignChannel = "email";
+export type MarketingCampaignStatus = "draft";
+export type MarketingCampaignSelection = "all" | "manual";
+
+export const MARKETING_CAMPAIGN_STRING_LIMITS = {
+  name: 160,
+  subject: 200,
+  message: 20_000,
+} as const;
+
+export interface MarketingCampaignRecipient {
+  readonly campaign_id: string;
+  readonly customer_id: string;
+  readonly name_snapshot: string;
+  readonly email_snapshot: string;
+  readonly status: MarketingCampaignStatus;
+  readonly error: string | null;
+}
+
+export interface MarketingCampaignSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly subject: string;
+  readonly channel: MarketingCampaignChannel;
+  readonly status: MarketingCampaignStatus;
+  readonly selection: MarketingCampaignSelection;
+  readonly recipient_count: number;
+  readonly revision: number;
+  readonly created_by: string;
+  readonly updated_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface MarketingCampaign extends MarketingCampaignSummary {
+  readonly message: string;
+  readonly recipients: readonly MarketingCampaignRecipient[];
+}
+
+export interface CreateMarketingCampaignRequest {
+  readonly name: string;
+  readonly subject: string;
+  readonly message: string;
+  readonly selection: MarketingCampaignSelection;
+  readonly customer_ids?: readonly string[];
+}
+
+export interface PatchMarketingCampaignRequest {
+  readonly name?: string;
+  readonly subject?: string;
+  readonly message?: string;
+  readonly selection?: MarketingCampaignSelection;
+  readonly customer_ids?: readonly string[];
+}
+
+export interface MarketingCampaignListResponse {
+  readonly campaigns: readonly MarketingCampaignSummary[];
+  readonly request_id: string;
+}
+
+export interface MarketingCampaignResponse {
+  readonly campaign: MarketingCampaign;
+  readonly request_id: string;
+}
+
 export type ApiErrorCode =
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
@@ -670,6 +735,169 @@ export function isProductMediaListResponse(value: unknown): value is ProductMedi
     typeof candidate.request_id === "string" &&
     Array.isArray(candidate.media) &&
     candidate.media.every(isProductMedia)
+  );
+}
+
+export function isMarketingCampaignSelection(value: unknown): value is MarketingCampaignSelection {
+  return value === "all" || value === "manual";
+}
+
+function isMarketingCampaignText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= limit;
+}
+
+function isCustomerIdList(value: unknown, required: boolean): value is readonly string[] {
+  if (value === undefined && !required) return true;
+  if (!Array.isArray(value) || (required && value.length === 0)) return false;
+  const ids = value as unknown[];
+  return (
+    ids.every((id) => typeof id === "string" && id.trim().length > 0) &&
+    new Set(ids.map((id) => (id as string).trim())).size === ids.length
+  );
+}
+
+export function isCreateMarketingCampaignRequest(
+  value: unknown,
+): value is CreateMarketingCampaignRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, ["name", "subject", "message", "selection", "customer_ids"]) ||
+    !isMarketingCampaignText(candidate.name, MARKETING_CAMPAIGN_STRING_LIMITS.name) ||
+    !isMarketingCampaignText(candidate.subject, MARKETING_CAMPAIGN_STRING_LIMITS.subject) ||
+    !isMarketingCampaignText(candidate.message, MARKETING_CAMPAIGN_STRING_LIMITS.message) ||
+    !isMarketingCampaignSelection(candidate.selection)
+  ) {
+    return false;
+  }
+  if (
+    candidate.selection === "all" &&
+    candidate.customer_ids !== undefined &&
+    (!Array.isArray(candidate.customer_ids) || candidate.customer_ids.length > 0)
+  ) {
+    return false;
+  }
+  return isCustomerIdList(candidate.customer_ids, candidate.selection === "manual");
+}
+
+export function isPatchMarketingCampaignRequest(
+  value: unknown,
+): value is PatchMarketingCampaignRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  if (
+    keys.length === 0 ||
+    !hasOnlyKeys(candidate, ["name", "subject", "message", "selection", "customer_ids"])
+  ) {
+    return false;
+  }
+  if (
+    (candidate.name !== undefined &&
+      !isMarketingCampaignText(candidate.name, MARKETING_CAMPAIGN_STRING_LIMITS.name)) ||
+    (candidate.subject !== undefined &&
+      !isMarketingCampaignText(candidate.subject, MARKETING_CAMPAIGN_STRING_LIMITS.subject)) ||
+    (candidate.message !== undefined &&
+      !isMarketingCampaignText(candidate.message, MARKETING_CAMPAIGN_STRING_LIMITS.message)) ||
+    (candidate.selection !== undefined && !isMarketingCampaignSelection(candidate.selection))
+  ) {
+    return false;
+  }
+  if (candidate.customer_ids !== undefined && !isCustomerIdList(candidate.customer_ids, false)) {
+    return false;
+  }
+  if (
+    candidate.selection === "all" &&
+    candidate.customer_ids !== undefined &&
+    Array.isArray(candidate.customer_ids) &&
+    candidate.customer_ids.length > 0
+  ) {
+    return false;
+  }
+  return !(candidate.selection === "manual" && !isCustomerIdList(candidate.customer_ids, true));
+}
+
+export function isMarketingCampaignRecipient(value: unknown): value is MarketingCampaignRecipient {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "campaign_id",
+      "customer_id",
+      "name_snapshot",
+      "email_snapshot",
+      "status",
+      "error",
+    ]) &&
+    typeof candidate.campaign_id === "string" &&
+    typeof candidate.customer_id === "string" &&
+    isMarketingCampaignText(candidate.name_snapshot, 500) &&
+    typeof candidate.email_snapshot === "string" &&
+    isEmail(candidate.email_snapshot) &&
+    candidate.status === "draft" &&
+    (candidate.error === null || typeof candidate.error === "string")
+  );
+}
+
+export function isMarketingCampaignSummary(value: unknown): value is MarketingCampaignSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "name",
+      "subject",
+      "channel",
+      "status",
+      "selection",
+      "recipient_count",
+      "revision",
+      "created_by",
+      "updated_by",
+      "created_at",
+      "updated_at",
+    ]) &&
+    typeof candidate.id === "string" &&
+    isMarketingCampaignText(candidate.name, MARKETING_CAMPAIGN_STRING_LIMITS.name) &&
+    isMarketingCampaignText(candidate.subject, MARKETING_CAMPAIGN_STRING_LIMITS.subject) &&
+    candidate.channel === "email" &&
+    candidate.status === "draft" &&
+    isMarketingCampaignSelection(candidate.selection) &&
+    isNonNullableInteger(candidate.recipient_count, 0) &&
+    isNonNullableInteger(candidate.revision, 1) &&
+    typeof candidate.created_by === "string" &&
+    typeof candidate.updated_by === "string" &&
+    typeof candidate.created_at === "string" &&
+    typeof candidate.updated_at === "string"
+  );
+}
+
+export function isMarketingCampaign(value: unknown): value is MarketingCampaign {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const { message, recipients, ...summary } = candidate;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "name",
+      "subject",
+      "channel",
+      "status",
+      "selection",
+      "recipient_count",
+      "revision",
+      "created_by",
+      "updated_by",
+      "created_at",
+      "updated_at",
+      "message",
+      "recipients",
+    ]) &&
+    isMarketingCampaignSummary(summary) &&
+    isMarketingCampaignText(message, MARKETING_CAMPAIGN_STRING_LIMITS.message) &&
+    Array.isArray(recipients) &&
+    recipients.every(isMarketingCampaignRecipient) &&
+    candidate.recipient_count === recipients.length
   );
 }
 
