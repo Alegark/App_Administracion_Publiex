@@ -3,6 +3,7 @@ import {
   CONTROL_SETTINGS_ENDPOINT,
   CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
+  MARKETING_CAMPAIGNS_ENDPOINT,
   PRODUCTS_ENDPOINT,
   HEALTH_ENDPOINT,
   SESSION_ENDPOINT,
@@ -13,6 +14,8 @@ import {
   isPatchCategoryRequest,
   isPatchCustomerNoteRequest,
   isPatchCustomerRequest,
+  isCreateMarketingCampaignRequest,
+  isPatchMarketingCampaignRequest,
   parseCustomerListQuery,
   parseProductListQuery,
   isCreateProductRequest,
@@ -27,6 +30,7 @@ import {
 } from "./category-repository";
 import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
+import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
 import {
   ProductRepository,
   ProductSlugConflictError,
@@ -593,6 +597,225 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
           "No se pudo actualizar el producto.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (
+      url.pathname === MARKETING_CAMPAIGNS_ENDPOINT ||
+      url.pathname.startsWith(`${MARKETING_CAMPAIGNS_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new MarketingCampaignRepository(executor, deps.turso?.clock);
+
+      if (url.pathname === MARKETING_CAMPAIGNS_ENDPOINT && request.method === "GET") {
+        try {
+          return json({ campaigns: await repository.list(), request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron listar las campañas.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === MARKETING_CAMPAIGNS_ENDPOINT && request.method === "POST") {
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isCreateMarketingCampaignRequest(body)) {
+          return errorResponse("VALIDATION_ERROR", "La campaña no es valida.", requestId, 400);
+        }
+        try {
+          const result = await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            },
+            "marketing:campaigns:create",
+            key,
+            identity.subject,
+            body,
+            (transaction) =>
+              new MarketingCampaignRepository(transaction, deps.turso?.clock).create(
+                body,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json(
+            { campaign: result.value, request_id: requestId },
+            { status: 201, headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof MarketingValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar la campaña.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === MARKETING_CAMPAIGNS_ENDPOINT) {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const segments = url.pathname.slice(MARKETING_CAMPAIGNS_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+
+      if (request.method === "GET") {
+        try {
+          const campaign = await repository.get(id);
+          return json(
+            { campaign, request_id: requestId },
+            { headers: { ETag: `"${campaign.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer la campaña.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method !== "PATCH") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+      if (expectedRevision === undefined) {
+        return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+      }
+      const key = request.headers.get("Idempotency-Key");
+      if (!isUuid(key)) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Falta una clave de idempotencia UUID.",
+          requestId,
+          400,
+        );
+      }
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+      }
+      if (!isPatchMarketingCampaignRequest(body)) {
+        return errorResponse("VALIDATION_ERROR", "La campaña no es valida.", requestId, 400);
+      }
+      try {
+        const result = await withIdempotency(
+          executor,
+          deps.turso?.clock ?? {
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          },
+          `marketing:campaigns:${id}:patch`,
+          key,
+          identity.subject,
+          { id, revision: expectedRevision, body },
+          (transaction) =>
+            new MarketingCampaignRepository(transaction, deps.turso?.clock).update(
+              id,
+              body,
+              expectedRevision,
+              identity.subject,
+              requestId,
+            ),
+        );
+        return json(
+          { campaign: result.value, request_id: requestId },
+          { headers: { ETag: `"${result.value.revision}"` } },
+        );
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return errorResponse(
+            "IDEMPOTENCY_CONFLICT",
+            "La clave de idempotencia no coincide.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RevisionConflictError) {
+          return errorResponse(
+            "REVISION_CONFLICT",
+            "La campaña cambio antes de guardar.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RecordNotFoundError) {
+          return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+        }
+        if (error instanceof MarketingValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo actualizar la campaña.",
           requestId,
           503,
         );

@@ -38,6 +38,10 @@ import {
   isProductMediaListResponse,
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
+  MARKETING_CAMPAIGNS_ENDPOINT,
+  marketingCampaignEndpoint,
+  isMarketingCampaignListResponse,
+  isMarketingCampaignResponse,
 } from "./index";
 
 describe("API contract", () => {
@@ -74,6 +78,51 @@ describe("API contract", () => {
   it("mantiene la API versionada", () => {
     expect(API_V1_PREFIX).toBe("/api/v1");
     expect(HEALTH_ENDPOINT).toBe("/api/v1/health");
+  });
+
+  it("expone rutas y envelopes estrictos de campañas", () => {
+    expect(MARKETING_CAMPAIGNS_ENDPOINT).toBe("/api/v1/marketing/campaigns");
+    expect(marketingCampaignEndpoint("campaign / 1")).toBe(
+      "/api/v1/marketing/campaigns/campaign%20%2F%201",
+    );
+    const summary = {
+      id: "campaign-1",
+      name: "Reactivación",
+      subject: "Novedades",
+      channel: "email",
+      status: "draft",
+      selection: "all",
+      recipient_count: 1,
+      revision: 1,
+      created_by: "owner",
+      updated_by: "owner",
+      created_at: "2026-08-20T00:00:00.000Z",
+      updated_at: "2026-08-20T00:00:00.000Z",
+    } as const;
+    const recipient = {
+      campaign_id: "campaign-1",
+      customer_id: "customer-1",
+      name_snapshot: "Carlos",
+      email_snapshot: "carlos@example.com",
+      status: "draft",
+      error: null,
+    } as const;
+    const campaign = {
+      ...summary,
+      message: "Hola",
+      recipients: [recipient],
+    } as const;
+    expect(isMarketingCampaignListResponse({ campaigns: [summary], request_id: "r" })).toBe(true);
+    expect(isMarketingCampaignResponse({ campaign, request_id: "r" })).toBe(true);
+    expect(
+      isMarketingCampaignListResponse({
+        campaigns: [{ ...summary, recipient_count: -1 }],
+        request_id: "r",
+      }),
+    ).toBe(false);
+    expect(
+      isMarketingCampaignResponse({ campaign: { ...campaign, recipients: [] }, request_id: "r" }),
+    ).toBe(false);
   });
 
   it("expone rutas y contratos estrictos para categorias", () => {

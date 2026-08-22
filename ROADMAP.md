@@ -49,7 +49,7 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local, con 257 tests, lint, formato, typecheck, builds, Wrangler dry-run,
+  local, con 264 tests, lint, formato, typecheck, builds, Wrangler dry-run,
   escaneo del bundle y verificación de estructura aprobados. Lint conserva un
   warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
@@ -167,9 +167,9 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** MKT-A1b, API protegida y cliente TypeScript para
-listar, consultar, crear y editar los borradores persistidos por MKT-A1a. Sin UI,
-proveedor, cola ni envío real; requiere aprobación específica.
+**Siguiente corte propuesto:** MKT-A1c, lista real y editor responsive de
+campañas en borrador sobre la API aprobada. Ocultar envío, métricas y vistas sin
+backend; requiere aprobación específica antes de modificar la interfaz.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -441,7 +441,7 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **MKT-A1b — API y cliente de campañas en borrador** como próximo corte
+Preparar **MKT-A1c — lista y editor de campañas en borrador** como próximo corte
 local. F4-A2 continúa separado porque requiere autorización de infraestructura
 R2.
 
@@ -478,12 +478,16 @@ R2.
    revisión optimista, auditoría sin PII, resolución atómica y rollback. No
    incluye proveedor ni envío. Evidencia:
    `docs/verification/2026-08-22-mkt-a1a-campaign-drafts.md`.
-- [ ] **MKT-A1b — API y cliente tipado:** rutas privadas de lista, detalle,
+- [x] **MKT-A1b — API y cliente tipado:** rutas privadas de lista, detalle,
    alta y edición; errores uniformes, idempotencia de alta, `ETag`/`If-Match` y
-   cliente TypeScript probado. No incluye interfaz ni envío.
+   cliente TypeScript probado. No incluye interfaz ni envío. Evidencia:
+   `docs/verification/2026-08-22-mkt-a1b-campaign-api-client.md`.
+- [ ] **MKT-A1c — UI de borradores:** reemplazar datos y métricas mock por lista
+   real, estados carga/error/vacío y editor alta/edición con selección
+   `all`/`manual`, conteo y preview. Ocultar envío, resultados y tabs sin backend.
 
-MKT-A1b no enviará correos ni calculará atribución comercial. Proveedor, outbox,
-envío, métricas, UI, producción y despliegue quedan fuera hasta autorización
+MKT-A1c no enviará correos ni calculará atribución comercial. Proveedor, outbox,
+envío, métricas, producción y despliegue quedan fuera hasta autorización
 específica.
 
 Los archivos temporales creados exclusivamente para un subcorte se eliminan al

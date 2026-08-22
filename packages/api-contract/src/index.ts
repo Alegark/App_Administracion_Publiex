@@ -13,6 +13,7 @@ export const CONTROL_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/settings` as 
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
+export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -34,6 +35,10 @@ export function categoryEndpoint(id: string): string {
 
 export function productEndpoint(id: string): string {
   return `${PRODUCTS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function marketingCampaignEndpoint(id: string): string {
+  return `${MARKETING_CAMPAIGNS_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -898,6 +903,29 @@ export function isMarketingCampaign(value: unknown): value is MarketingCampaign 
     Array.isArray(recipients) &&
     recipients.every(isMarketingCampaignRecipient) &&
     candidate.recipient_count === recipients.length
+  );
+}
+
+export function isMarketingCampaignListResponse(
+  value: unknown,
+): value is MarketingCampaignListResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["campaigns", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.campaigns) &&
+    candidate.campaigns.every(isMarketingCampaignSummary)
+  );
+}
+
+export function isMarketingCampaignResponse(value: unknown): value is MarketingCampaignResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["campaign", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isMarketingCampaign(candidate.campaign)
   );
 }
 

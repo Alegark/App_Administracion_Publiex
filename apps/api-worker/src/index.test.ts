@@ -300,6 +300,235 @@ describe("control settings (Turso)", () => {
   });
 });
 
+describe("marketing campaigns API", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, email, revision, deleted_at, created_at, updated_at
+       ) VALUES (?, 'persona', ?, ?, 1, NULL, ?, ?)`,
+      [
+        "customer-marketing",
+        "Carlos",
+        "carlos@example.com",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: { nowIso: () => "2026-08-20T00:00:00.000Z", uuid: () => crypto.randomUUID() },
+      },
+    });
+    return { handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  const campaignInput = {
+    name: "Reactivación",
+    subject: "Novedades",
+    message: "Hola",
+    selection: "all",
+  };
+  const key = "11111111-1111-4111-8111-111111111111";
+
+  it("exige Access y Turso antes de operar campañas", async () => {
+    const unauthenticated = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/marketing/campaigns"),
+    );
+    expect(unauthenticated.status).toBe(401);
+    const token = await signToken();
+    const noDatabase = await createWorkerRequestHandler({
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+    })(authorizedRequest("/api/v1/marketing/campaigns", token), authorizedEnv());
+    expect(noDatabase.status).toBe(503);
+  });
+
+  it("crea con idempotencia, lista resumen, obtiene detalle codificado y actualiza con If-Match", async () => {
+    const { handler, token } = await setup();
+    const create = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify(campaignInput),
+      }),
+      authorizedEnv(),
+    );
+    expect(create.status).toBe(201);
+    expect(create.headers.get("etag")).toBe('"1"');
+    const created = (await create.json()) as { campaign: { id: string } };
+
+    const list = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token),
+      authorizedEnv(),
+    );
+    expect(list.status).toBe(200);
+    const listed = (await list.json()) as {
+      campaigns: Array<{ recipient_count: number; recipients?: unknown }>;
+    };
+    expect(listed).toMatchObject({ campaigns: [{ recipient_count: 1 }] });
+    expect(listed.campaigns[0]).not.toHaveProperty("recipients");
+
+    const detail = await handler(
+      authorizedRequest(
+        `/api/v1/marketing/campaigns/${encodeURIComponent(`${created.campaign.id} / detalle`)}`,
+        token,
+      ),
+      authorizedEnv(),
+    );
+    expect(detail.status).toBe(404);
+    const realDetail = await handler(
+      authorizedRequest(
+        `/api/v1/marketing/campaigns/${encodeURIComponent(created.campaign.id)}`,
+        token,
+      ),
+      authorizedEnv(),
+    );
+    expect(realDetail.status).toBe(200);
+    expect(realDetail.headers.get("etag")).toBe('"1"');
+
+    const update = await handler(
+      authorizedRequest(
+        `/api/v1/marketing/campaigns/${encodeURIComponent(created.campaign.id)}`,
+        token,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": "22222222-2222-4222-8222-222222222222",
+            "If-Match": '"1"',
+          },
+          body: JSON.stringify({ subject: "Nuevo asunto" }),
+        },
+      ),
+      authorizedEnv(),
+    );
+    expect(update.status).toBe(200);
+    expect(update.headers.get("etag")).toBe('"2"');
+
+    const stale = await handler(
+      authorizedRequest(`/api/v1/marketing/campaigns/${created.campaign.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "55555555-5555-4555-8555-555555555555",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ subject: "Obsoleto" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { error: { code: string } }).error.code).toBe(
+      "REVISION_CONFLICT",
+    );
+
+    const missing = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns/inexistente", token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "66666666-6666-4666-8666-666666666666",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ subject: "No existe" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("rechaza métodos, cuerpos, claves e If-Match inválidos y mapea conflictos", async () => {
+    const { handler, token } = await setup();
+    const method = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, { method: "DELETE" }),
+      authorizedEnv(),
+    );
+    expect(method.status).toBe(405);
+    const missingKey = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        body: JSON.stringify(campaignInput),
+      }),
+      authorizedEnv(),
+    );
+    expect(missingKey.status).toBe(400);
+    const invalidBody = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        headers: { "Idempotency-Key": key, "content-type": "application/json" },
+        body: "not-json",
+      }),
+      authorizedEnv(),
+    );
+    expect(invalidBody.status).toBe(400);
+    const created = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        headers: { "Idempotency-Key": key, "content-type": "application/json" },
+        body: JSON.stringify(campaignInput),
+      }),
+      authorizedEnv(),
+    );
+    const id = ((await created.json()) as { campaign: { id: string } }).campaign.id;
+    const noIfMatch = await handler(
+      authorizedRequest(`/api/v1/marketing/campaigns/${id}`, token, {
+        method: "PATCH",
+        headers: {
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ subject: "x" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(noIfMatch.status).toBe(428);
+    const replay = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "44444444-4444-4444-8444-444444444444",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(campaignInput),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    const conflict = await handler(
+      authorizedRequest("/api/v1/marketing/campaigns", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "44444444-4444-4444-8444-444444444444",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ ...campaignInput, subject: "otro" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(conflict.status).toBe(409);
+    expect(((await conflict.json()) as { error: { code: string } }).error.code).toBe(
+      "IDEMPOTENCY_CONFLICT",
+    );
+  });
+});
+
 describe("category routes (Turso)", () => {
   async function setup() {
     const executor = sqliteExecutor();
