@@ -404,6 +404,69 @@ export interface ProductResponse {
   readonly request_id: string;
 }
 
+export type ProductMediaStatus = "ready" | "pending_delete" | "delete_failed";
+
+export const PRODUCT_MEDIA_STRING_LIMITS = {
+  r2_key: 1024,
+  bucket_scope: 100,
+  mime_type: 100,
+  checksum_sha256: 64,
+  original_filename: 512,
+  alt_text: 1000,
+} as const;
+
+export interface MediaObject {
+  readonly id: string;
+  readonly r2_key: string;
+  readonly bucket_scope: string;
+  readonly mime_type: string;
+  readonly size_bytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly checksum_sha256: string;
+  readonly original_filename: string;
+  readonly status: ProductMediaStatus;
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface ProductMedia {
+  readonly product_id: string;
+  readonly media_id: string;
+  readonly sort_order: number;
+  readonly is_cover: boolean;
+  readonly alt_text: string | null;
+  readonly media: MediaObject;
+}
+
+export interface AttachProductMediaRequest {
+  readonly product_id: string;
+  readonly r2_key: string;
+  readonly bucket_scope: string;
+  readonly mime_type: string;
+  readonly size_bytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly checksum_sha256: string;
+  readonly original_filename: string;
+  readonly alt_text?: string | null;
+}
+
+export type CreateProductMediaRequest = AttachProductMediaRequest;
+export type ProductMediaMetadata = AttachProductMediaRequest;
+
+export interface ProductMediaListResponse {
+  readonly media: readonly ProductMedia[];
+  readonly request_id: string;
+}
+
+export interface ProductMediaResponse {
+  readonly media: ProductMedia;
+  readonly request_id: string;
+}
+
 export type ApiErrorCode =
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
@@ -474,6 +537,140 @@ export function isLeadTimeBasis(value: unknown): value is LeadTimeBasis {
 
 export function isProductWebAvailability(value: unknown): value is ProductWebAvailability {
   return value === "available" || value === "made_to_order";
+}
+
+export function isProductMediaStatus(value: unknown): value is ProductMediaStatus {
+  return value === "ready" || value === "pending_delete" || value === "delete_failed";
+}
+
+export function isSha256(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+export function isMediaObject(value: unknown): value is MediaObject {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "r2_key",
+      "bucket_scope",
+      "mime_type",
+      "size_bytes",
+      "width",
+      "height",
+      "checksum_sha256",
+      "original_filename",
+      "status",
+      "created_by",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]) &&
+    typeof candidate.id === "string" &&
+    typeof candidate.r2_key === "string" &&
+    withinLimit(candidate.r2_key, PRODUCT_MEDIA_STRING_LIMITS.r2_key) &&
+    typeof candidate.bucket_scope === "string" &&
+    withinLimit(candidate.bucket_scope, PRODUCT_MEDIA_STRING_LIMITS.bucket_scope) &&
+    typeof candidate.mime_type === "string" &&
+    withinLimit(candidate.mime_type, PRODUCT_MEDIA_STRING_LIMITS.mime_type) &&
+    isNonNullableInteger(candidate.size_bytes, 1) &&
+    isNonNullableInteger(candidate.width, 1) &&
+    isNonNullableInteger(candidate.height, 1) &&
+    isSha256(candidate.checksum_sha256) &&
+    typeof candidate.original_filename === "string" &&
+    withinLimit(candidate.original_filename, PRODUCT_MEDIA_STRING_LIMITS.original_filename) &&
+    isProductMediaStatus(candidate.status) &&
+    typeof candidate.created_by === "string" &&
+    typeof candidate.created_at === "string" &&
+    typeof candidate.updated_at === "string" &&
+    ((candidate.status === "ready" && candidate.deleted_at === null) ||
+      ((candidate.status === "pending_delete" || candidate.status === "delete_failed") &&
+        typeof candidate.deleted_at === "string"))
+  );
+}
+
+export function isAttachProductMediaRequest(value: unknown): value is AttachProductMediaRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "product_id",
+      "r2_key",
+      "bucket_scope",
+      "mime_type",
+      "size_bytes",
+      "width",
+      "height",
+      "checksum_sha256",
+      "original_filename",
+      "alt_text",
+    ]) &&
+    typeof candidate.product_id === "string" &&
+    candidate.product_id.trim().length > 0 &&
+    typeof candidate.r2_key === "string" &&
+    withinLimit(candidate.r2_key, PRODUCT_MEDIA_STRING_LIMITS.r2_key) &&
+    typeof candidate.bucket_scope === "string" &&
+    withinLimit(candidate.bucket_scope, PRODUCT_MEDIA_STRING_LIMITS.bucket_scope) &&
+    typeof candidate.mime_type === "string" &&
+    withinLimit(candidate.mime_type, PRODUCT_MEDIA_STRING_LIMITS.mime_type) &&
+    isNonNullableInteger(candidate.size_bytes, 1) &&
+    isNonNullableInteger(candidate.width, 1) &&
+    isNonNullableInteger(candidate.height, 1) &&
+    isSha256(candidate.checksum_sha256) &&
+    typeof candidate.original_filename === "string" &&
+    withinLimit(candidate.original_filename, PRODUCT_MEDIA_STRING_LIMITS.original_filename) &&
+    (candidate.alt_text === undefined ||
+      candidate.alt_text === null ||
+      (typeof candidate.alt_text === "string" &&
+        candidate.alt_text.length <= PRODUCT_MEDIA_STRING_LIMITS.alt_text))
+  );
+}
+
+export const isCreateProductMediaRequest = isAttachProductMediaRequest;
+
+export function isProductMedia(value: unknown): value is ProductMedia {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "product_id",
+      "media_id",
+      "sort_order",
+      "is_cover",
+      "alt_text",
+      "media",
+    ]) &&
+    typeof candidate.product_id === "string" &&
+    typeof candidate.media_id === "string" &&
+    isNonNullableInteger(candidate.sort_order, 0) &&
+    typeof candidate.is_cover === "boolean" &&
+    (candidate.alt_text === null ||
+      (typeof candidate.alt_text === "string" &&
+        candidate.alt_text.length <= PRODUCT_MEDIA_STRING_LIMITS.alt_text)) &&
+    isMediaObject(candidate.media)
+  );
+}
+
+export function isProductMediaResponse(value: unknown): value is ProductMediaResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["media", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isProductMedia(candidate.media)
+  );
+}
+
+export function isProductMediaListResponse(value: unknown): value is ProductMediaListResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["media", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.media) &&
+    candidate.media.every(isProductMedia)
+  );
 }
 
 function isNonNullableInteger(value: unknown, min: number): boolean {

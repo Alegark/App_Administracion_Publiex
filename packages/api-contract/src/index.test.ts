@@ -32,6 +32,10 @@ import {
   normalizeProductSlug,
   parseCustomerListQuery,
   isSessionResponse,
+  isAttachProductMediaRequest,
+  isMediaObject,
+  isProductMedia,
+  isProductMediaListResponse,
 } from "./index";
 
 describe("API contract", () => {
@@ -314,6 +318,71 @@ describe("API contract", () => {
       }),
     ).toBe(true);
     expect(isHealthResponse({ service: "publiex-admin-local", status: "ok" })).toBe(false);
+  });
+
+  it("valida metadatos de medios sin permitir checksum o dimensiones invalidas", () => {
+    const request = {
+      product_id: "product-1",
+      r2_key: "products/product-1/media-1.webp",
+      bucket_scope: "staging",
+      mime_type: "image/webp",
+      size_bytes: 1024,
+      width: 800,
+      height: 600,
+      checksum_sha256: "a".repeat(64),
+      original_filename: "original.webp",
+      alt_text: "Cartelera",
+    };
+    const mediaObject = {
+      id: "media-1",
+      r2_key: request.r2_key,
+      bucket_scope: request.bucket_scope,
+      mime_type: request.mime_type,
+      size_bytes: request.size_bytes,
+      width: request.width,
+      height: request.height,
+      checksum_sha256: request.checksum_sha256,
+      original_filename: request.original_filename,
+      status: "ready",
+      created_by: "owner",
+      created_at: "2026-08-20T00:00:00.000Z",
+      updated_at: "2026-08-20T00:00:00.000Z",
+      deleted_at: null,
+    };
+    const media = {
+      product_id: "product-1",
+      media_id: "media-1",
+      sort_order: 0,
+      is_cover: true,
+      alt_text: "Cartelera",
+      media: mediaObject,
+    };
+
+    expect(isAttachProductMediaRequest(request)).toBe(true);
+    expect(isMediaObject(mediaObject)).toBe(true);
+    expect(isProductMedia(media)).toBe(true);
+    expect(isProductMediaListResponse({ media: [media], request_id: "r" })).toBe(true);
+    expect(isAttachProductMediaRequest({ ...request, checksum_sha256: "A".repeat(64) })).toBe(
+      false,
+    );
+    expect(isAttachProductMediaRequest({ ...request, width: 0 })).toBe(false);
+    expect(
+      isMediaObject({ ...mediaObject, status: "ready", checksum_sha256: "f".repeat(63) }),
+    ).toBe(false);
+    expect(isProductMedia({ ...media, alt_text: "x".repeat(1001) })).toBe(false);
+    expect(
+      isMediaObject({ ...mediaObject, status: "ready", deleted_at: "2026-08-20T00:00:00.000Z" }),
+    ).toBe(false);
+    expect(isMediaObject({ ...mediaObject, status: "pending_delete", deleted_at: null })).toBe(
+      false,
+    );
+    expect(
+      isMediaObject({
+        ...mediaObject,
+        status: "delete_failed",
+        deleted_at: "2026-08-20T00:00:00.000Z",
+      }),
+    ).toBe(true);
   });
 
   it("valida la respuesta de sesion autorizada", () => {
