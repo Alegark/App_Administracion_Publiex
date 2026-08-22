@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   API_V1_PREFIX,
   CATEGORIES_ENDPOINT,
+  PRODUCTS_ENDPOINT,
   HEALTH_ENDPOINT,
   categoryEndpoint,
+  productEndpoint,
   customerNotesEndpoint,
   customerNoteEndpoint,
   isCustomerListResponse,
@@ -13,13 +15,21 @@ import {
   isCustomerResponse,
   isCategoryListResponse,
   isCategoryResponse,
+  isCreateProductRequest,
   isCreateCustomerRequest,
   isCreateCategoryRequest,
   isCreateCustomerNoteRequest,
   isHealthResponse,
   isPatchCustomerRequest,
   isPatchCategoryRequest,
+  isPatchProductRequest,
+  isProduct,
+  isProductResponse,
+  isProductListResponse,
+  parseProductListQuery,
   normalizeCategorySlug,
+  normalizeProductKeyword,
+  normalizeProductSlug,
   parseCustomerListQuery,
   isSessionResponse,
 } from "./index";
@@ -52,6 +62,246 @@ describe("API contract", () => {
     expect(isCreateCategoryRequest({ name: " ", slug: "carteleras" })).toBe(false);
     expect(isPatchCategoryRequest({ is_active: false })).toBe(true);
     expect(isPatchCategoryRequest({ unexpected: true })).toBe(false);
+  });
+
+  it("normaliza slugs de producto y valida requests con ceros y limites", () => {
+    expect(normalizeProductSlug("  Cartelera 14 Bolsillos  ")).toBe("cartelera-14-bolsillos");
+    expect(normalizeProductKeyword("  Reparación   de  Cubos ")).toBe("reparacion de cubos");
+    expect(
+      isCreateProductRequest({
+        name: "Reparacion Cubos",
+        category_id: "category-1",
+        base_price_minor_usd: 0,
+        lead_time_basis: "calendar_days",
+        web_available_quantity: 0,
+        variants: [{ sort_order: 1, name: "Pega", price_minor_usd: 0 }],
+        quantity_discounts: [{ sort_order: 1, minimum_quantity: 10, amount_off_minor_usd: 0 }],
+        keywords: ["Reparación", "Cubos acrílicos"],
+      }),
+    ).toBe(true);
+    expect(
+      isCreateProductRequest({
+        name: " ",
+        category_id: "category-1",
+        base_price_minor_usd: 0,
+      }),
+    ).toBe(false);
+    expect(
+      isCreateProductRequest({
+        name: "X",
+        category_id: "category-1",
+        base_price_minor_usd: -1,
+      }),
+    ).toBe(false);
+    expect(
+      isCreateProductRequest({
+        name: "X",
+        category_id: "category-1",
+        base_price_minor_usd: 0,
+        variants: [{ sort_order: 1, name: "", price_minor_usd: 0 }],
+      }),
+    ).toBe(false);
+    expect(
+      isCreateProductRequest({
+        name: "X",
+        category_id: "category-1",
+        base_price_minor_usd: 0,
+        quantity_discounts: [{ sort_order: 1, minimum_quantity: 0, amount_off_minor_usd: 0 }],
+      }),
+    ).toBe(false);
+    expect(
+      isPatchProductRequest({
+        name: "Renombrado",
+        base_price_minor_usd: 900,
+        description: null,
+        is_web_visible: true,
+      }),
+    ).toBe(true);
+    expect(isPatchProductRequest({ unexpected: true })).toBe(false);
+    expect(
+      isCreateProductRequest({
+        name: "X",
+        category_id: "category-1",
+        base_price_minor_usd: 0,
+        keywords: [""],
+      }),
+    ).toBe(false);
+    expect(isPatchProductRequest({ keywords: ["x".repeat(201)] })).toBe(false);
+    expect(isPatchProductRequest({ keywords: ["Árbol", " arbol "] })).toBe(false);
+  });
+
+  it("expone consulta y respuesta paginada estricta de productos", () => {
+    expect(PRODUCTS_ENDPOINT).toBe("/api/v1/products");
+    expect(productEndpoint("product / 1")).toBe("/api/v1/products/product%20%2F%201");
+    expect(
+      parseProductListQuery(
+        new URLSearchParams(
+          "q=%20Cartelera%20&category_id=cat-1&is_active=false&limit=10&offset=20",
+        ),
+      ),
+    ).toEqual({
+      q: "Cartelera",
+      category_id: "cat-1",
+      is_active: false,
+      is_web_visible: undefined,
+      limit: 10,
+      offset: 20,
+    });
+    expect(parseProductListQuery(new URLSearchParams("unknown=x"))).toBeUndefined();
+    expect(parseProductListQuery(new URLSearchParams("is_active=yes"))).toBeUndefined();
+    expect(parseProductListQuery(new URLSearchParams("limit=10&limit=20"))).toBeUndefined();
+    expect(
+      parseProductListQuery(new URLSearchParams("web_availability=made_to_order&limit=5")),
+    ).toEqual({
+      q: undefined,
+      category_id: undefined,
+      is_active: undefined,
+      is_web_visible: undefined,
+      web_availability: "made_to_order",
+      limit: 5,
+      offset: 0,
+    });
+    expect(parseProductListQuery(new URLSearchParams("web_availability=available"))).toMatchObject({
+      web_availability: "available",
+    });
+    expect(parseProductListQuery(new URLSearchParams("web_availability=stock"))).toBeUndefined();
+    expect(parseProductListQuery(new URLSearchParams("web_availability="))).toBeDefined();
+
+    const summary = {
+      id: "product-1",
+      category_id: "category-1",
+      name: "Cartelera",
+      slug: "cartelera",
+      base_price_minor_usd: 0,
+      is_active: true,
+      is_web_visible: false,
+      web_available_quantity: 0,
+      revision: 1,
+      created_at: "2026-08-20T00:00:00.000Z",
+      updated_at: "2026-08-20T00:00:00.000Z",
+      variant_count: 0,
+    };
+    expect(
+      isProductListResponse({
+        products: [summary],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        request_id: "r",
+      }),
+    ).toBe(true);
+    expect(
+      isProductListResponse({
+        products: [{ ...summary, base_price_minor_usd: -1 }],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        request_id: "r",
+      }),
+    ).toBe(false);
+    expect(
+      isProductListResponse({
+        products: [summary],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        request_id: "r",
+        unexpected: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("valida respuestas de producto con variantes y ofertas completas", () => {
+    const product = {
+      id: "product-1",
+      legacy_id: 5,
+      category_id: "category-1",
+      name: "Cartelera",
+      slug: "cartelera",
+      description: null,
+      base_price_minor_usd: 0,
+      lead_time_min_days: null,
+      lead_time_max_days: null,
+      lead_time_basis: "unspecified",
+      lead_time_note: null,
+      is_active: true,
+      is_web_visible: false,
+      web_available_quantity: 0,
+      revision: 1,
+      created_at: "2026-08-20T00:00:00.000Z",
+      updated_at: "2026-08-20T00:00:00.000Z",
+      variants: [
+        {
+          id: "variant-1",
+          product_id: "product-1",
+          sort_order: 0,
+          name: "Pega",
+          price_minor_usd: 0,
+          measurements_text: null,
+          acrylic_thickness_mm: 3,
+          acrylic_color: "Transparente",
+          is_active: true,
+        },
+      ],
+      quantity_discounts: [
+        {
+          id: "discount-1",
+          product_id: "product-1",
+          sort_order: 1,
+          minimum_quantity: 10,
+          amount_off_minor_usd: 20,
+          is_active: true,
+        },
+      ],
+      keywords: [
+        {
+          product_id: "product-1",
+          sort_order: 1,
+          value: "Reparación",
+          normalized_value: "reparacion",
+        },
+      ],
+    };
+
+    expect(isProduct(product)).toBe(true);
+    expect(isProductResponse({ product, request_id: "r" })).toBe(true);
+    expect(isProduct({ ...product, base_price_minor_usd: -1 })).toBe(false);
+    expect(
+      isProduct({ ...product, variants: [{ ...product.variants[0], price_minor_usd: -1 }] }),
+    ).toBe(false);
+    expect(
+      isProduct({
+        ...product,
+        quantity_discounts: [{ ...product.quantity_discounts[0], minimum_quantity: 0 }],
+      }),
+    ).toBe(false);
+    expect(
+      isProduct({
+        ...product,
+        variants: [{ ...product.variants[0], revision: 1 }],
+      }),
+    ).toBe(false);
+    expect(
+      isProduct({
+        ...product,
+        quantity_discounts: [{ ...product.quantity_discounts[0], updated_at: "now" }],
+      }),
+    ).toBe(false);
+    expect(
+      isProduct({
+        ...product,
+        keywords: [
+          product.keywords[0],
+          {
+            ...product.keywords[0],
+            sort_order: 2,
+            value: " reparacion ",
+            normalized_value: "reparacion",
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(isProduct({ ...product, unexpected: true })).toBe(false);
   });
 
   it("valida la respuesta minima de salud", () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   BarChart3,
@@ -24,6 +24,10 @@ import { NewOrderPage } from "../features/orders/NewOrderPage";
 import { OrdersPage } from "../features/orders/OrdersPage";
 import { PaymentsPage } from "../features/payments/PaymentsPage";
 import { ProductsPage } from "../features/products/ProductsPage";
+import {
+  resolveProductNavigation,
+  type ProductNavigationIntent,
+} from "../features/products/product-navigation";
 import { QuotesPage } from "../features/quotes/QuotesPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
@@ -85,15 +89,20 @@ const MOBILE_PRIMARY = [
 
 export function App() {
   const [active, setActive] = useState("Dashboard");
+  const [productIntent, setProductIntent] = useState<ProductNavigationIntent | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const { currency, setCurrency } = useCurrency();
   const session = useSession();
   const serviceStatus = useServiceHealth();
 
   const navigate = (module: string) => {
-    setActive(module);
+    const target = resolveProductNavigation(module);
+    setActive(target.module);
+    setProductIntent(target.intent);
     setMoreOpen(false);
   };
+
+  const consumeProductIntent = useCallback(() => setProductIntent(null), []);
 
   const goHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -193,7 +202,7 @@ export function App() {
           ) : active === "Clientes" ? (
             <CustomersPage onNavigate={navigate} />
           ) : active === "Productos" ? (
-            <ProductsPage />
+            <ProductsPage initialIntent={productIntent} onIntentConsumed={consumeProductIntent} />
           ) : active === "Pagos" ? (
             <PaymentsPage />
           ) : active === "Marketing" ? (

@@ -834,3 +834,370 @@ describe("customer routes (Turso)", () => {
     expect(body.error.request_id).toBeTruthy();
   });
 });
+
+describe("product routes (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await executor.execute(
+      `INSERT INTO categories (id, name, slug, is_active, revision, created_at, updated_at)
+       VALUES (?, ?, ?, 1, 1, ?, ?)`,
+      [
+        "category-1",
+        "Carteleras",
+        "carteleras",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    return { executor, handler, token };
+  }
+
+  function request(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  it("protege lista, valida query y completa el flujo con ETag, idempotencia e If-Match", async () => {
+    const unauthorized = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/products"),
+    );
+    expect(unauthorized.status).toBe(401);
+    const unauthorizedDetail = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/products/missing"),
+    );
+    expect(unauthorizedDetail.status).toBe(401);
+    const unauthorizedMutation = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/products/missing", {
+        method: "PATCH",
+        headers: { "If-Match": '"1"', "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+        body: "{}",
+      }),
+    );
+    expect(unauthorizedMutation.status).toBe(401);
+
+    const { executor, handler, token } = await setup();
+    const invalidQuery = await handler(
+      request("/api/v1/products?unknown=value", token),
+      authorizedEnv(),
+    );
+    expect(invalidQuery.status).toBe(400);
+    const invalidAvailability = await handler(
+      request("/api/v1/products?web_availability=stock", token),
+      authorizedEnv(),
+    );
+    expect(invalidAvailability.status).toBe(400);
+
+    const create = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify({
+          name: "Cartelera",
+          category_id: "category-1",
+          base_price_minor_usd: 0,
+          is_web_visible: true,
+          variants: [{ sort_order: 1, name: "Pega", price_minor_usd: 0 }],
+          keywords: ["Reparación", "CUBOS"],
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(create.status).toBe(201);
+    expect(create.headers.get("etag")).toBe('"1"');
+    const created = (await create.json()) as { product: { id: string } };
+
+    const replay = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify({
+          name: "Cartelera",
+          category_id: "category-1",
+          base_price_minor_usd: 0,
+          is_web_visible: true,
+          variants: [{ sort_order: 1, name: "Pega", price_minor_usd: 0 }],
+          keywords: ["Reparación", "CUBOS"],
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    const replayBody = (await replay.json()) as { product: { id: string } };
+    expect(replayBody.product.id).toBe(created.product.id);
+
+    const replayConflict = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify({
+          name: "Cartelera Diferente",
+          category_id: "category-1",
+          base_price_minor_usd: 0,
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(replayConflict.status).toBe(409);
+
+    const duplicateKeywords = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "99999999-9999-4999-8999-999999999999",
+        },
+        body: JSON.stringify({
+          name: "Palabras repetidas",
+          category_id: "category-1",
+          base_price_minor_usd: 0,
+          keywords: ["Árbol", "arbol"],
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(duplicateKeywords.status).toBe(400);
+    expect(await duplicateKeywords.json()).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+
+    const list = await handler(
+      request("/api/v1/products?q=cart&is_web_visible=true&limit=10&offset=0", token),
+      authorizedEnv(),
+    );
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({
+      total: 1,
+      products: [{ id: created.product.id, base_price_minor_usd: 0, variant_count: 1 }],
+    });
+
+    const madeToOrderList = await handler(
+      request("/api/v1/products?web_availability=made_to_order&is_web_visible=true", token),
+      authorizedEnv(),
+    );
+    expect(madeToOrderList.status).toBe(200);
+    expect(await madeToOrderList.json()).toMatchObject({
+      total: 1,
+      products: [{ id: created.product.id, web_available_quantity: null }],
+    });
+
+    const detail = await handler(
+      request(`/api/v1/products/${created.product.id}`, token),
+      authorizedEnv(),
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.headers.get("etag")).toBe('"1"');
+    expect(await detail.json()).toMatchObject({
+      product: {
+        keywords: [
+          {
+            sort_order: 1,
+            value: "Reparación",
+            normalized_value: "reparacion",
+          },
+          { sort_order: 2, value: "CUBOS", normalized_value: "cubos" },
+        ],
+      },
+    });
+
+    const missingIfMatch = await handler(
+      request(`/api/v1/products/${created.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        },
+        body: JSON.stringify({ is_active: false, keywords: ["Actualizado"] }),
+      }),
+      authorizedEnv(),
+    );
+    expect(missingIfMatch.status).toBe(428);
+
+    const update = await handler(
+      request(`/api/v1/products/${created.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        },
+        body: JSON.stringify({ is_active: false, keywords: ["Actualizado"] }),
+      }),
+      authorizedEnv(),
+    );
+    expect(update.status).toBe(200);
+    expect(update.headers.get("etag")).toBe('"2"');
+    const updateBody = (await update.json()) as { product: unknown; request_id: string };
+
+    const updateReplay = await handler(
+      request(`/api/v1/products/${created.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        },
+        body: JSON.stringify({ is_active: false, keywords: ["Actualizado"] }),
+      }),
+      authorizedEnv(),
+    );
+    expect(updateReplay.status).toBe(200);
+    expect(updateReplay.headers.get("etag")).toBe(update.headers.get("etag"));
+    const updateReplayBody = (await updateReplay.json()) as {
+      product: unknown;
+      request_id: string;
+    };
+    expect({ ...updateReplayBody, request_id: "per-request" }).toEqual({
+      ...updateBody,
+      request_id: "per-request",
+    });
+    expect(updateReplayBody.request_id).toBeTruthy();
+
+    const persistedRevision = await executor.execute("SELECT revision FROM products WHERE id = ?", [
+      created.product.id,
+    ]);
+    const persistedKeywords = await executor.execute(
+      "SELECT COUNT(*) AS total FROM product_keywords WHERE product_id = ?",
+      [created.product.id],
+    );
+    expect(Number(persistedRevision.rows[0]?.revision)).toBe(2);
+    expect(Number(persistedKeywords.rows[0]?.total)).toBe(1);
+
+    const patchKeyConflict = await handler(
+      request(`/api/v1/products/${created.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        },
+        body: JSON.stringify({ is_active: false, keywords: ["Distinta"] }),
+      }),
+      authorizedEnv(),
+    );
+    expect(patchKeyConflict.status).toBe(409);
+    expect(await patchKeyConflict.json()).toMatchObject({
+      error: { code: "IDEMPOTENCY_CONFLICT" },
+    });
+
+    const stale = await handler(
+      request(`/api/v1/products/${created.product.id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        },
+        body: JSON.stringify({ is_web_visible: false }),
+      }),
+      authorizedEnv(),
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "REVISION_CONFLICT" } });
+
+    const missingPatch = await handler(
+      request("/api/v1/products/missing", token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "If-Match": '"1"',
+          "Idempotency-Key": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        },
+        body: JSON.stringify({ is_active: false }),
+      }),
+      authorizedEnv(),
+    );
+    expect(missingPatch.status).toBe(404);
+
+    const invalidUuid = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": "not-a-uuid" },
+        body: JSON.stringify({ name: "Otro", category_id: "category-1", base_price_minor_usd: 0 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(invalidUuid.status).toBe(400);
+
+    const invalidJson = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        },
+        body: "not-json",
+      }),
+      authorizedEnv(),
+    );
+    expect(invalidJson.status).toBe(400);
+
+    const duplicateSlug = await handler(
+      request("/api/v1/products", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        },
+        body: JSON.stringify({
+          name: "Otro Nombre",
+          slug: "cartelera",
+          category_id: "category-1",
+          base_price_minor_usd: 0,
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(duplicateSlug.status).toBe(400);
+  });
+
+  it("mapea producto inexistente y metodos no permitidos", async () => {
+    const { handler, token } = await setup();
+    const missing = await handler(request("/api/v1/products/missing", token), authorizedEnv());
+    expect(missing.status).toBe(404);
+    const method = await handler(
+      request("/api/v1/products", token, { method: "PUT" }),
+      authorizedEnv(),
+    );
+    expect(method.status).toBe(405);
+  });
+
+  it("mapea Turso no disponible a 503", async () => {
+    const token = await signToken();
+    const failingExecutor: TursoExecutor = {
+      async execute() {
+        throw new Error("db down");
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+    const response = await handler(request("/api/v1/products", token), authorizedEnv());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+  });
+});
