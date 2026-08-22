@@ -167,10 +167,17 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** MKT-A1d, migración y despliegue de Marketing en
-`staging`, seguido de smoke autenticado de lista, alta, edición, selección
-manual, conteo y conflicto de revisión. No incluye proveedor, envío ni métricas
-y requiere aprobación específica antes de modificar recursos remotos.
+**Siguiente corte propuesto:** F5-A1, fundación transaccional de Cotizaciones:
+dinero exacto, secuencia humana, snapshots de cliente e items, estados
+`open|converted|closed`, revisión optimista, auditoría y repositorio testeable.
+No incluye todavía API/UI, conversión a pedido, PDF, adjuntos ni despliegue.
+
+- [x] MKT-A1d desplegado y verificado en staging: migración `0012`, lista, alta,
+  edición, selección manual, conteo y conflicto de revisión. El smoke detectó y
+  corrigió la normalización de filas transaccionales del adaptador Turso; la
+  versión vigente es `1508d255-ee5b-4c72-8386-28951630da54`. Evidencia en
+  `docs/verification/2026-08-22-mkt-a1d-marketing-staging.md`. Proveedor, envío
+  y métricas permanecen fuera de alcance.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -442,7 +449,7 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **MKT-A1c — lista y editor de campañas en borrador** como próximo corte
+Preparar **F5-A1 — fundación transaccional de Cotizaciones** como próximo corte
 local. F4-A2 continúa separado porque requiere autorización de infraestructura
 R2.
 
