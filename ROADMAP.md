@@ -49,7 +49,7 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local, con 264 tests, lint, formato, typecheck, builds, Wrangler dry-run,
+  local, con 275 tests, lint, formato, typecheck, builds, Wrangler dry-run,
   escaneo del bundle y verificación de estructura aprobados. Lint conserva un
   warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
@@ -167,9 +167,10 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** MKT-A1c, lista real y editor responsive de
-campañas en borrador sobre la API aprobada. Ocultar envío, métricas y vistas sin
-backend; requiere aprobación específica antes de modificar la interfaz.
+**Siguiente corte propuesto:** MKT-A1d, migración y despliegue de Marketing en
+`staging`, seguido de smoke autenticado de lista, alta, edición, selección
+manual, conteo y conflicto de revisión. No incluye proveedor, envío ni métricas
+y requiere aprobación específica antes de modificar recursos remotos.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -381,7 +382,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Parcial: flujo local y estados mock; PDF es demo | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Parcial: flujo local, pago/estado y preview mock | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
-| Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Parcial: lista/KPI mock; acciones no responden | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
+| Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual, conteo y preview; staging, envío y resultados pendientes | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: resumen mock; acciones y tabs ausentes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Ausente: tarjetas con botones deshabilitados | Consultas verificables, filtros, preview y PDF/XLSX/CSV consistentes |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Parcial y desactualizado | Persistencia, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
@@ -482,9 +483,12 @@ R2.
    alta y edición; errores uniformes, idempotencia de alta, `ETag`/`If-Match` y
    cliente TypeScript probado. No incluye interfaz ni envío. Evidencia:
    `docs/verification/2026-08-22-mkt-a1b-campaign-api-client.md`.
-- [ ] **MKT-A1c — UI de borradores:** reemplazar datos y métricas mock por lista
-   real, estados carga/error/vacío y editor alta/edición con selección
-   `all`/`manual`, conteo y preview. Ocultar envío, resultados y tabs sin backend.
+- [x] **MKT-A1c — UI de borradores:** datos y métricas mock reemplazados por
+   lista real, estados carga/error/vacío y editor alta/edición con selección
+   `all`/`manual`, conteo y preview. La revisión única corrigió recuperación de
+   conflictos, snapshots removibles y carreras de búsquedas/detalle. La UI fue
+   aprobada en 1440x900 y 393x852; evidencia:
+   `docs/verification/2026-08-22-mkt-a1c-campaign-ui.md`.
 
 MKT-A1c no enviará correos ni calculará atribución comercial. Proveedor, outbox,
 envío, métricas, producción y despliegue quedan fuera hasta autorización
