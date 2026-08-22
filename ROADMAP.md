@@ -1,7 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-22, después de cerrar el smoke autenticado avanzado
-> de F3-B.2 Productos en staging.
+> Última revisión: 2026-08-22, después de cerrar los smokes autenticados de
+> F3-A Clientes y F3-B.2 Productos en staging.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -157,20 +157,21 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   `docs/verification/2026-08-22-f3b2-products-write-smoke.md`.
 - [x] Productos está desplegado y verificado en staging con sesión autenticada:
   CRUD, recarga, activo/web, variante, oferta y conflicto de revisión.
-- [ ] Confirmar que el corte local de Clientes está desplegado en staging y
-  verificar con sesión autenticada creación, edición, búsqueda, WhatsApp,
-  detalle, recarga y archivo de datos ficticios. El pipeline y el smoke local
-  no autenticado ya están verificados.
+- [x] Clientes está desplegado y verificado en staging con sesión autenticada:
+  alta ficticia con correo, teléfono/WhatsApp y dirección; recarga, detalle,
+  edición, búsqueda por correo, apertura de WhatsApp sin enviar mensajes y
+  archivo. Tras recargar, el registro archivado no aparece en la lista activa ni
+  en búsqueda. Evidencia en
+  `docs/verification/2026-08-22-f3a-customers-write-smoke.md`.
 - [ ] TODO/DECISION: definir un contrato compatible para errores de validación
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte:** cerrar el smoke autenticado pendiente de Clientes en
-staging: creación, recarga, detalle, edición, búsqueda, WhatsApp y archivo de
-datos ficticios, conservando el registro necesario para comprobar el estado
-archivado. Los tabs/métricas dependientes de pedidos, cotizaciones y pagos
-permanecen para sus módulos. No aprovisionar R2 ni iniciar migración masiva de
-imágenes sin una aprobación específica.
+**Siguiente corte:** F4-A1, contrato y persistencia local de metadatos para
+imágenes de producto: `media_objects` y `product_media`, posición, portada, ALT,
+MIME, dimensiones, bytes, SHA-256, clave R2 y borrado lógico. No aprovisionar
+R2, cargar binarios, copiar Supabase, crear UI, desplegar ni iniciar migración
+masiva sin una aprobación específica.
 
 ## Fase 0 — Evidencia y cambio de arquitectura
 
@@ -269,8 +270,8 @@ Gate:
   staging y cobertura del resto del dominio.
 - [ ] Implementar dinero entero, tasas y redondeo aprobados.
 - [ ] Completar clientes persona/empresa: lista, alta, ficha, edición, búsqueda,
-  archivo, notas y contacto existen localmente; faltan métricas y tabs
-  comerciales persistidos, además del smoke integrado/autenticado.
+  archivo, notas y contacto están verificados en staging; faltan métricas y tabs
+  comerciales persistidos, que se cierran con sus módulos.
 - [ ] Implementar categorías, productos, variantes, keywords y descuentos.
   Categorías (F3-B.1) ya tiene CRUD local protegido, desactivación con revisión
   optimista y UI; faltan smoke autenticado/staging y relaciones con productos.
@@ -280,7 +281,8 @@ Gate:
 
 Gate:
 
-- [ ] Clientes y productos se crean, editan, archivan y encuentran en Turso.
+- [x] Clientes y productos se crean, editan, archivan/desactivan y encuentran en
+  Turso staging mediante el Worker autenticado.
 - [ ] Los cálculos no usan floats y pasan tests conocidos.
 - [ ] Con Internet caído, la UI comunica indisponibilidad sin afirmar guardado.
 
@@ -374,7 +376,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; indicador local y búsqueda sin resultados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Prototipo con navegación local | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
-| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | Parcial local: CRUD, búsqueda, archivo, notas y WhatsApp usan contratos reales; falta smoke integrado/staging y los tabs comerciales siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
+| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; tabs comerciales siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Parcial local: CRUD protegido, slug derivado, revisión y UI responsive; staging/auth pendiente | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
@@ -403,10 +405,9 @@ Reglas de cierre transversal:
 
 ## Secuencia inmediata vigente
 
-1. **F3-A, clientes:** ejecutar pipeline y smoke local móvil/escritorio de
-   búsqueda, archivo y notas; después verificar escritura/recarga y contacto en
-   staging. Los CUS que dependan de módulos comerciales se cierran con sus
-   respectivos módulos.
+1. **F3-A, clientes:** CRUD, búsqueda, archivo, recarga y contacto están
+   verificados en staging. Los CUS que dependan de módulos comerciales se
+   cierran con sus respectivos módulos.
 2. **Cierre residual F2:** documentar `/control` autenticado y completar manejo
    uniforme de errores/observabilidad sin PII dentro del corte que lo necesite.
 3. **F3-B, catálogo:** F3-B.1 está verificado localmente y F3-B.2 Productos
@@ -442,10 +443,10 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Cerrar el smoke autenticado de Clientes en staging sobre un registro ficticio.
-El mismo implementador conserva el contexto y corrige los hallazgos del único
-revisor; no se crean agentes auxiliares ni se trabaja en paralelo sobre los
-mismos archivos.
+Implementar **F4-A1 — metadatos de imágenes de producto** como corte local y
+server-side. El mismo implementador conserva el contexto y corrige los hallazgos
+del único revisor; no se crean agentes auxiliares ni se trabaja en paralelo
+sobre los mismos archivos.
 
 - [x] **F3-B.2a — Contrato, migración y repositorio:** tablas `products`,
    `product_variants` y `quantity_discounts`, validadores, repositorio
@@ -464,15 +465,21 @@ mismos archivos.
    El smoke autenticado de persistencia, variante, oferta y conflicto quedó
    cerrado el 2026-08-22.
 
-- [ ] **F3-A — Smoke autenticado de Clientes:** crear un cliente ficticio con
-   correo, teléfono/WhatsApp y dirección opcional; recargar, abrir detalle,
-   editar, buscar, abrir WhatsApp y archivar. Verificar que los datos se
-   mantengan en Turso y que el registro archivado no aparezca como activo.
+- [x] **F3-A — Smoke autenticado de Clientes:** alta, recarga, detalle, edición,
+   búsqueda, WhatsApp y archivo verificados en staging con datos ficticios.
+- [ ] **F4-A1 — Contrato, migración y repositorio de metadatos:** crear una
+   migración aditiva posterior a `0010_products`, contratos validados y
+   repositorio transaccional para `media_objects` y `product_media`; cubrir
+   orden, una portada activa por producto, ALT, MIME, dimensiones, bytes,
+   checksum SHA-256, clave R2 única y borrado lógico.
+- [ ] **F4-A2 — Adaptador y carga R2:** queda fuera de F4-A1. Requiere una
+   aprobación separada para binding, bucket staging, carga mediada por Worker,
+   compensación y smoke con un lote pequeño.
 
-El corte debe pasar implementación → verificación local → revisión → corrección
-→ revalidación antes de marcarse `[x]`. No introducir imágenes/R2, migración
-masiva, producción, commit, push ni despliegue adicional. Cualquier despliegue
-o escritura adicional en staging requiere aprobación separada.
+F4-A1 debe pasar implementación → verificación local → revisión → corrección →
+revalidación antes de marcarse `[x]`. No introducir binarios, Base64, binding o
+bucket R2, migración masiva, producción, commit, push ni despliegue. Cualquier
+infraestructura o escritura adicional en staging requiere aprobación separada.
 
 Los archivos temporales creados exclusivamente para un subcorte se eliminan al
 cerrarlo, previa comprobación de su ruta. Se conservan código, migraciones,
