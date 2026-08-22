@@ -49,7 +49,7 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local, con 275 tests, lint, formato, typecheck, builds, Wrangler dry-run,
+  local, con 283 tests, lint, formato, typecheck, builds, Wrangler dry-run,
   escaneo del bundle y verificación de estructura aprobados. Lint conserva un
   warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
@@ -167,10 +167,17 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-A1, fundación transaccional de Cotizaciones:
-dinero exacto, secuencia humana, snapshots de cliente e items, estados
+**Siguiente corte propuesto:** F5-A1b, persistencia local de Cotizaciones:
+secuencia humana, snapshots de cliente e items, estados
 `open|converted|closed`, revisión optimista, auditoría y repositorio testeable.
 No incluye todavía API/UI, conversión a pedido, PDF, adjuntos ni despliegue.
+
+- [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
+  válido, descuentos de cantidad/línea capados, descuento general por mayor
+  resto, IVA opcional limitado a `0..10000` basis points e invariantes de
+  overflow. El pipeline completo pasa 283 pruebas y la revisión Luna `max`
+  aprobó las correcciones. Evidencia en
+  `docs/verification/2026-08-22-f5a1a-quote-money-core.md`.
 
 - [x] MKT-A1d desplegado y verificado en staging: migración `0012`, lista, alta,
   edición, selección manual, conteo y conflicto de revisión. El smoke detectó y
@@ -449,9 +456,10 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-A1 — fundación transaccional de Cotizaciones** como próximo corte
-local. F4-A2 continúa separado porque requiere autorización de infraestructura
-R2.
+Preparar **F5-A1b — persistencia local de Cotizaciones** como próximo corte:
+secuencia humana, snapshots, estados, revisión optimista, auditoría y
+repositorio. F5-A1a (núcleo monetario) está cerrado. F4-A2 continúa separado
+porque requiere autorización de infraestructura R2.
 
 - [x] **F3-B.2a — Contrato, migración y repositorio:** tablas `products`,
    `product_variants` y `quantity_discounts`, validadores, repositorio
