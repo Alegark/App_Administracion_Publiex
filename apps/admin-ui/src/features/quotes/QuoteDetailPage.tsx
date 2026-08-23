@@ -1,88 +1,185 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { Badge, Button, useToast } from "@publiex/ui";
-import { ArrowLeft, ArrowRightLeft, CheckCircle2, FileText, MessageCircle, X } from "lucide-react";
+import { Badge, Button, Input, useToast } from "@publiex/ui";
+import { ArrowLeft, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
-import { MoneyText } from "../../app/currency";
-import type { QuoteRow } from "./quotes-data";
-import { quoteStatusLabel, quoteStatusTone } from "./quotes-data";
+import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
+import { formatMinor } from "./quote-state";
 import "./quote-detail.css";
+import type { Quote } from "@publiex/api-contract";
 
 interface QuoteDetailPageProps {
-  quote: QuoteRow;
+  quoteId: string;
   onBack: () => void;
-  onConvert: (id: string) => void;
-  onClose: (id: string) => void;
-  onNavigate: (module: string) => void;
+  onEdit: () => void;
+  onChanged: () => void;
 }
 
-export function QuoteDetailPage({
-  quote,
-  onBack,
-  onConvert,
-  onClose,
-  onNavigate,
-}: QuoteDetailPageProps) {
+function statusLabel(status: Quote["status"]): string {
+  return status === "open" ? "Abierta" : status === "converted" ? "Convertida" : "Cerrada";
+}
+
+function statusTone(status: Quote["status"]): "warning" | "success" | "neutral" {
+  return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
+}
+
+export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDetailPageProps) {
   const { toast } = useToast();
-  const [status, setStatus] = useState(quote.status);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const total = quote.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setQuote(await getQuote(quoteId));
+    } catch {
+      setError("No se pudo cargar la cotización.");
+    } finally {
+      setLoading(false);
+    }
+  }, [quoteId]);
 
-  const convert = () => {
-    setStatus("convertida");
-    onConvert(quote.id);
-    toast(`Cotización ${quote.id} convertida en pedido.`, "success");
-    onBack();
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const finishMutation = (next: Quote, message: string) => {
+    setQuote(next);
+    setCloseOpen(false);
+    setReason("");
+    toast(message, "success");
+    onChanged();
   };
 
-  const close = () => {
-    setStatus("cerrada");
-    onClose(quote.id);
-    toast(`Cotización ${quote.id} cerrada.`, "info");
-    onBack();
+  const handleClose = async () => {
+    if (!quote) return;
+    setSaving(true);
+    try {
+      finishMutation(
+        await closeQuote(quote.id, quote.revision, { reason: reason.trim() || null }),
+        "Cotización cerrada.",
+      );
+    } catch (value) {
+      const message =
+        value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT"
+          ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
+          : "No se pudo cerrar la cotización.";
+      toast(message, "warning");
+      await load();
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleReopen = async () => {
+    if (!quote) return;
+    setSaving(true);
+    try {
+      finishMutation(await reopenQuote(quote.id, quote.revision), "Cotización reabierta.");
+    } catch (value) {
+      const message =
+        value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT"
+          ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
+          : "No se pudo reabrir la cotización.";
+      toast(message, "warning");
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading)
+    return (
+      <div className="page quote-detail">
+        <section className="page__panel quote-detail__state">Cargando cotización…</section>
+      </div>
+    );
+  if (error || !quote) {
+    return (
+      <div className="page quote-detail">
+        <div className="quote-detail__top">
+          <Button variant="secondary" onClick={onBack}>
+            <ArrowLeft size={15} aria-hidden="true" /> Volver
+          </Button>
+        </div>
+        <section className="page__panel quote-detail__state" role="alert">
+          <p>{error ?? "Cotización no encontrada."}</p>
+          <Button onClick={() => void load()}>
+            <RefreshCw size={15} aria-hidden="true" /> Reintentar
+          </Button>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="page quote-detail">
       <div className="quote-detail__top">
         <Button variant="secondary" onClick={onBack}>
-          <ArrowLeft size={15} aria-hidden="true" />
-          Volver
+          <ArrowLeft size={15} aria-hidden="true" /> Volver
         </Button>
         <div className="quote-detail__badges">
-          <Badge tone={quoteStatusTone[status]}>{quoteStatusLabel[status]}</Badge>
-          {status === "abierta" ? (
-            <Badge tone="warning">
-              Abierta hace {quote.ageDays} {quote.ageDays === 1 ? "día" : "días"}
-            </Badge>
-          ) : null}
+          <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+          <span className="page__muted">Rev. {quote.revision}</span>
         </div>
       </div>
 
       <header className="page__header">
         <div className="page__heading">
-          <h1>{quote.id}</h1>
+          <h1>{quote.document_number}</h1>
           <p>
-            {quote.created} · {quote.customer}
+            {quote.business_date} · {quote.customer_name_snapshot}
           </p>
         </div>
         <div className="page__actions quote-detail__actions">
-          <Button
-            variant="secondary"
-            onClick={() => toast("Abriendo WhatsApp (demo local).", "info")}
-          >
-            <MessageCircle size={15} aria-hidden="true" />
-            WhatsApp
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => toast("Generando PDF del presupuesto (demo local).", "info")}
-          >
-            <FileText size={15} aria-hidden="true" />
-            PDF
-          </Button>
+          {quote.status === "open" ? (
+            <Button variant="secondary" onClick={onEdit}>
+              <Pencil size={15} aria-hidden="true" /> Editar
+            </Button>
+          ) : null}
+          {quote.status === "open" ? (
+            <Button variant="danger" onClick={() => setCloseOpen(true)}>
+              <X size={15} aria-hidden="true" /> Cerrar
+            </Button>
+          ) : null}
+          {quote.status === "closed" ? (
+            <Button variant="secondary" onClick={() => void handleReopen()} disabled={saving}>
+              <RotateCcw size={15} aria-hidden="true" /> Reabrir
+            </Button>
+          ) : null}
         </div>
       </header>
+
+      {closeOpen ? (
+        <section
+          className="page__panel quote-detail__close"
+          role="dialog"
+          aria-labelledby="close-quote-title"
+        >
+          <h2 id="close-quote-title">Cerrar cotización</h2>
+          <p>Esta acción conserva la cotización y permite reabrirla después.</p>
+          <label htmlFor="close-reason">Razón (opcional)</label>
+          <Input
+            id="close-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ej. Cliente no confirmó"
+          />
+          <div className="quote-detail__close-actions">
+            <Button variant="secondary" onClick={() => setCloseOpen(false)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button variant="danger" onClick={() => void handleClose()} disabled={saving}>
+              {saving ? "Guardando…" : "Confirmar cierre"}
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       <div className="quote-detail__grid">
         <section
@@ -91,69 +188,117 @@ export function QuoteDetailPage({
         >
           <div className="page__panel-head">
             <h2>Productos</h2>
-            <Badge tone="neutral">
-              {quote.lines.length} {quote.lines.length === 1 ? "línea" : "líneas"}
-            </Badge>
+            <span className="page__muted">
+              {quote.items.length} {quote.items.length === 1 ? "línea" : "líneas"}
+            </span>
           </div>
-          <ul className="quote-detail__lines">
-            {quote.lines.map((line) => (
-              <li key={line.name} className="quote-detail__line">
-                <div className="data-row__main">
-                  <strong>{line.name}</strong>
-                  <span>{line.category}</span>
+          <div className="quote-detail__table" role="table" aria-label="Líneas de cotización">
+            <div className="quote-detail__table-head" role="row">
+              <span>Producto</span>
+              <span>Cantidad</span>
+              <span>Precio</span>
+              <span>Descuento</span>
+              <span>Total</span>
+            </div>
+            {quote.items.map((item) => (
+              <div className="quote-detail__table-row" role="row" key={item.id}>
+                <div>
+                  <strong>{item.product_name_snapshot}</strong>
+                  <span>
+                    {item.category_name_snapshot}
+                    {item.variant_name_snapshot ? ` · ${item.variant_name_snapshot}` : ""}
+                  </span>
                 </div>
-                <span className="quote-detail__qty">× {line.quantity}</span>
-                <strong className="quote-detail__line-total">
-                  <MoneyText value={line.unitPrice * line.quantity} />
-                </strong>
-              </li>
+                <span>{item.quantity}</span>
+                <span>{formatMinor(item.applied_unit_price_minor)}</span>
+                <span>
+                  {formatMinor(
+                    item.quantity_discount_total_minor +
+                      item.manual_line_discount_total_minor +
+                      item.allocated_general_discount_minor,
+                  )}
+                </span>
+                <strong>{formatMinor(item.line_total_minor)}</strong>
+              </div>
             ))}
-          </ul>
+          </div>
         </section>
 
-        <aside className="quote-detail__aside" aria-label="Resumen y acciones">
+        <aside className="quote-detail__aside" aria-label="Resumen y datos de contacto">
           <section className="page__panel quote-detail__summary">
             <h2>Resumen</h2>
             <dl className="quote-detail__list">
               <div>
+                <dt>Subtotal</dt>
+                <dd>{formatMinor(quote.items_subtotal_minor)}</dd>
+              </div>
+              <div>
+                <dt>Descuento general</dt>
+                <dd>{formatMinor(quote.general_discount_minor)}</dd>
+              </div>
+              <div>
+                <dt>IVA</dt>
+                <dd>{formatMinor(quote.tax_minor)}</dd>
+              </div>
+              <div className="quote-detail__grand-total">
                 <dt>Total</dt>
-                <dd>
-                  <MoneyText value={total} />
-                </dd>
-              </div>
-              <div>
-                <dt>Cliente</dt>
-                <dd>{quote.customer}</dd>
-              </div>
-              <div>
-                <dt>Edad</dt>
-                <dd>
-                  {quote.ageDays} {quote.ageDays === 1 ? "día" : "días"}
-                </dd>
+                <dd>{formatMinor(quote.total_minor)}</dd>
               </div>
             </dl>
-            <div className="quote-detail__summary-actions">
-              {status === "abierta" ? (
-                <>
-                  <Button onClick={convert}>
-                    <ArrowRightLeft size={15} aria-hidden="true" />
-                    Convertir en pedido
-                  </Button>
-                  <Button variant="danger" onClick={close}>
-                    <X size={15} aria-hidden="true" />
-                    Cerrar cotización
-                  </Button>
-                </>
-              ) : (
-                <Button variant="secondary" onClick={() => onNavigate("Cotizaciones")}>
-                  <CheckCircle2 size={15} aria-hidden="true" />
-                  Ver cotizaciones
-                </Button>
-              )}
-              <Button variant="secondary" onClick={() => onNavigate("Clientes")}>
-                Ver cliente
-              </Button>
-            </div>
+          </section>
+          <section className="page__panel quote-detail__summary">
+            <h2>Cliente y condiciones</h2>
+            <dl className="quote-detail__list">
+              <div>
+                <dt>Nombre</dt>
+                <dd>{quote.customer_name_snapshot}</dd>
+              </div>
+              {quote.contact_phone_snapshot ? (
+                <div>
+                  <dt>Teléfono</dt>
+                  <dd>{quote.contact_phone_snapshot}</dd>
+                </div>
+              ) : null}
+              {quote.contact_email_snapshot ? (
+                <div>
+                  <dt>Email</dt>
+                  <dd>{quote.contact_email_snapshot}</dd>
+                </div>
+              ) : null}
+              {quote.address_snapshot ? (
+                <div>
+                  <dt>Dirección</dt>
+                  <dd>{quote.address_snapshot}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {quote.payment_terms_snapshot ||
+            quote.delivery_terms_snapshot ||
+            quote.conditions_snapshot ||
+            quote.notes ? (
+              <div className="quote-detail__notes">
+                {quote.payment_terms_snapshot ? (
+                  <p>
+                    <strong>Pago:</strong> {quote.payment_terms_snapshot}
+                  </p>
+                ) : null}
+                {quote.delivery_terms_snapshot ? (
+                  <p>
+                    <strong>Entrega:</strong> {quote.delivery_terms_snapshot}
+                  </p>
+                ) : null}
+                {quote.conditions_snapshot ? (
+                  <p>
+                    <strong>Condiciones:</strong> {quote.conditions_snapshot}
+                  </p>
+                ) : null}
+                {quote.notes ? (
+                  <p>
+                    <strong>Notas:</strong> {quote.notes}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         </aside>
       </div>

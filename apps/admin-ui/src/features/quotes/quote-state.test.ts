@@ -1,0 +1,237 @@
+import { describe, expect, it } from "vitest";
+
+import type { QuoteSummary } from "@publiex/api-contract";
+
+import {
+  buildQuoteRequest,
+  createEmptyDraft,
+  decimalToMinor,
+  draftFromQuote,
+  estimateQuoteTotals,
+  filterQuoteSummaries,
+  isQuoteStale,
+  isLatestRequest,
+  validateQuoteDraft,
+  type QuoteEditorDraft,
+} from "./quote-state";
+import type { Quote } from "@publiex/api-contract";
+
+const summary = (status: QuoteSummary["status"], business_date: string): QuoteSummary => ({
+  id: `${status}-${business_date}`,
+  document_number: "00001",
+  status,
+  currency: "USD",
+  business_date,
+  items_subtotal_minor: 1000,
+  general_discount_minor: 0,
+  tax_minor: 0,
+  total_minor: 1000,
+  revision: 1,
+  created_by: "owner",
+  updated_by: "owner",
+  created_at: "2026-08-22T00:00:00.000Z",
+  updated_at: "2026-08-22T00:00:00.000Z",
+  item_count: 1,
+});
+
+const draft: QuoteEditorDraft = {
+  currency: "USD",
+  businessDate: "2026-08-22",
+  expiresAt: "",
+  customerId: null,
+  customerName: "Cliente",
+  phone: "+584121234567",
+  email: "",
+  document: "",
+  address: "",
+  paymentTerms: "",
+  deliveryTerms: "",
+  conditions: "",
+  notes: "",
+  generalDiscount: "1.25",
+  taxEnabled: true,
+  taxRateBasisPoints: "1600",
+  items: [
+    {
+      sortOrder: 0,
+      productId: null,
+      variantId: null,
+      categoryName: "Personalizado",
+      productName: "Letrero",
+      variantName: "",
+      description: "",
+      quantity: "2",
+      listedPrice: "10.00",
+      appliedPrice: "9.50",
+      manualDiscount: "0.50",
+      custom: true,
+    },
+  ],
+};
+
+describe("quote state helpers", () => {
+  it("solo acepta la respuesta de la selección más reciente", () => {
+    expect(isLatestRequest(2, 2)).toBe(true);
+    expect(isLatestRequest(1, 2)).toBe(false);
+  });
+
+  it("estima con descuento manual total de línea, cap general e IVA sobre taxable", () => {
+    const result = estimateQuoteTotals({
+      ...draft,
+      generalDiscount: "2.00",
+      taxEnabled: true,
+      taxRateBasisPoints: "1600",
+      items: [{ ...draft.items[0]!, quantity: "2", appliedPrice: "10.00", manualDiscount: "3.00" }],
+    });
+    expect(result).toEqual({ subtotal: 17_00, generalDiscount: 2_00, tax: 2_40, total: 17_40 });
+  });
+
+  it("no lanza durante preview con importes incompletos o inválidos", () => {
+    expect(() =>
+      estimateQuoteTotals({
+        ...draft,
+        generalDiscount: "1.",
+        items: [{ ...draft.items[0]!, appliedPrice: "1.001", manualDiscount: "" }],
+      }),
+    ).not.toThrow();
+    expect(
+      estimateQuoteTotals({
+        ...draft,
+        generalDiscount: "1.",
+        items: [{ ...draft.items[0]!, appliedPrice: "1.001", manualDiscount: "" }],
+      }),
+    ).toEqual({ subtotal: 0, generalDiscount: 0, tax: 0, total: 0 });
+  });
+
+  it("crea draft vacío y valida quantity/tasa IVA antes del request", () => {
+    const empty = createEmptyDraft();
+    expect(empty.currency).toBe("USD");
+    expect(empty.items).toEqual([]);
+    expect(
+      validateQuoteDraft({ ...empty, items: [{ ...draft.items[0]!, quantity: "0" }] }),
+    ).toContain("Cada producto debe tener cantidad de al menos 1.");
+    expect(
+      validateQuoteDraft({ ...empty, taxEnabled: true, taxRateBasisPoints: "10001" }),
+    ).toContain("La tasa de IVA debe estar entre 0% y 100%.");
+  });
+
+  it("convierte decimales USD a enteros menores sin floats", () => {
+    expect(decimalToMinor("10.05")).toBe(1005);
+    expect(decimalToMinor("0")).toBe(0);
+    expect(() => decimalToMinor("1.001")).toThrow();
+  });
+
+  it("filtra estados y marca abiertas con tres días o más", () => {
+    const quotes = [
+      summary("open", "2026-08-22"),
+      summary("closed", "2026-08-18"),
+      summary("open", "2026-08-18"),
+    ];
+    expect(filterQuoteSummaries(quotes, "open")).toHaveLength(2);
+    expect(filterQuoteSummaries(quotes, "all")).toHaveLength(3);
+    expect(isQuoteStale(quotes[2]!, "2026-08-22")).toBe(true);
+  });
+
+  it("construye payload USD exacto y conserva custom sin IDs", () => {
+    expect(buildQuoteRequest(draft)).toEqual({
+      currency: "USD",
+      business_date: "2026-08-22",
+      expires_at: null,
+      customer_id: null,
+      customer_name_snapshot: "Cliente",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: null,
+      document_snapshot: null,
+      address_snapshot: null,
+      payment_terms_snapshot: null,
+      delivery_terms_snapshot: null,
+      conditions_snapshot: null,
+      notes: null,
+      general_discount_minor: 125,
+      tax_enabled: true,
+      tax_rate_basis_points: 1600,
+      items: [
+        {
+          sort_order: 0,
+          product_id: null,
+          product_variant_id: null,
+          category_name_snapshot: "Personalizado",
+          product_name_snapshot: "Letrero",
+          variant_name_snapshot: null,
+          description_snapshot: null,
+          quantity: 2,
+          listed_unit_price_minor: 1000,
+          applied_unit_price_minor: 950,
+          manual_line_discount_minor: 50,
+          is_custom: true,
+        },
+      ],
+    });
+  });
+
+  it("precarga todos los snapshots de una cotización", () => {
+    const quote = {
+      id: "q-1",
+      document_number: "00001",
+      status: "open",
+      currency: "USD",
+      business_date: "2026-08-22",
+      items_subtotal_minor: 1000,
+      general_discount_minor: 50,
+      tax_minor: 0,
+      total_minor: 950,
+      revision: 2,
+      created_by: "owner",
+      updated_by: "owner",
+      created_at: "2026-08-22T00:00:00.000Z",
+      updated_at: "2026-08-22T00:00:00.000Z",
+      item_count: 1,
+      expires_at: "2026-09-01",
+      customer_id: "customer-1",
+      customer_name_snapshot: "Cliente",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: "cliente@example.com",
+      document_snapshot: "V-1",
+      address_snapshot: "Calle 1",
+      tax_enabled: false,
+      tax_rate_basis_points: 0,
+      payment_terms_snapshot: "Contado",
+      delivery_terms_snapshot: "Retiro",
+      conditions_snapshot: "Condiciones",
+      notes: "Notas",
+      converted_order_id: null,
+      closed_at: null,
+      close_reason: null,
+      items: [
+        {
+          id: "item-1",
+          quote_id: "q-1",
+          sort_order: 0,
+          product_id: "product-1",
+          product_variant_id: null,
+          category_name_snapshot: "Carteleras",
+          product_name_snapshot: "Cartelera",
+          variant_name_snapshot: null,
+          description_snapshot: null,
+          quantity: 1,
+          listed_unit_price_minor: 1000,
+          applied_unit_price_minor: 1000,
+          quantity_discount_per_unit_minor: 0,
+          manual_line_discount_minor: 50,
+          gross_minor: 1000,
+          quantity_discount_total_minor: 0,
+          manual_line_discount_total_minor: 50,
+          allocated_general_discount_minor: 0,
+          taxable_minor: 950,
+          tax_minor: 0,
+          line_total_minor: 950,
+          is_custom: false,
+          created_at: "2026-08-22T00:00:00.000Z",
+        },
+      ],
+    } satisfies Quote;
+    expect(draftFromQuote(quote).customerName).toBe("Cliente");
+    expect(draftFromQuote(quote).items[0]?.productId).toBe("product-1");
+    expect(draftFromQuote(quote).items[0]?.listedPrice).toBe("10.00");
+  });
+});

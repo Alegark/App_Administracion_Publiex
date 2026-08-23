@@ -29,6 +29,7 @@ import {
   type ProductNavigationIntent,
 } from "../features/products/product-navigation";
 import { QuotesPage } from "../features/quotes/QuotesPage";
+import { QuoteEditorPage } from "../features/quotes/QuoteEditorPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
@@ -190,8 +191,8 @@ export function App() {
               onSaved={() => navigate("Pedidos")}
             />
           ) : active === "Nueva cotizacion" ? (
-            <NewOrderPage
-              mode="cotizacion"
+            <QuoteEditorPage
+              mode="create"
               onBack={() => navigate("Cotizaciones")}
               onSaved={() => navigate("Cotizaciones")}
             />
