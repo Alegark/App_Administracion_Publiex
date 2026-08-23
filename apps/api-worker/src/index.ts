@@ -20,7 +20,12 @@ import {
   parseProductListQuery,
   isCreateProductRequest,
   isPatchProductRequest,
+  QUOTES_ENDPOINT,
+  isCloseQuoteRequest,
+  isCreateQuoteRequest,
+  isPatchQuoteRequest,
 } from "@publiex/api-contract";
+import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
 import type { AccessAuthContext } from "./access-auth";
 import {
@@ -31,6 +36,7 @@ import {
 import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
 import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
+import { QuoteRepository, QuoteTransitionError, QuoteValidationError } from "./quote-repository";
 import {
   ProductRepository,
   ProductSlugConflictError,
@@ -67,6 +73,7 @@ function errorResponse(
     | "PRECONDITION_REQUIRED"
     | "IDEMPOTENCY_CONFLICT"
     | "REVISION_CONFLICT"
+    | "INVALID_TRANSITION"
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
     | "UNAUTHORIZED"
@@ -820,6 +827,318 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           503,
         );
       }
+    }
+
+    if (url.pathname === QUOTES_ENDPOINT || url.pathname.startsWith(`${QUOTES_ENDPOINT}/`)) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const clock = deps.turso?.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      };
+      const repository = new QuoteRepository(executor, clock);
+
+      if (url.pathname === QUOTES_ENDPOINT) {
+        if (request.method === "GET") {
+          try {
+            return json({ quotes: await repository.list(), request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron listar las cotizaciones.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isCreateQuoteRequest(body)) {
+          return errorResponse("VALIDATION_ERROR", "La cotizacion no es valida.", requestId, 400);
+        }
+        try {
+          const quote = await repository.create(body, identity.subject, requestId, key);
+          return json(
+            { quote, request_id: requestId },
+            { status: 201, headers: { ETag: `"${quote.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError)
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          if (error instanceof QuoteValidationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          if (error instanceof QuoteCalculationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          if (error instanceof RecordNotFoundError)
+            return errorResponse(
+              "NOT_FOUND",
+              "La referencia solicitada no existe.",
+              requestId,
+              404,
+            );
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar la cotizacion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      const segments = url.pathname.slice(QUOTES_ENDPOINT.length + 1).split("/");
+      if (segments.length < 1 || segments.length > 2) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id)
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+
+      const action = segments.length === 2 ? segments[1] : undefined;
+      if (action !== undefined && action !== "close" && action !== "reopen") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+
+      if (action === undefined && request.method === "GET") {
+        try {
+          const quote = await repository.get(id);
+          if (!quote)
+            return errorResponse(
+              "NOT_FOUND",
+              "La cotizacion solicitada no existe.",
+              requestId,
+              404,
+            );
+          return json(
+            { quote, request_id: requestId },
+            { headers: { ETag: `"${quote.revision}"` } },
+          );
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer la cotizacion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (action === undefined && request.method === "PATCH") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined)
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isPatchQuoteRequest(body))
+          return errorResponse("VALIDATION_ERROR", "La cotizacion no es valida.", requestId, 400);
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `quotes:${id}:patch`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision, body },
+            (transaction) =>
+              new QuoteRepository(
+                {
+                  execute: transaction.execute.bind(transaction),
+                  transaction: async (callback) => callback(transaction),
+                },
+                clock,
+              ).update(id, body, expectedRevision, identity.subject, requestId),
+          );
+          return json(
+            { quote: result.value, request_id: requestId },
+            { headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError)
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          if (error instanceof RevisionConflictError)
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La cotizacion cambio antes de guardar.",
+              requestId,
+              409,
+            );
+          if (error instanceof RecordNotFoundError)
+            return errorResponse(
+              "NOT_FOUND",
+              "La cotizacion solicitada no existe.",
+              requestId,
+              404,
+            );
+          if (error instanceof QuoteTransitionError)
+            return errorResponse("INVALID_TRANSITION", error.message, requestId, 409);
+          if (error instanceof QuoteValidationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          if (error instanceof QuoteCalculationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo actualizar la cotizacion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (action !== undefined && request.method === "POST") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined)
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (action === "close" && !isCloseQuoteRequest(body))
+          return errorResponse("VALIDATION_ERROR", "El cierre no es valido.", requestId, 400);
+        if (
+          action === "reopen" &&
+          (!body || typeof body !== "object" || Object.keys(body).length !== 0)
+        )
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El cuerpo de reapertura debe estar vacio.",
+            requestId,
+            400,
+          );
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `quotes:${id}:${action}`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision, body },
+            (transaction) => {
+              const transactionalRepository = new QuoteRepository(
+                {
+                  execute: transaction.execute.bind(transaction),
+                  transaction: async (callback) => callback(transaction),
+                },
+                clock,
+              );
+              return action === "close"
+                ? transactionalRepository.close(
+                    id,
+                    expectedRevision,
+                    (body as { reason?: string | null }).reason ?? undefined,
+                    identity.subject,
+                    requestId,
+                  )
+                : transactionalRepository.reopen(id, expectedRevision, identity.subject, requestId);
+            },
+          );
+          return json(
+            { quote: result.value, request_id: requestId },
+            { headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError)
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          if (error instanceof RevisionConflictError)
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La cotizacion cambio antes de guardar.",
+              requestId,
+              409,
+            );
+          if (error instanceof RecordNotFoundError)
+            return errorResponse(
+              "NOT_FOUND",
+              "La cotizacion solicitada no existe.",
+              requestId,
+              404,
+            );
+          if (error instanceof QuoteTransitionError)
+            return errorResponse("INVALID_TRANSITION", error.message, requestId, 409);
+          if (error instanceof QuoteValidationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          if (error instanceof QuoteCalculationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo cambiar el estado de la cotizacion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
     }
 
     if (

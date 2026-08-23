@@ -42,6 +42,13 @@ import {
   marketingCampaignEndpoint,
   isMarketingCampaignListResponse,
   isMarketingCampaignResponse,
+  QUOTES_ENDPOINT,
+  quoteEndpoint,
+  quoteActionEndpoint,
+  isCreateQuoteRequest,
+  isPatchQuoteRequest,
+  isQuoteListResponse,
+  isQuoteResponse,
 } from "./index";
 
 describe("API contract", () => {
@@ -78,6 +85,150 @@ describe("API contract", () => {
   it("mantiene la API versionada", () => {
     expect(API_V1_PREFIX).toBe("/api/v1");
     expect(HEALTH_ENDPOINT).toBe("/api/v1/health");
+  });
+
+  it("valida requests y responses completas de cotizaciones USD", () => {
+    const item = {
+      id: "item-1",
+      quote_id: "quote-1",
+      sort_order: 0,
+      product_id: "product-1",
+      product_variant_id: "variant-1",
+      category_name_snapshot: "Carteleras",
+      product_name_snapshot: "Cartelera",
+      variant_name_snapshot: "Grande",
+      description_snapshot: "Descripcion",
+      quantity: 2,
+      listed_unit_price_minor: 1200,
+      applied_unit_price_minor: 1200,
+      quantity_discount_per_unit_minor: 50,
+      manual_line_discount_minor: 20,
+      gross_minor: 2400,
+      quantity_discount_total_minor: 100,
+      manual_line_discount_total_minor: 20,
+      allocated_general_discount_minor: 100,
+      taxable_minor: 2180,
+      tax_minor: 348,
+      line_total_minor: 2528,
+      is_custom: false,
+      created_at: "2026-08-22T00:00:00.000Z",
+    } as const;
+    const summary = {
+      id: "quote-1",
+      document_number: "00001",
+      status: "open",
+      currency: "USD",
+      business_date: "2026-08-22",
+      items_subtotal_minor: 2280,
+      general_discount_minor: 100,
+      tax_minor: 348,
+      total_minor: 2528,
+      revision: 1,
+      created_by: "owner",
+      updated_by: "owner",
+      created_at: "2026-08-22T00:00:00.000Z",
+      updated_at: "2026-08-22T00:00:00.000Z",
+      item_count: 1,
+    } as const;
+    const quote = {
+      ...summary,
+      expires_at: null,
+      customer_id: "customer-1",
+      customer_name_snapshot: "Cliente",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: "cliente@example.com",
+      document_snapshot: "12345678",
+      address_snapshot: "Calle 1",
+      tax_enabled: true,
+      tax_rate_basis_points: 1600,
+      payment_terms_snapshot: null,
+      delivery_terms_snapshot: null,
+      conditions_snapshot: null,
+      notes: null,
+      converted_order_id: null,
+      closed_at: null,
+      close_reason: null,
+      items: [item],
+    } as const;
+    const create = {
+      currency: "USD",
+      business_date: "2026-08-22",
+      customer_id: "customer-1",
+      general_discount_minor: 100,
+      tax_enabled: true,
+      tax_rate_basis_points: 1600,
+      items: [
+        {
+          sort_order: 0,
+          product_id: "product-1",
+          product_variant_id: "variant-1",
+          quantity: 2,
+          quantity_discount_per_unit_minor: 9999,
+          manual_line_discount_minor: 20,
+          is_custom: false,
+        },
+      ],
+    };
+
+    expect(isCreateQuoteRequest(create)).toBe(true);
+    expect(isPatchQuoteRequest(create)).toBe(true);
+    expect(isQuoteListResponse({ quotes: [summary], request_id: "r" })).toBe(true);
+    expect(isQuoteResponse({ quote, request_id: "r" })).toBe(true);
+    expect(QUOTES_ENDPOINT).toBe("/api/v1/quotes");
+    expect(quoteEndpoint("quote / 1")).toBe("/api/v1/quotes/quote%20%2F%201");
+    expect(quoteActionEndpoint("quote-1", "close")).toBe("/api/v1/quotes/quote-1/close");
+    expect(isCreateQuoteRequest({ ...create, business_date: "2026-02-30" })).toBe(false);
+    expect(isCreateQuoteRequest({ ...create, general_discount_minor: -1 })).toBe(false);
+    expect(isCreateQuoteRequest({ ...create, tax_rate_basis_points: 10_001 })).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        items: [
+          { ...create.items[0], sort_order: 0 },
+          { ...create.items[0], sort_order: 0 },
+        ],
+      }),
+    ).toBe(false);
+    expect(isCreateQuoteRequest({ ...create, unknown: true })).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: "Cliente",
+        contact_email_snapshot: null,
+        contact_phone_snapshot: null,
+      }),
+    ).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        items: [{ sort_order: 0, quantity: 1, is_custom: true, product_id: "product-1" }],
+      }),
+    ).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: "Cliente",
+        contact_phone_snapshot: "+584121234567",
+        items: [
+          {
+            sort_order: 0,
+            quantity: 1,
+            is_custom: true,
+            product_id: null,
+            product_variant_id: null,
+            category_name_snapshot: "Categoria",
+            product_name_snapshot: "Personalizado",
+            listed_unit_price_minor: 100,
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(isQuoteResponse({ quote: { ...quote, expires_at: undefined }, request_id: "r" })).toBe(
+      false,
+    );
+    expect(isQuoteResponse({ quote: { ...quote, items: [] }, request_id: "r" })).toBe(false);
   });
 
   it("expone rutas y envelopes estrictos de campañas", () => {

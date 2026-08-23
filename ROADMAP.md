@@ -49,7 +49,7 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local, con 295 tests, lint, formato, typecheck, builds, Wrangler dry-run,
+  local, con 302 tests, lint, formato, typecheck, builds, Wrangler dry-run,
   escaneo del bundle y verificación de estructura aprobados. Lint conserva un
   warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
@@ -167,10 +167,9 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-A1c, contrato API y cliente de Cotizaciones:
-lista, detalle, alta, edición, cierre y reapertura mediante rutas privadas,
-idempotencia y `ETag`/`If-Match`. No incluye todavía UI, conversión a pedido,
-PDF, adjuntos ni despliegue.
+**Siguiente corte propuesto:** F5-A1d, interfaz responsive de Cotizaciones:
+lista, detalle, alta, edición, cierre y reapertura sobre el cliente ya
+verificado. No incluye conversión a pedido, PDF, adjuntos ni despliegue.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -185,6 +184,11 @@ PDF, adjuntos ni despliegue.
   Pasan 102 pruebas del Worker y 295 en el pipeline completo; Luna `max` aprobó
   cuatro correcciones dirigidas. Evidencia en
   `docs/verification/2026-08-22-f5a1b-quote-repository.md`.
+- [x] F5-A1c verificado localmente: contrato, validadores, rutas privadas y
+  cliente TypeScript para lista, detalle, alta, edición, cierre y reapertura;
+  `ETag`/`If-Match`, idempotencia y errores seguros. El pipeline completo pasa
+  302 pruebas y Luna `max` aprobó tres correcciones dirigidas. Evidencia en
+  `docs/verification/2026-08-22-f5a1c-quote-api-client.md`.
 
 - [x] MKT-A1d desplegado y verificado en staging: migración `0012`, lista, alta,
   edición, selección manual, conteo y conflicto de revisión. El smoke detectó y
@@ -463,11 +467,11 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-A1c — contrato API y cliente de Cotizaciones** como próximo corte:
-rutas privadas de lista, detalle, alta, edición, cierre y reapertura,
-idempotencia, `ETag`/`If-Match`, errores uniformes y cliente TypeScript. F5-A1a
-y F5-A1b están cerrados localmente. F4-A2 continúa separado porque requiere
-autorización de infraestructura R2.
+Preparar **F5-A1d — interfaz de Cotizaciones** como próximo corte: lista,
+detalle y editor responsive para alta/edición, más cierre y reapertura con
+recuperación de conflictos. F5-A1a, F5-A1b y F5-A1c están cerrados localmente.
+Conversión a pedido, PDF, adjuntos y despliegue permanecen fuera. F4-A2 continúa
+separado porque requiere autorización de infraestructura R2.
 
 - [x] **F3-B.2a — Contrato, migración y repositorio:** tablas `products`,
    `product_variants` y `quantity_discounts`, validadores, repositorio

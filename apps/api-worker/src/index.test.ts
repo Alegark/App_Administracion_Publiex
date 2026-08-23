@@ -1430,3 +1430,203 @@ describe("product routes (Turso)", () => {
     expect(await response.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
   });
 });
+
+describe("quote routes (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: { nowIso: () => "2026-08-22T00:00:00.000Z", uuid: () => crypto.randomUUID() },
+      },
+    });
+    return { handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  const input = {
+    currency: "USD",
+    business_date: "2026-08-22",
+    customer_id: null,
+    customer_name_snapshot: "Cliente",
+    contact_phone_snapshot: "+584121234567",
+    contact_email_snapshot: null,
+    general_discount_minor: 0,
+    tax_enabled: false,
+    tax_rate_basis_points: 0,
+    items: [
+      {
+        sort_order: 0,
+        category_name_snapshot: "Categoria",
+        product_name_snapshot: "Personalizado",
+        quantity: 1,
+        listed_unit_price_minor: 100,
+        applied_unit_price_minor: 100,
+        is_custom: true,
+      },
+    ],
+  };
+
+  it("protege rutas, crea/lista/detalla con ETag y ejecuta update/close/reopen", async () => {
+    const unauthorized = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/quotes"),
+    );
+    expect(unauthorized.status).toBe(401);
+
+    const { handler, token } = await setup();
+    const key = "11111111-1111-4111-8111-111111111111";
+    const created = await handler(
+      authorizedRequest("/api/v1/quotes", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+    expect(created.headers.get("etag")).toBe('"1"');
+    const createdBody = (await created.json()) as { quote: { id: string } };
+    const id = createdBody.quote.id;
+
+    const list = await handler(authorizedRequest("/api/v1/quotes", token), authorizedEnv());
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { quotes: Array<Record<string, unknown>> };
+    expect(listBody.quotes[0]).not.toHaveProperty("customer_name_snapshot");
+
+    const detail = await handler(
+      authorizedRequest(`/api/v1/quotes/${encodeURIComponent(id)}`, token),
+      authorizedEnv(),
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.headers.get("etag")).toBe('"1"');
+
+    const updated = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "22222222-2222-4222-8222-222222222222",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ ...input, notes: "Nota" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get("etag")).toBe('"2"');
+
+    const closed = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/close`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333",
+          "If-Match": '"2"',
+        },
+        body: JSON.stringify({ reason: "No concretada" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(closed.status).toBe(200);
+    expect(closed.headers.get("etag")).toBe('"3"');
+
+    const reopened = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/reopen`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "44444444-4444-4444-8444-444444444444",
+          "If-Match": '"3"',
+        },
+        body: "{}",
+      }),
+      authorizedEnv(),
+    );
+    expect(reopened.status).toBe(200);
+    expect(reopened.headers.get("etag")).toBe('"4"');
+  });
+
+  it("rechaza headers/cuerpos/metodos invalidos y mapea conflictos", async () => {
+    const { handler, token } = await setup();
+    const calculationFailure = await handler(
+      authorizedRequest("/api/v1/quotes", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "66666666-6666-4666-8666-666666666666",
+        },
+        body: JSON.stringify({
+          ...input,
+          items: [
+            {
+              ...input.items[0],
+              listed_unit_price_minor: Number.MAX_SAFE_INTEGER,
+              applied_unit_price_minor: Number.MAX_SAFE_INTEGER,
+              quantity: 2,
+            },
+          ],
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(calculationFailure.status).toBe(400);
+    const missingKey = await handler(
+      authorizedRequest("/api/v1/quotes", token, { method: "POST", body: JSON.stringify(input) }),
+      authorizedEnv(),
+    );
+    expect(missingKey.status).toBe(400);
+    const badBody = await handler(
+      authorizedRequest("/api/v1/quotes", token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "not-uuid" },
+        body: "{}",
+      }),
+      authorizedEnv(),
+    );
+    expect(badBody.status).toBe(400);
+    const method = await handler(
+      authorizedRequest("/api/v1/quotes", token, { method: "DELETE" }),
+      authorizedEnv(),
+    );
+    expect(method.status).toBe(405);
+    const missingIfMatch = await handler(
+      authorizedRequest("/api/v1/quotes/missing", token, {
+        method: "PATCH",
+        headers: { "Idempotency-Key": "55555555-5555-4555-8555-555555555555" },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(missingIfMatch.status).toBe(428);
+    const missing = await handler(
+      authorizedRequest("/api/v1/quotes/missing", token),
+      authorizedEnv(),
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("devuelve 503 sin Turso", async () => {
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+    });
+    const response = await handler(authorizedRequest("/api/v1/quotes", token), authorizedEnv());
+    expect(response.status).toBe(503);
+  });
+});

@@ -1,0 +1,119 @@
+import {
+  QUOTES_ENDPOINT,
+  isQuoteListResponse,
+  isQuoteResponse,
+  quoteActionEndpoint,
+  quoteEndpoint,
+} from "@publiex/api-contract";
+import type {
+  CloseQuoteRequest,
+  CreateQuoteRequest,
+  PatchQuoteRequest,
+  Quote,
+  QuoteSummary,
+} from "@publiex/api-contract";
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+function readErrorCode(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const error = (body as { error?: unknown }).error;
+  if (!error || typeof error !== "object") return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+export class QuoteMutationError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+
+  constructor(status: number, code: string | undefined) {
+    super("No se pudo modificar la cotizacion.");
+    this.name = "QuoteMutationError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function listQuotes(): Promise<QuoteSummary[]> {
+  const response = await fetch(QUOTES_ENDPOINT, { headers: { accept: "application/json" } });
+  const body = await readJson(response);
+  if (!response.ok || !isQuoteListResponse(body))
+    throw new Error("No se pudieron cargar las cotizaciones.");
+  return [...body.quotes];
+}
+
+export async function getQuote(id: string): Promise<Quote> {
+  const response = await fetch(quoteEndpoint(id), { headers: { accept: "application/json" } });
+  const body = await readJson(response);
+  if (!response.ok || !isQuoteResponse(body)) throw new Error("No se pudo cargar la cotizacion.");
+  return body.quote;
+}
+
+function mutationHeaders(revision?: number): HeadersInit {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    "content-type": "application/json",
+    "Idempotency-Key": crypto.randomUUID(),
+  };
+  if (revision !== undefined) headers["If-Match"] = `"${revision}"`;
+  return headers;
+}
+
+async function readMutation(response: Response): Promise<Quote> {
+  const body = await readJson(response);
+  if (!response.ok || !isQuoteResponse(body)) {
+    throw new QuoteMutationError(response.status, readErrorCode(body));
+  }
+  return body.quote;
+}
+
+export async function createQuote(input: CreateQuoteRequest): Promise<Quote> {
+  const response = await fetch(QUOTES_ENDPOINT, {
+    method: "POST",
+    headers: mutationHeaders(),
+    body: JSON.stringify(input),
+  });
+  return readMutation(response);
+}
+
+export async function updateQuote(
+  id: string,
+  revision: number,
+  input: PatchQuoteRequest,
+): Promise<Quote> {
+  const response = await fetch(quoteEndpoint(id), {
+    method: "PATCH",
+    headers: mutationHeaders(revision),
+    body: JSON.stringify(input),
+  });
+  return readMutation(response);
+}
+
+export async function closeQuote(
+  id: string,
+  revision: number,
+  input: CloseQuoteRequest = {},
+): Promise<Quote> {
+  const response = await fetch(quoteActionEndpoint(id, "close"), {
+    method: "POST",
+    headers: mutationHeaders(revision),
+    body: JSON.stringify(input),
+  });
+  return readMutation(response);
+}
+
+export async function reopenQuote(id: string, revision: number): Promise<Quote> {
+  const response = await fetch(quoteActionEndpoint(id, "reopen"), {
+    method: "POST",
+    headers: mutationHeaders(revision),
+    body: JSON.stringify({}),
+  });
+  return readMutation(response);
+}

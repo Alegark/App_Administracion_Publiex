@@ -14,6 +14,7 @@ export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
+export const QUOTES_ENDPOINT = `${API_V1_PREFIX}/quotes` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -39,6 +40,16 @@ export function productEndpoint(id: string): string {
 
 export function marketingCampaignEndpoint(id: string): string {
   return `${MARKETING_CAMPAIGNS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export type QuoteAction = "close" | "reopen";
+
+export function quoteEndpoint(id: string): string {
+  return `${QUOTES_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function quoteActionEndpoint(id: string, action: QuoteAction): string {
+  return `${quoteEndpoint(id)}/${action}`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -537,6 +548,137 @@ export interface MarketingCampaignResponse {
   readonly request_id: string;
 }
 
+export type QuoteStatus = "open" | "converted" | "closed";
+
+export const QUOTE_STRING_LIMITS = {
+  customer_name_snapshot: 200,
+  contact_phone_snapshot: 50,
+  contact_email_snapshot: 320,
+  document_snapshot: 120,
+  address_snapshot: 500,
+  category_name_snapshot: 200,
+  product_name_snapshot: 300,
+  variant_name_snapshot: 300,
+  description_snapshot: 2000,
+  notes: 5000,
+} as const;
+
+export interface QuoteItemInput {
+  readonly sort_order: number;
+  readonly product_id?: string | null;
+  readonly product_variant_id?: string | null;
+  readonly category_name_snapshot?: string | null;
+  readonly product_name_snapshot?: string | null;
+  readonly variant_name_snapshot?: string | null;
+  readonly description_snapshot?: string | null;
+  readonly quantity: number;
+  readonly listed_unit_price_minor?: number;
+  readonly applied_unit_price_minor?: number;
+  readonly quantity_discount_per_unit_minor?: number;
+  readonly manual_line_discount_minor?: number;
+  readonly is_custom?: boolean;
+}
+
+export interface CreateQuoteRequest {
+  readonly currency: "USD";
+  readonly business_date: string;
+  readonly expires_at?: string | null;
+  readonly customer_id?: string | null;
+  readonly customer_name_snapshot?: string | null;
+  readonly contact_phone_snapshot?: string | null;
+  readonly contact_email_snapshot?: string | null;
+  readonly document_snapshot?: string | null;
+  readonly address_snapshot?: string | null;
+  readonly payment_terms_snapshot?: string | null;
+  readonly delivery_terms_snapshot?: string | null;
+  readonly conditions_snapshot?: string | null;
+  readonly notes?: string | null;
+  readonly general_discount_minor: number;
+  readonly tax_enabled: boolean;
+  readonly tax_rate_basis_points: number;
+  readonly items: readonly QuoteItemInput[];
+}
+
+export type PatchQuoteRequest = CreateQuoteRequest;
+
+export interface QuoteItem {
+  readonly id: string;
+  readonly quote_id: string;
+  readonly sort_order: number;
+  readonly product_id: string | null;
+  readonly product_variant_id: string | null;
+  readonly category_name_snapshot: string;
+  readonly product_name_snapshot: string;
+  readonly variant_name_snapshot: string | null;
+  readonly description_snapshot: string | null;
+  readonly quantity: number;
+  readonly listed_unit_price_minor: number;
+  readonly applied_unit_price_minor: number;
+  readonly quantity_discount_per_unit_minor: number;
+  readonly manual_line_discount_minor: number;
+  readonly gross_minor: number;
+  readonly quantity_discount_total_minor: number;
+  readonly manual_line_discount_total_minor: number;
+  readonly allocated_general_discount_minor: number;
+  readonly taxable_minor: number;
+  readonly tax_minor: number;
+  readonly line_total_minor: number;
+  readonly is_custom: boolean;
+  readonly created_at: string;
+}
+
+export interface QuoteSummary {
+  readonly id: string;
+  readonly document_number: string;
+  readonly status: QuoteStatus;
+  readonly currency: "USD";
+  readonly business_date: string;
+  readonly items_subtotal_minor: number;
+  readonly general_discount_minor: number;
+  readonly tax_minor: number;
+  readonly total_minor: number;
+  readonly revision: number;
+  readonly created_by: string;
+  readonly updated_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly item_count: number;
+}
+
+export interface Quote extends QuoteSummary {
+  readonly expires_at: string | null;
+  readonly customer_id: string | null;
+  readonly customer_name_snapshot: string;
+  readonly contact_phone_snapshot: string | null;
+  readonly contact_email_snapshot: string | null;
+  readonly document_snapshot: string | null;
+  readonly address_snapshot: string | null;
+  readonly tax_enabled: boolean;
+  readonly tax_rate_basis_points: number;
+  readonly payment_terms_snapshot: string | null;
+  readonly delivery_terms_snapshot: string | null;
+  readonly conditions_snapshot: string | null;
+  readonly notes: string | null;
+  readonly converted_order_id: string | null;
+  readonly closed_at: string | null;
+  readonly close_reason: string | null;
+  readonly items: readonly QuoteItem[];
+}
+
+export interface QuoteListResponse {
+  readonly quotes: readonly QuoteSummary[];
+  readonly request_id: string;
+}
+
+export interface QuoteResponse {
+  readonly quote: Quote;
+  readonly request_id: string;
+}
+
+export interface CloseQuoteRequest {
+  readonly reason?: string | null;
+}
+
 export type ApiErrorCode =
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
@@ -546,6 +688,7 @@ export type ApiErrorCode =
   | "PRECONDITION_REQUIRED"
   | "IDEMPOTENCY_CONFLICT"
   | "REVISION_CONFLICT"
+  | "INVALID_TRANSITION"
   | "SERVICE_UNAVAILABLE"
   | "INTERNAL";
 
@@ -926,6 +1069,396 @@ export function isMarketingCampaignResponse(value: unknown): value is MarketingC
     hasOnlyKeys(candidate, ["campaign", "request_id"]) &&
     typeof candidate.request_id === "string" &&
     isMarketingCampaign(candidate.campaign)
+  );
+}
+
+function isQuoteStatus(value: unknown): value is QuoteStatus {
+  return value === "open" || value === "converted" || value === "closed";
+}
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, day ?? 0));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === (month ?? 0) - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function isQuoteText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= limit;
+}
+
+function isOptionalQuoteText(value: unknown, limit: number): boolean {
+  return value === undefined || value === null || isQuoteText(value, limit);
+}
+
+function isQuoteItemInput(value: unknown): value is QuoteItemInput {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, [
+      "sort_order",
+      "product_id",
+      "product_variant_id",
+      "category_name_snapshot",
+      "product_name_snapshot",
+      "variant_name_snapshot",
+      "description_snapshot",
+      "quantity",
+      "listed_unit_price_minor",
+      "applied_unit_price_minor",
+      "quantity_discount_per_unit_minor",
+      "manual_line_discount_minor",
+      "is_custom",
+    ]) ||
+    !isNonNullableInteger(candidate.sort_order, 0) ||
+    !isNonNullableInteger(candidate.quantity, 1) ||
+    (candidate.product_id !== undefined &&
+      candidate.product_id !== null &&
+      !isQuoteText(candidate.product_id, 120)) ||
+    (candidate.product_variant_id !== undefined &&
+      candidate.product_variant_id !== null &&
+      !isQuoteText(candidate.product_variant_id, 120)) ||
+    !isOptionalQuoteText(
+      candidate.category_name_snapshot,
+      QUOTE_STRING_LIMITS.category_name_snapshot,
+    ) ||
+    !isOptionalQuoteText(
+      candidate.product_name_snapshot,
+      QUOTE_STRING_LIMITS.product_name_snapshot,
+    ) ||
+    !isOptionalQuoteText(
+      candidate.variant_name_snapshot,
+      QUOTE_STRING_LIMITS.variant_name_snapshot,
+    ) ||
+    !isOptionalQuoteText(
+      candidate.description_snapshot,
+      QUOTE_STRING_LIMITS.description_snapshot,
+    ) ||
+    !isOptionalNonNegativeInteger(candidate.listed_unit_price_minor) ||
+    !isOptionalNonNegativeInteger(candidate.applied_unit_price_minor) ||
+    !isOptionalNonNegativeInteger(candidate.quantity_discount_per_unit_minor) ||
+    !isOptionalNonNegativeInteger(candidate.manual_line_discount_minor) ||
+    (candidate.is_custom !== undefined && typeof candidate.is_custom !== "boolean")
+  ) {
+    return false;
+  }
+  if (candidate.is_custom === true) {
+    return (
+      (candidate.product_id === undefined || candidate.product_id === null) &&
+      (candidate.product_variant_id === undefined || candidate.product_variant_id === null) &&
+      isQuoteText(candidate.category_name_snapshot, QUOTE_STRING_LIMITS.category_name_snapshot) &&
+      isQuoteText(candidate.product_name_snapshot, QUOTE_STRING_LIMITS.product_name_snapshot) &&
+      isNonNegativeInteger(candidate.listed_unit_price_minor)
+    );
+  }
+  return isQuoteText(candidate.product_id, 120);
+}
+
+function isOptionalNonNegativeInteger(value: unknown): boolean {
+  return value === undefined || isNonNegativeInteger(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isQuoteRequestLike(value: unknown): value is CreateQuoteRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, [
+      "currency",
+      "business_date",
+      "expires_at",
+      "customer_id",
+      "customer_name_snapshot",
+      "contact_phone_snapshot",
+      "contact_email_snapshot",
+      "document_snapshot",
+      "address_snapshot",
+      "payment_terms_snapshot",
+      "delivery_terms_snapshot",
+      "conditions_snapshot",
+      "notes",
+      "general_discount_minor",
+      "tax_enabled",
+      "tax_rate_basis_points",
+      "items",
+    ]) ||
+    candidate.currency !== "USD" ||
+    !isCalendarDate(candidate.business_date) ||
+    !isOptionalCalendarDate(candidate.expires_at) ||
+    (candidate.customer_id !== undefined &&
+      candidate.customer_id !== null &&
+      !isQuoteText(candidate.customer_id, 120)) ||
+    !isOptionalQuoteText(
+      candidate.customer_name_snapshot,
+      QUOTE_STRING_LIMITS.customer_name_snapshot,
+    ) ||
+    !isOptionalQuoteText(
+      candidate.contact_phone_snapshot,
+      QUOTE_STRING_LIMITS.contact_phone_snapshot,
+    ) ||
+    !isOptionalQuoteText(
+      candidate.contact_email_snapshot,
+      QUOTE_STRING_LIMITS.contact_email_snapshot,
+    ) ||
+    !isOptionalQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot) ||
+    !isOptionalQuoteText(candidate.address_snapshot, QUOTE_STRING_LIMITS.address_snapshot) ||
+    !isOptionalQuoteText(candidate.payment_terms_snapshot, 1000) ||
+    !isOptionalQuoteText(candidate.delivery_terms_snapshot, 1000) ||
+    !isOptionalQuoteText(candidate.conditions_snapshot, 5000) ||
+    !isOptionalQuoteText(candidate.notes, QUOTE_STRING_LIMITS.notes) ||
+    !isNonNegativeInteger(candidate.general_discount_minor) ||
+    typeof candidate.tax_enabled !== "boolean" ||
+    !isNonNegativeInteger(candidate.tax_rate_basis_points) ||
+    Number(candidate.tax_rate_basis_points) > 10_000 ||
+    !Array.isArray(candidate.items) ||
+    candidate.items.length === 0 ||
+    !candidate.items.every(isQuoteItemInput)
+  ) {
+    return false;
+  }
+  const items = candidate.items as readonly QuoteItemInput[];
+  if (new Set(items.map((item) => item.sort_order)).size !== items.length) return false;
+  if (candidate.customer_id === undefined || candidate.customer_id === null) {
+    const name = candidate.customer_name_snapshot;
+    const phone = candidate.contact_phone_snapshot;
+    const email = candidate.contact_email_snapshot;
+    if (
+      !isQuoteText(name, QUOTE_STRING_LIMITS.customer_name_snapshot) ||
+      (email !== undefined && email !== null && !isEmail(String(email))) ||
+      (!isQuoteText(phone, QUOTE_STRING_LIMITS.contact_phone_snapshot) &&
+        !isEmail(String(email ?? "")))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isOptionalCalendarDate(value: unknown): boolean {
+  return value === undefined || value === null || isCalendarDate(value);
+}
+
+export function isCreateQuoteRequest(value: unknown): value is CreateQuoteRequest {
+  return isQuoteRequestLike(value);
+}
+
+export function isPatchQuoteRequest(value: unknown): value is PatchQuoteRequest {
+  return isQuoteRequestLike(value);
+}
+
+export function isQuoteItem(value: unknown): value is QuoteItem {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "quote_id",
+      "sort_order",
+      "product_id",
+      "product_variant_id",
+      "category_name_snapshot",
+      "product_name_snapshot",
+      "variant_name_snapshot",
+      "description_snapshot",
+      "quantity",
+      "listed_unit_price_minor",
+      "applied_unit_price_minor",
+      "quantity_discount_per_unit_minor",
+      "manual_line_discount_minor",
+      "gross_minor",
+      "quantity_discount_total_minor",
+      "manual_line_discount_total_minor",
+      "allocated_general_discount_minor",
+      "taxable_minor",
+      "tax_minor",
+      "line_total_minor",
+      "is_custom",
+      "created_at",
+    ]) &&
+    isQuoteText(candidate.id, 120) &&
+    isQuoteText(candidate.quote_id, 120) &&
+    isNonNullableInteger(candidate.sort_order, 0) &&
+    (candidate.product_id === null || isQuoteText(candidate.product_id, 120)) &&
+    (candidate.product_variant_id === null || isQuoteText(candidate.product_variant_id, 120)) &&
+    isQuoteText(candidate.category_name_snapshot, QUOTE_STRING_LIMITS.category_name_snapshot) &&
+    isQuoteText(candidate.product_name_snapshot, QUOTE_STRING_LIMITS.product_name_snapshot) &&
+    (candidate.variant_name_snapshot === null ||
+      isQuoteText(candidate.variant_name_snapshot, QUOTE_STRING_LIMITS.variant_name_snapshot)) &&
+    (candidate.description_snapshot === null ||
+      isQuoteText(candidate.description_snapshot, QUOTE_STRING_LIMITS.description_snapshot)) &&
+    isNonNullableInteger(candidate.quantity, 1) &&
+    isNonNegativeInteger(candidate.listed_unit_price_minor) &&
+    isNonNegativeInteger(candidate.applied_unit_price_minor) &&
+    isNonNegativeInteger(candidate.quantity_discount_per_unit_minor) &&
+    isNonNegativeInteger(candidate.manual_line_discount_minor) &&
+    isNonNegativeInteger(candidate.gross_minor) &&
+    isNonNegativeInteger(candidate.quantity_discount_total_minor) &&
+    isNonNegativeInteger(candidate.manual_line_discount_total_minor) &&
+    isNonNegativeInteger(candidate.allocated_general_discount_minor) &&
+    isNonNegativeInteger(candidate.taxable_minor) &&
+    isNonNegativeInteger(candidate.tax_minor) &&
+    isNonNegativeInteger(candidate.line_total_minor) &&
+    typeof candidate.is_custom === "boolean" &&
+    typeof candidate.created_at === "string"
+  );
+}
+
+export function isQuoteSummary(value: unknown): value is QuoteSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "document_number",
+      "status",
+      "currency",
+      "business_date",
+      "items_subtotal_minor",
+      "general_discount_minor",
+      "tax_minor",
+      "total_minor",
+      "revision",
+      "created_by",
+      "updated_by",
+      "created_at",
+      "updated_at",
+      "item_count",
+    ]) &&
+    isQuoteText(candidate.id, 120) &&
+    isQuoteText(candidate.document_number, 120) &&
+    isQuoteStatus(candidate.status) &&
+    candidate.currency === "USD" &&
+    isCalendarDate(candidate.business_date) &&
+    isNonNegativeInteger(candidate.items_subtotal_minor) &&
+    isNonNegativeInteger(candidate.general_discount_minor) &&
+    isNonNegativeInteger(candidate.tax_minor) &&
+    isNonNegativeInteger(candidate.total_minor) &&
+    isNonNullableInteger(candidate.revision, 1) &&
+    isQuoteText(candidate.created_by, 120) &&
+    isQuoteText(candidate.updated_by, 120) &&
+    typeof candidate.created_at === "string" &&
+    typeof candidate.updated_at === "string" &&
+    isNonNegativeInteger(candidate.item_count)
+  );
+}
+
+export function isQuote(value: unknown): value is Quote {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const summaryKeys = [
+    "id",
+    "document_number",
+    "status",
+    "currency",
+    "business_date",
+    "items_subtotal_minor",
+    "general_discount_minor",
+    "tax_minor",
+    "total_minor",
+    "revision",
+    "created_by",
+    "updated_by",
+    "created_at",
+    "updated_at",
+    "item_count",
+  ];
+  if (
+    !hasOnlyKeys(candidate, [
+      ...summaryKeys,
+      "expires_at",
+      "customer_id",
+      "customer_name_snapshot",
+      "contact_phone_snapshot",
+      "contact_email_snapshot",
+      "document_snapshot",
+      "address_snapshot",
+      "tax_enabled",
+      "tax_rate_basis_points",
+      "payment_terms_snapshot",
+      "delivery_terms_snapshot",
+      "conditions_snapshot",
+      "notes",
+      "converted_order_id",
+      "closed_at",
+      "close_reason",
+      "items",
+    ])
+  )
+    return false;
+  const summary = Object.fromEntries(summaryKeys.map((key) => [key, candidate[key]]));
+  return (
+    isQuoteSummary(summary) &&
+    (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
+    (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
+    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.contact_phone_snapshot === null ||
+      isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
+    (candidate.contact_email_snapshot === null ||
+      isEmail(String(candidate.contact_email_snapshot))) &&
+    (candidate.contact_phone_snapshot !== null || candidate.contact_email_snapshot !== null) &&
+    (candidate.document_snapshot === null ||
+      isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
+    (candidate.address_snapshot === null ||
+      isQuoteText(candidate.address_snapshot, QUOTE_STRING_LIMITS.address_snapshot)) &&
+    typeof candidate.tax_enabled === "boolean" &&
+    isNonNegativeInteger(candidate.tax_rate_basis_points) &&
+    Number(candidate.tax_rate_basis_points) <= 10_000 &&
+    (candidate.payment_terms_snapshot === null ||
+      typeof candidate.payment_terms_snapshot === "string") &&
+    (candidate.delivery_terms_snapshot === null ||
+      typeof candidate.delivery_terms_snapshot === "string") &&
+    (candidate.conditions_snapshot === null || typeof candidate.conditions_snapshot === "string") &&
+    (candidate.notes === null || isQuoteText(candidate.notes, QUOTE_STRING_LIMITS.notes)) &&
+    (candidate.converted_order_id === null || isQuoteText(candidate.converted_order_id, 120)) &&
+    (candidate.closed_at === null || typeof candidate.closed_at === "string") &&
+    (candidate.close_reason === null || isQuoteText(candidate.close_reason, 1000)) &&
+    Array.isArray(candidate.items) &&
+    candidate.items.length > 0 &&
+    candidate.items.every(isQuoteItem) &&
+    candidate.item_count === candidate.items.length &&
+    ((candidate.status === "closed" && candidate.closed_at !== null) ||
+      (candidate.status !== "closed" && candidate.closed_at === null)) &&
+    ((candidate.status === "converted" && candidate.converted_order_id !== null) ||
+      (candidate.status !== "converted" && candidate.converted_order_id === null))
+  );
+}
+
+export function isQuoteListResponse(value: unknown): value is QuoteListResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["quotes", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.quotes) &&
+    candidate.quotes.every(isQuoteSummary)
+  );
+}
+
+export function isQuoteResponse(value: unknown): value is QuoteResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["quote", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isQuote(candidate.quote)
+  );
+}
+
+export function isCloseQuoteRequest(value: unknown): value is CloseQuoteRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["reason"]) &&
+    (candidate.reason === undefined ||
+      candidate.reason === null ||
+      isQuoteText(candidate.reason, 1000))
   );
 }
 
