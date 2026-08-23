@@ -167,9 +167,9 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-A1e, despliegue aprobado y smoke autenticado
-de Cotizaciones en staging. No incluye conversión a pedido, PDF, adjuntos ni
-imágenes y requiere autorización separada antes de desplegar.
+**Siguiente corte propuesto:** F5-A1f, microcorte de accesibilidad y formato de
+Cotizaciones; después F5-B1, núcleo persistente de Pedidos y conversión
+idempotente. F5-A1f solo corrige landmark anidado, diálogo y ceros monetarios.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -194,11 +194,25 @@ imágenes y requiere autorización separada antes de desplegar.
   error, vacío, hidratación y conflicto conservan el borrador. El pipeline pasa
   314 pruebas y Luna `max` aprobó cuatro correcciones dirigidas. Evidencia en
   `docs/verification/2026-08-22-f5a1d-quotes-ui.md`.
+- [x] F5-A1e desplegado y verificado en staging: migración `0013`, lista, alta,
+  recarga, detalle, edición, cierre, reapertura y conflicto optimista con dos
+  editores. La cotización ficticia `00001` conserva USD 21.00 y revisión 5; el
+  intento obsoleto no sobrescribió la versión ganadora. Worker vigente:
+  `ff11f722-bd7a-4a1e-b2c4-1c4d8c72835a`. Evidencia en
+  `docs/verification/2026-08-22-f5a1e-quotes-staging.md`.
+- [ ] F5-A1f: reemplazar el `<main>` anidado del editor, completar semántica,
+  foco y Escape del diálogo de cierre, y reservar `Gratis` para precios cero;
+  descuentos e IVA cero deben mostrarse `$0.00`. Requiere cambio de código y
+  aprobación específica antes de implementarlo.
+- [ ] TODO/DECISION F4: reconciliar el checksum y la forma remota preexistente de
+  `0011_product_media.sql` antes de PRO-03/R2. No reescribir la migración
+  aplicada; proponer una migración aditiva después de inventariar ambos lados.
 
 - [x] MKT-A1d desplegado y verificado en staging: migración `0012`, lista, alta,
   edición, selección manual, conteo y conflicto de revisión. El smoke detectó y
   corrigió la normalización de filas transaccionales del adaptador Turso; la
-  versión vigente es `1508d255-ee5b-4c72-8386-28951630da54`. Evidencia en
+  versión de cierre de ese corte fue `1508d255-ee5b-4c72-8386-28951630da54`.
+  Evidencia en
   `docs/verification/2026-08-22-mkt-a1d-marketing-staging.md`. Proveedor, envío
   y métricas permanecen fuera de alcance.
 
@@ -409,7 +423,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Parcial local: CRUD protegido, slug derivado, revisión y UI responsive; staging/auth pendiente | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Local: lista, alta/edición, detalle, cierre y reapertura integrados al API privado y responsive; staging, conversión, imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura y conflicto verificados; conversión, imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Parcial: flujo local, pago/estado y preview mock | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual, conteo y preview; staging, envío y resultados pendientes | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
@@ -443,7 +457,8 @@ Reglas de cierre transversal:
    cerró su smoke autenticado en staging. PRO-03 queda preparado para R2 sin
    guardar Base64.
 4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums.
-5. **F5, operación comercial:** cotización → pedido → pagos → documentos.
+5. **F5, operación comercial:** Cotizaciones está verificado en staging; sigue
+   pedido y conversión idempotente → pagos → documentos.
 6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
 
 No saltar a campañas, informes o migración masiva mientras no exista un CRUD
@@ -472,12 +487,18 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-A1e — smoke autenticado de Cotizaciones** como próximo cierre:
-desplegar únicamente con autorización separada y verificar lista, alta, recarga,
-edición, cierre, reapertura y conflicto con datos ficticios en staging. F5-A1a
-a F5-A1d están cerrados localmente. Conversión a pedido, PDF, adjuntos e imágenes
-permanecen fuera. F4-A2 continúa separado porque requiere autorización de
-infraestructura R2.
+Cerrar primero **F5-A1f — accesibilidad y formato cero de Cotizaciones** como
+microcorte sin cambios de contrato ni esquema. Después preparar **F5-B1 — núcleo
+persistente de Pedidos y conversión desde Cotizaciones**. Debe definir contrato, migración aditiva,
+secuencia humana, snapshots, reglas `pending|done|delivered`, flag independiente
+`cut_requested`, edición posterior, auditoría, revisión optimista, idempotencia y
+conversión sin reescribir los snapshots de `00001`. Empezar server-side con TDD
+y datos ficticios; UI, pagos, recibo, PDF, adjuntos, R2 y despliegue quedan fuera
+hasta cerrar el contrato y obtener sus aprobaciones correspondientes.
+
+F5-A1a a F5-A1e están cerrados; Cotizaciones ya opera en staging. F4-A2 continúa
+separado porque requiere autorización de infraestructura R2 y reconciliar antes
+el drift histórico de `0011_product_media.sql`.
 
 - [x] **F3-B.2a — Contrato, migración y repositorio:** tablas `products`,
    `product_variants` y `quantity_discounts`, validadores, repositorio
