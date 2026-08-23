@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { Badge, Button, Input, useToast } from "@publiex/ui";
+import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
 import { ArrowLeft, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
 import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
-import { formatMinor } from "./quote-state";
+import { formatMinor, formatPriceMinor } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
 
@@ -21,6 +21,70 @@ function statusLabel(status: Quote["status"]): string {
 
 function statusTone(status: Quote["status"]): "warning" | "success" | "neutral" {
   return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
+}
+
+export interface QuoteCloseDialogProps {
+  readonly open: boolean;
+  readonly reason: string;
+  readonly saving: boolean;
+  readonly onReasonChange: (reason: string) => void;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}
+
+function restoreQuoteCloseFocus(fallbackId?: string): void {
+  if (typeof document === "undefined") return;
+  const restore = () => {
+    const target =
+      document.getElementById("quote-close-trigger") ??
+      (fallbackId ? document.getElementById(fallbackId) : null);
+    target?.focus();
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(restore);
+  else restore();
+}
+
+export function QuoteCloseDialog({
+  open,
+  reason,
+  saving,
+  onReasonChange,
+  onClose,
+  onConfirm,
+}: QuoteCloseDialogProps) {
+  const closeDialog = () => {
+    onClose();
+    restoreQuoteCloseFocus();
+  };
+  useEffect(() => {
+    if (open) document.getElementById("close-reason")?.focus();
+  }, [open]);
+  return (
+    <Modal
+      open={open}
+      onClose={closeDialog}
+      title="Cerrar cotización"
+      footer={
+        <div className="quote-detail__close-actions">
+          <Button variant="secondary" onClick={closeDialog} disabled={saving}>
+            Cancelar
+          </Button>
+          <Button variant="danger" onClick={onConfirm} disabled={saving}>
+            {saving ? "Guardando…" : "Confirmar cierre"}
+          </Button>
+        </div>
+      }
+    >
+      <p>Esta acción conserva la cotización y permite reabrirla después.</p>
+      <Input
+        id="close-reason"
+        label="Razón (opcional)"
+        value={reason}
+        onChange={(event) => onReasonChange(event.target.value)}
+        placeholder="Ej. Cliente no confirmó"
+      />
+    </Modal>
+  );
 }
 
 export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDetailPageProps) {
@@ -49,9 +113,11 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
   }, [load]);
 
   const finishMutation = (next: Quote, message: string) => {
+    const wasClosing = closeOpen;
     setQuote(next);
     setCloseOpen(false);
     setReason("");
+    if (wasClosing) restoreQuoteCloseFocus("quote-detail-title");
     toast(message, "success");
     onChanged();
   };
@@ -131,7 +197,9 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
 
       <header className="page__header">
         <div className="page__heading">
-          <h1>{quote.document_number}</h1>
+          <h1 id="quote-detail-title" tabIndex={-1}>
+            {quote.document_number}
+          </h1>
           <p>
             {quote.business_date} · {quote.customer_name_snapshot}
           </p>
@@ -143,7 +211,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             </Button>
           ) : null}
           {quote.status === "open" ? (
-            <Button variant="danger" onClick={() => setCloseOpen(true)}>
+            <Button id="quote-close-trigger" variant="danger" onClick={() => setCloseOpen(true)}>
               <X size={15} aria-hidden="true" /> Cerrar
             </Button>
           ) : null}
@@ -155,31 +223,14 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         </div>
       </header>
 
-      {closeOpen ? (
-        <section
-          className="page__panel quote-detail__close"
-          role="dialog"
-          aria-labelledby="close-quote-title"
-        >
-          <h2 id="close-quote-title">Cerrar cotización</h2>
-          <p>Esta acción conserva la cotización y permite reabrirla después.</p>
-          <label htmlFor="close-reason">Razón (opcional)</label>
-          <Input
-            id="close-reason"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Ej. Cliente no confirmó"
-          />
-          <div className="quote-detail__close-actions">
-            <Button variant="secondary" onClick={() => setCloseOpen(false)} disabled={saving}>
-              Cancelar
-            </Button>
-            <Button variant="danger" onClick={() => void handleClose()} disabled={saving}>
-              {saving ? "Guardando…" : "Confirmar cierre"}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+      <QuoteCloseDialog
+        open={closeOpen}
+        reason={reason}
+        saving={saving}
+        onReasonChange={setReason}
+        onClose={() => setCloseOpen(false)}
+        onConfirm={() => void handleClose()}
+      />
 
       <div className="quote-detail__grid">
         <section
@@ -210,15 +261,16 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
                   </span>
                 </div>
                 <span>{item.quantity}</span>
-                <span>{formatMinor(item.applied_unit_price_minor)}</span>
+                <span>{formatPriceMinor(item.applied_unit_price_minor)}</span>
                 <span>
                   {formatMinor(
                     item.quantity_discount_total_minor +
                       item.manual_line_discount_total_minor +
                       item.allocated_general_discount_minor,
+                    { zeroLabel: "money" },
                   )}
                 </span>
-                <strong>{formatMinor(item.line_total_minor)}</strong>
+                <strong>{formatMinor(item.line_total_minor, { zeroLabel: "money" })}</strong>
               </div>
             ))}
           </div>
@@ -230,19 +282,19 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             <dl className="quote-detail__list">
               <div>
                 <dt>Subtotal</dt>
-                <dd>{formatMinor(quote.items_subtotal_minor)}</dd>
+                <dd>{formatMinor(quote.items_subtotal_minor, { zeroLabel: "money" })}</dd>
               </div>
               <div>
                 <dt>Descuento general</dt>
-                <dd>{formatMinor(quote.general_discount_minor)}</dd>
+                <dd>{formatMinor(quote.general_discount_minor, { zeroLabel: "money" })}</dd>
               </div>
               <div>
                 <dt>IVA</dt>
-                <dd>{formatMinor(quote.tax_minor)}</dd>
+                <dd>{formatMinor(quote.tax_minor, { zeroLabel: "money" })}</dd>
               </div>
               <div className="quote-detail__grand-total">
                 <dt>Total</dt>
-                <dd>{formatMinor(quote.total_minor)}</dd>
+                <dd>{formatMinor(quote.total_minor, { zeroLabel: "money" })}</dd>
               </div>
             </dl>
           </section>

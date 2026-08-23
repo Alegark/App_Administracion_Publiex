@@ -120,10 +120,17 @@ export function decimalToMinor(value: string): number {
   return minor;
 }
 
-export function formatMinor(value: number): string {
+export function formatMinor(
+  value: number,
+  options: { readonly zeroLabel?: "free" | "money" } = { zeroLabel: "money" },
+): string {
   if (!Number.isSafeInteger(value) || value < 0) return "—";
-  if (value === 0) return "Gratis";
+  if (value === 0 && options.zeroLabel === "free") return "Gratis";
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100);
+}
+
+export function formatPriceMinor(value: number): string {
+  return formatMinor(value, { zeroLabel: "free" });
 }
 
 export interface QuoteEstimate {

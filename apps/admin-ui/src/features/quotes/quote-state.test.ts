@@ -8,6 +8,8 @@ import {
   decimalToMinor,
   draftFromQuote,
   estimateQuoteTotals,
+  formatMinor,
+  formatPriceMinor,
   filterQuoteSummaries,
   isQuoteStale,
   isLatestRequest,
@@ -101,6 +103,13 @@ describe("quote state helpers", () => {
         items: [{ ...draft.items[0]!, appliedPrice: "1.001", manualDiscount: "" }],
       }),
     ).toEqual({ subtotal: 0, generalDiscount: 0, tax: 0, total: 0 });
+  });
+
+  it("distingue precio gratis de importes monetarios en cero", () => {
+    expect(formatMinor(0)).toBe("$0.00");
+    expect(formatMinor(0, { zeroLabel: "free" })).toBe("Gratis");
+    expect(formatMinor(1250)).toBe("$12.50");
+    expect(formatPriceMinor(0)).toBe("Gratis");
   });
 
   it("crea draft vacío y valida quantity/tasa IVA antes del request", () => {

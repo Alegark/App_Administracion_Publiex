@@ -13,6 +13,7 @@ import {
   draftFromQuote,
   estimateQuoteTotals,
   formatMinor,
+  formatPriceMinor,
   isLatestRequest,
   validateQuoteDraft,
   type QuoteEditorDraft,
@@ -346,7 +347,7 @@ export function QuoteEditorPage({
 
       <fieldset className="quote-editor__form" disabled={hydrating || saving}>
         <div className="quote-editor__layout">
-          <main className="quote-editor__main">
+          <div className="quote-editor__main" role="region" aria-label="Formulario de cotización">
             <section
               className="page__panel quote-editor__section"
               aria-labelledby="quote-customer-title"
@@ -558,7 +559,7 @@ export function QuoteEditorPage({
                                 )
                               }
                             >
-                              {variant.name} · {formatMinor(variant.price_minor_usd)}
+                              {variant.name} · {formatPriceMinor(variant.price_minor_usd)}
                             </Button>
                           ))}
                         </div>
@@ -686,7 +687,7 @@ export function QuoteEditorPage({
                 }
               />
             </section>
-          </main>
+          </div>
           <aside className="quote-editor__summary page__panel" aria-label="Resumen">
             <h2>Resumen</h2>
             <dl>
@@ -696,19 +697,19 @@ export function QuoteEditorPage({
               </div>
               <div>
                 <dt>Subtotal estimado</dt>
-                <dd>{formatMinor(subtotal)}</dd>
+                <dd>{formatMinor(subtotal, { zeroLabel: "money" })}</dd>
               </div>
               <div>
                 <dt>Descuento general</dt>
-                <dd>{formatMinor(generalDiscount)}</dd>
+                <dd>{formatMinor(generalDiscount, { zeroLabel: "money" })}</dd>
               </div>
               <div>
                 <dt>IVA estimado</dt>
-                <dd>{formatMinor(estimatedTax)}</dd>
+                <dd>{formatMinor(estimatedTax, { zeroLabel: "money" })}</dd>
               </div>
               <div className="quote-editor__total">
                 <dt>Total estimado</dt>
-                <dd>{formatMinor(estimatedTotal)}</dd>
+                <dd>{formatMinor(estimatedTotal, { zeroLabel: "money" })}</dd>
               </div>
             </dl>
             <p>El servidor calculará y confirmará los importes al guardar.</p>

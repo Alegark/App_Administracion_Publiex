@@ -1,7 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-22, después de cerrar los smokes autenticados de
-> F3-A Clientes y F3-B.2 Productos en staging.
+> Última revisión: 2026-08-22, después de cerrar localmente F5-A1f de
+> accesibilidad y formato monetario de Cotizaciones.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -49,9 +49,10 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local, con 314 tests, lint, formato, typecheck, builds, Wrangler dry-run,
-  escaneo del bundle y verificación de estructura aprobados. Lint conserva un
-  warning no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
+  local después de F5-A1f, con 318 tests, lint, formato, typecheck, builds,
+  Wrangler dry-run, escaneo del bundle y verificación de estructura aprobados.
+  Lint conserva únicamente el warning preexistente no bloqueante de Fast
+  Refresh en `CustomerDetailPage.tsx`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
   contrato, 4 de dominio, 17 de UI, 81 de admin-ui y 48 del Worker; total 163.
 - [x] Smoke visual local directo en 1440x900 y 393x852: Clientes carga el
@@ -167,9 +168,10 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-A1f, microcorte de accesibilidad y formato de
-Cotizaciones; después F5-B1, núcleo persistente de Pedidos y conversión
-idempotente. F5-A1f solo corrige landmark anidado, diálogo y ceros monetarios.
+**Siguiente corte propuesto:** F5-B1, núcleo persistente de Pedidos y conversión
+idempotente desde Cotizaciones. F4-A2 continúa separado y bloqueado por la
+reconciliación aditiva del drift remoto de `0011_product_media.sql` y una
+aprobación específica de infraestructura R2.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -200,10 +202,13 @@ idempotente. F5-A1f solo corrige landmark anidado, diálogo y ceros monetarios.
   intento obsoleto no sobrescribió la versión ganadora. Worker vigente:
   `ff11f722-bd7a-4a1e-b2c4-1c4d8c72835a`. Evidencia en
   `docs/verification/2026-08-22-f5a1e-quotes-staging.md`.
-- [ ] F5-A1f: reemplazar el `<main>` anidado del editor, completar semántica,
-  foco y Escape del diálogo de cierre, y reservar `Gratis` para precios cero;
-  descuentos e IVA cero deben mostrarse `$0.00`. Requiere cambio de código y
-  aprobación específica antes de implementarlo.
+- [x] F5-A1f verificado localmente: el editor conserva un único landmark
+  principal; el cierre usa diálogo modal con Escape, foco inicial y restauración
+  al cancelar o confirmar; `Gratis` queda reservado a precios cero y los
+  importes de resumen muestran `$0.00`. Las pruebas montadas usan `happy-dom`
+  solo en desarrollo. Luna `max` aprobó el diff final y la verificación
+  responsive no mostró overflow en 1440x900 ni 393x852. Evidencia en
+  `docs/verification/2026-08-22-f5a1f-quotes-accessibility.md`.
 - [ ] TODO/DECISION F4: reconciliar el checksum y la forma remota preexistente de
   `0011_product_media.sql` antes de PRO-03/R2. No reescribir la migración
   aplicada; proponer una migración aditiva después de inventariar ambos lados.
@@ -487,16 +492,16 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Cerrar primero **F5-A1f — accesibilidad y formato cero de Cotizaciones** como
-microcorte sin cambios de contrato ni esquema. Después preparar **F5-B1 — núcleo
-persistente de Pedidos y conversión desde Cotizaciones**. Debe definir contrato, migración aditiva,
+Preparar **F5-B1 — núcleo persistente de Pedidos y conversión desde
+Cotizaciones**. Debe definir contrato, migración aditiva,
 secuencia humana, snapshots, reglas `pending|done|delivered`, flag independiente
 `cut_requested`, edición posterior, auditoría, revisión optimista, idempotencia y
 conversión sin reescribir los snapshots de `00001`. Empezar server-side con TDD
 y datos ficticios; UI, pagos, recibo, PDF, adjuntos, R2 y despliegue quedan fuera
 hasta cerrar el contrato y obtener sus aprobaciones correspondientes.
 
-F5-A1a a F5-A1e están cerrados; Cotizaciones ya opera en staging. F4-A2 continúa
+F5-A1a a F5-A1f están cerrados; Cotizaciones opera en staging y F5-A1f permanece
+local hasta un despliegue aprobado. F4-A2 continúa
 separado porque requiere autorización de infraestructura R2 y reconciliar antes
 el drift histórico de `0011_product_media.sql`.
 

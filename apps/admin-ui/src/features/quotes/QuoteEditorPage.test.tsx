@@ -24,10 +24,12 @@ describe("QuoteEditorPage rendered contract", () => {
     expect(html).toContain("Descuento general");
     expect(html).toContain("IVA");
     expect(html).toContain("Resumen");
+    expect(html).toContain("$0.00");
     expect(html).not.toContain("Pago registrado");
     expect(html).not.toContain("PDF");
     expect(html).not.toContain("Imagen");
     expect(html).not.toContain("<select");
+    expect(html).not.toContain("<main");
   });
 
   it("renderiza edición identificable y conserva acciones de cancelar/guardar", () => {
