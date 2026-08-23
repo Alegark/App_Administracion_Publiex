@@ -13,6 +13,7 @@ import {
   TursoUnavailableError,
 } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+import { OrderRepository, type Order } from "./order-repository";
 
 export interface QuoteItemInput {
   readonly sort_order: number;
@@ -481,6 +482,20 @@ export class QuoteRepository {
           throw error;
         }
       },
+    );
+  }
+
+  async convertToOrder(
+    id: string,
+    actor: string,
+    requestId: string,
+    idempotencyKey?: string,
+  ): Promise<Order> {
+    return new OrderRepository(this.executor, this.clock).convertQuote(
+      id,
+      actor,
+      requestId,
+      idempotencyKey,
     );
   }
 

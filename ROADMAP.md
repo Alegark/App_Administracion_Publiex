@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-22, después de cerrar localmente F5-A1f de
+> Última revisión: 2026-08-23, después de cerrar localmente F5-B1a de
 > accesibilidad y formato monetario de Cotizaciones.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
@@ -48,8 +48,8 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
-- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-22, ejecutado en
-  local después de F5-A1f, con 318 tests, lint, formato, typecheck, builds,
+- [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-23, ejecutado en
+  local después de F5-B1a, con 326 tests, lint, formato, typecheck, builds,
   Wrangler dry-run, escaneo del bundle y verificación de estructura aprobados.
   Lint conserva únicamente el warning preexistente no bloqueante de Fast
   Refresh en `CustomerDetailPage.tsx`.
@@ -168,8 +168,9 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-B1, núcleo persistente de Pedidos y conversión
-idempotente desde Cotizaciones. F4-A2 continúa separado y bloqueado por la
+**Siguiente corte propuesto:** F5-B1b, contrato, validadores, rutas privadas y
+cliente tipado para Pedidos sobre el repositorio ya cerrado en F5-B1a. F4-A2
+continúa separado y bloqueado por la
 reconciliación aditiva del drift remoto de `0011_product_media.sql` y una
 aprobación específica de infraestructura R2.
 
@@ -209,6 +210,14 @@ aprobación específica de infraestructura R2.
   solo en desarrollo. Luna `max` aprobó el diff final y la verificación
   responsive no mostró overflow en 1440x900 ni 393x852. Evidencia en
   `docs/verification/2026-08-22-f5a1f-quotes-accessibility.md`.
+- [x] F5-B1a verificado localmente: migración aditiva `0014_orders`, secuencia
+  humana, snapshots, repositorio transaccional, revisión optimista, auditoría,
+  eventos, saldos y estados `pending|done|delivered`. `cut_requested` solo puede
+  permanecer activo en `pending`; marcar Hecho o Entregado lo limpia. La
+  conversión Cotización → Pedido es atómica e idempotente incluso ante carreras
+  concurrentes y no reescribe snapshots. El pipeline completo pasa 326 pruebas
+  y Luna `max` aprobó la corrección final. Evidencia en
+  `docs/verification/2026-08-23-f5b1a-order-repository.md`.
 - [ ] TODO/DECISION F4: reconciliar el checksum y la forma remota preexistente de
   `0011_product_media.sql` antes de PRO-03/R2. No reescribir la migración
   aplicada; proponer una migración aditiva después de inventariar ambos lados.
@@ -492,16 +501,16 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-B1 — núcleo persistente de Pedidos y conversión desde
-Cotizaciones**. Debe definir contrato, migración aditiva,
-secuencia humana, snapshots, reglas `pending|done|delivered`, flag independiente
-`cut_requested`, edición posterior, auditoría, revisión optimista, idempotencia y
-conversión sin reescribir los snapshots de `00001`. Empezar server-side con TDD
-y datos ficticios; UI, pagos, recibo, PDF, adjuntos, R2 y despliegue quedan fuera
-hasta cerrar el contrato y obtener sus aprobaciones correspondientes.
+Preparar **F5-B1b — contrato, API y cliente tipado de Pedidos**. Debe exponer
+lista, detalle, alta, edición, cambio de estado, `cut_requested` y conversión
+desde Cotizaciones mediante rutas privadas; conservar `ETag`/`If-Match`,
+`Idempotency-Key`, errores seguros y pruebas de contrato/Worker/cliente. No debe
+duplicar reglas monetarias ni de estado en React. UI, pagos, recibo, PDF,
+adjuntos, R2 y despliegue quedan fuera hasta cerrar este contrato y obtener sus
+aprobaciones correspondientes.
 
-F5-A1a a F5-A1f están cerrados; Cotizaciones opera en staging y F5-A1f permanece
-local hasta un despliegue aprobado. F4-A2 continúa
+F5-A1a a F5-A1f y F5-B1a están cerrados localmente; Cotizaciones opera en
+staging y F5-A1f/F5-B1a permanecen locales hasta un despliegue aprobado. F4-A2 continúa
 separado porque requiere autorización de infraestructura R2 y reconciliar antes
 el drift histórico de `0011_product_media.sql`.
 
