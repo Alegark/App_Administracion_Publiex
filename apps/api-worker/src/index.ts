@@ -24,6 +24,11 @@ import {
   isCloseQuoteRequest,
   isCreateQuoteRequest,
   isPatchQuoteRequest,
+  ORDERS_ENDPOINT,
+  isCreateOrderRequest,
+  isPatchOrderRequest,
+  isSetOrderStatusRequest,
+  isSetOrderCutRequestedRequest,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
@@ -37,6 +42,12 @@ import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
 import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
 import { QuoteRepository, QuoteTransitionError, QuoteValidationError } from "./quote-repository";
+import {
+  OrderConversionConflictError,
+  OrderRepository,
+  OrderTransitionError,
+  OrderValidationError,
+} from "./order-repository";
 import {
   ProductRepository,
   ProductSlugConflictError,
@@ -827,6 +838,294 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           503,
         );
       }
+    }
+
+    if (url.pathname === ORDERS_ENDPOINT || url.pathname.startsWith(`${ORDERS_ENDPOINT}/`)) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+      const clock = deps.turso?.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      };
+      const repository = new OrderRepository(executor, clock);
+      const runOrderMutation = async (
+        operation: () => Promise<import("./order-repository").Order>,
+        status = 200,
+      ): Promise<Response> => {
+        try {
+          const order = await operation();
+          return json(
+            { order, request_id: requestId },
+            { status, headers: { ETag: `"${order.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError)
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          if (error instanceof RevisionConflictError)
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "El pedido cambio antes de guardar.",
+              requestId,
+              409,
+            );
+          if (error instanceof RecordNotFoundError)
+            return errorResponse("NOT_FOUND", "El pedido solicitado no existe.", requestId, 404);
+          if (error instanceof OrderTransitionError)
+            return errorResponse("INVALID_TRANSITION", error.message, requestId, 409);
+          if (error instanceof OrderValidationError || error instanceof QuoteCalculationError)
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          if (error instanceof OrderConversionConflictError)
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La cotizacion ya fue convertida.",
+              requestId,
+              409,
+            );
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo modificar el pedido.",
+            requestId,
+            503,
+          );
+        }
+      };
+
+      if (url.pathname === ORDERS_ENDPOINT) {
+        if (request.method === "GET") {
+          try {
+            return json({ orders: await repository.list(), request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron listar los pedidos.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (request.method !== "POST")
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isCreateOrderRequest(body))
+          return errorResponse("VALIDATION_ERROR", "El pedido no es valido.", requestId, 400);
+        try {
+          const order = await repository.create(body, identity.subject, requestId, key);
+          return json(
+            { order, request_id: requestId },
+            { status: 201, headers: { ETag: `"${order.revision}"` } },
+          );
+        } catch (error) {
+          return runOrderMutation(async () => {
+            throw error;
+          });
+        }
+      }
+
+      const segments = url.pathname.slice(ORDERS_ENDPOINT.length + 1).split("/");
+      if (segments[0] === "from-quote") {
+        if (segments.length !== 2 || request.method !== "POST")
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        const quoteId = decodePathSegment(segments[1] ?? "");
+        if (!quoteId)
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es valido.",
+            requestId,
+            400,
+          );
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (
+          !body ||
+          typeof body !== "object" ||
+          Array.isArray(body) ||
+          Object.keys(body).length !== 0
+        )
+          return errorResponse("VALIDATION_ERROR", "El cuerpo debe estar vacio.", requestId, 400);
+        return runOrderMutation(
+          () => repository.convertQuote(quoteId, identity.subject, requestId, key),
+          201,
+        );
+      }
+      if (segments.length < 1 || segments.length > 2)
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id)
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      const action = segments.length === 2 ? segments[1] : undefined;
+      if (action !== undefined && action !== "status" && action !== "cut-requested")
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      if (action === undefined && request.method === "GET") {
+        try {
+          const order = await repository.get(id);
+          if (!order)
+            return errorResponse("NOT_FOUND", "El pedido solicitado no existe.", requestId, 404);
+          return json(
+            { order, request_id: requestId },
+            { headers: { ETag: `"${order.revision}"` } },
+          );
+        } catch {
+          return errorResponse("SERVICE_UNAVAILABLE", "No se pudo leer el pedido.", requestId, 503);
+        }
+      }
+      if (action === undefined && request.method === "PATCH") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined)
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isPatchOrderRequest(body))
+          return errorResponse("VALIDATION_ERROR", "El pedido no es valido.", requestId, 400);
+        const result = await runOrderMutation(async () => {
+          const idempotent = await withIdempotency(
+            executor,
+            clock,
+            `orders:${id}:patch`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision, body },
+            (transaction) =>
+              new OrderRepository(
+                {
+                  execute: transaction.execute.bind(transaction),
+                  transaction: async (callback) => callback(transaction),
+                },
+                clock,
+              ).update(id, body, expectedRevision, identity.subject, requestId),
+          );
+          return idempotent.value;
+        });
+        return result;
+      }
+      if (action !== undefined && request.method === "POST") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined)
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (action === "status" && !isSetOrderStatusRequest(body))
+          return errorResponse("VALIDATION_ERROR", "El estado no es valido.", requestId, 400);
+        if (action === "cut-requested" && !isSetOrderCutRequestedRequest(body))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La solicitud de corte no es valida.",
+            requestId,
+            400,
+          );
+        return runOrderMutation(async () => {
+          const idempotent = await withIdempotency(
+            executor,
+            clock,
+            `orders:${id}:${action}`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision, body },
+            (transaction) => {
+              const transactionalRepository = new OrderRepository(
+                {
+                  execute: transaction.execute.bind(transaction),
+                  transaction: async (callback) => callback(transaction),
+                },
+                clock,
+              );
+              return action === "status"
+                ? transactionalRepository.setStatus(
+                    id,
+                    (body as { status: "pending" | "done" | "delivered" }).status,
+                    expectedRevision,
+                    identity.subject,
+                    requestId,
+                  )
+                : transactionalRepository.setCutRequested(
+                    id,
+                    (body as { requested: boolean }).requested,
+                    expectedRevision,
+                    identity.subject,
+                    requestId,
+                  );
+            },
+          );
+          return idempotent.value;
+        });
+      }
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
     }
 
     if (url.pathname === QUOTES_ENDPOINT || url.pathname.startsWith(`${QUOTES_ENDPOINT}/`)) {

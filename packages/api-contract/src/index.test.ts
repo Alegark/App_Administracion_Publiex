@@ -49,6 +49,16 @@ import {
   isPatchQuoteRequest,
   isQuoteListResponse,
   isQuoteResponse,
+  ORDERS_ENDPOINT,
+  orderEndpoint,
+  orderActionEndpoint,
+  orderFromQuoteEndpoint,
+  isCreateOrderRequest,
+  isPatchOrderRequest,
+  isOrderListResponse,
+  isOrderResponse,
+  isSetOrderStatusRequest,
+  isSetOrderCutRequestedRequest,
 } from "./index";
 
 describe("API contract", () => {
@@ -826,6 +836,136 @@ describe("API contract", () => {
         total: 0,
         limit: 50,
         offset: Number.MAX_SAFE_INTEGER + 1,
+        request_id: "r",
+      }),
+    ).toBe(false);
+  });
+
+  it("valida contratos estrictos de pedidos y sus acciones", () => {
+    expect(ORDERS_ENDPOINT).toBe("/api/v1/orders");
+    expect(orderEndpoint("order/1")).toBe("/api/v1/orders/order%2F1");
+    expect(orderActionEndpoint("o/1", "status")).toBe("/api/v1/orders/o%2F1/status");
+    expect(orderActionEndpoint("o/1", "cut-requested")).toBe("/api/v1/orders/o%2F1/cut-requested");
+    expect(orderFromQuoteEndpoint("q/1")).toBe("/api/v1/orders/from-quote/q%2F1");
+
+    const item = {
+      sort_order: 0,
+      category_name_snapshot: "Carteles",
+      product_name_snapshot: "Personalizado",
+      quantity: 2,
+      listed_unit_price_minor: 100,
+      applied_unit_price_minor: 100,
+      is_custom: true,
+    };
+    const request = {
+      currency: "USD",
+      business_date: "2026-08-22",
+      expires_at: null,
+      customer_id: null,
+      customer_name_snapshot: "Cliente",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: null,
+      document_snapshot: null,
+      address_snapshot: null,
+      payment_terms_snapshot: null,
+      delivery_terms_snapshot: null,
+      conditions_snapshot: null,
+      notes: null,
+      general_discount_minor: 0,
+      tax_enabled: false,
+      tax_rate_basis_points: 0,
+      cut_requested: true,
+      items: [item],
+    };
+    expect(isCreateOrderRequest(request)).toBe(true);
+    expect(
+      isCreateOrderRequest({
+        ...request,
+        contact_phone_snapshot: null,
+        contact_email_snapshot: null,
+      }),
+    ).toBe(true);
+    expect(isPatchOrderRequest({ ...request, unexpected: true })).toBe(false);
+    expect(isSetOrderStatusRequest({ status: "done" })).toBe(true);
+    expect(isSetOrderStatusRequest({ status: "converted" })).toBe(false);
+    expect(isSetOrderCutRequestedRequest({ requested: true })).toBe(true);
+    expect(isSetOrderCutRequestedRequest({ requested: "yes" })).toBe(false);
+
+    const persistedItem = {
+      id: "item-1",
+      order_id: "order-1",
+      sort_order: 0,
+      product_id: null,
+      product_variant_id: null,
+      category_name_snapshot: "Carteles",
+      product_name_snapshot: "Personalizado",
+      variant_name_snapshot: null,
+      description_snapshot: null,
+      quantity: 2,
+      listed_unit_price_minor: 100,
+      applied_unit_price_minor: 100,
+      quantity_discount_per_unit_minor: 0,
+      manual_line_discount_minor: 0,
+      gross_minor: 200,
+      quantity_discount_total_minor: 0,
+      manual_line_discount_total_minor: 0,
+      allocated_general_discount_minor: 0,
+      taxable_minor: 200,
+      tax_minor: 0,
+      line_total_minor: 200,
+      is_custom: true,
+      created_at: "2026-08-22T00:00:00.000Z",
+    };
+    const summary = {
+      id: "order-1",
+      document_number: "PED-00001",
+      source_quote_id: null,
+      status: "pending",
+      cut_requested: true,
+      currency: "USD",
+      business_date: "2026-08-22",
+      items_subtotal_minor: 200,
+      general_discount_minor: 0,
+      tax_minor: 0,
+      total_minor: 200,
+      paid_minor: 0,
+      balance_minor: 200,
+      revision: 1,
+      created_by: "actor",
+      updated_by: "actor",
+      created_at: "2026-08-22T00:00:00.000Z",
+      updated_at: "2026-08-22T00:00:00.000Z",
+      item_count: 1,
+    };
+    const order = {
+      ...summary,
+      expires_at: null,
+      customer_id: null,
+      customer_name_snapshot: "Cliente",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: null,
+      document_snapshot: null,
+      address_snapshot: null,
+      tax_enabled: false,
+      tax_rate_basis_points: 0,
+      payment_terms_snapshot: null,
+      delivery_terms_snapshot: null,
+      conditions_snapshot: null,
+      notes: null,
+      items: [persistedItem],
+    };
+    expect(isOrderResponse({ order, request_id: "r" })).toBe(true);
+    expect(
+      isOrderResponse({
+        order: { ...order, contact_phone_snapshot: null, contact_email_snapshot: null },
+        request_id: "r",
+      }),
+    ).toBe(true);
+    expect(isOrderResponse({ order: { ...order, items: [] }, request_id: "r" })).toBe(false);
+    expect(isOrderListResponse({ orders: [summary], request_id: "r" })).toBe(true);
+    expect(
+      isOrderListResponse({
+        orders: [{ ...summary, customer_name_snapshot: "PII" }],
         request_id: "r",
       }),
     ).toBe(false);

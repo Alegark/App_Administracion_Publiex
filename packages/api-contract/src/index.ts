@@ -15,6 +15,7 @@ export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
 export const QUOTES_ENDPOINT = `${API_V1_PREFIX}/quotes` as const;
+export const ORDERS_ENDPOINT = `${API_V1_PREFIX}/orders` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -50,6 +51,20 @@ export function quoteEndpoint(id: string): string {
 
 export function quoteActionEndpoint(id: string, action: QuoteAction): string {
   return `${quoteEndpoint(id)}/${action}`;
+}
+
+export function orderEndpoint(id: string): string {
+  return `${ORDERS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export type OrderAction = "status" | "cut-requested";
+
+export function orderActionEndpoint(id: string, action: OrderAction): string {
+  return `${orderEndpoint(id)}/${action}`;
+}
+
+export function orderFromQuoteEndpoint(quoteId: string): string {
+  return `${ORDERS_ENDPOINT}/from-quote/${encodeURIComponent(quoteId)}`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -677,6 +692,77 @@ export interface QuoteResponse {
 
 export interface CloseQuoteRequest {
   readonly reason?: string | null;
+}
+
+export type OrderStatus = "pending" | "done" | "delivered";
+
+export type OrderItemInput = QuoteItemInput;
+
+export interface CreateOrderRequest extends CreateQuoteRequest {
+  readonly cut_requested?: boolean;
+}
+
+export type PatchOrderRequest = CreateOrderRequest;
+
+export interface OrderItem extends Omit<QuoteItem, "quote_id"> {
+  readonly order_id: string;
+}
+
+export interface OrderSummary {
+  readonly id: string;
+  readonly document_number: string;
+  readonly source_quote_id: string | null;
+  readonly status: OrderStatus;
+  readonly cut_requested: boolean;
+  readonly currency: "USD";
+  readonly business_date: string;
+  readonly items_subtotal_minor: number;
+  readonly general_discount_minor: number;
+  readonly tax_minor: number;
+  readonly total_minor: number;
+  readonly paid_minor: number;
+  readonly balance_minor: number;
+  readonly revision: number;
+  readonly created_by: string;
+  readonly updated_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly item_count: number;
+}
+
+export interface Order extends OrderSummary {
+  readonly expires_at: string | null;
+  readonly customer_id: string | null;
+  readonly customer_name_snapshot: string;
+  readonly contact_phone_snapshot: string | null;
+  readonly contact_email_snapshot: string | null;
+  readonly document_snapshot: string | null;
+  readonly address_snapshot: string | null;
+  readonly tax_enabled: boolean;
+  readonly tax_rate_basis_points: number;
+  readonly payment_terms_snapshot: string | null;
+  readonly delivery_terms_snapshot: string | null;
+  readonly conditions_snapshot: string | null;
+  readonly notes: string | null;
+  readonly items: readonly OrderItem[];
+}
+
+export interface OrderListResponse {
+  readonly orders: readonly OrderSummary[];
+  readonly request_id: string;
+}
+
+export interface OrderResponse {
+  readonly order: Order;
+  readonly request_id: string;
+}
+
+export interface SetOrderStatusRequest {
+  readonly status: OrderStatus;
+}
+
+export interface SetOrderCutRequestedRequest {
+  readonly requested: boolean;
 }
 
 export type ApiErrorCode =
@@ -1459,6 +1545,277 @@ export function isCloseQuoteRequest(value: unknown): value is CloseQuoteRequest 
     (candidate.reason === undefined ||
       candidate.reason === null ||
       isQuoteText(candidate.reason, 1000))
+  );
+}
+
+function isOrderStatus(value: unknown): value is OrderStatus {
+  return value === "pending" || value === "done" || value === "delivered";
+}
+
+function isOrderRequestLike(value: unknown): value is CreateOrderRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, [
+      "currency",
+      "business_date",
+      "expires_at",
+      "customer_id",
+      "customer_name_snapshot",
+      "contact_phone_snapshot",
+      "contact_email_snapshot",
+      "document_snapshot",
+      "address_snapshot",
+      "payment_terms_snapshot",
+      "delivery_terms_snapshot",
+      "conditions_snapshot",
+      "notes",
+      "general_discount_minor",
+      "tax_enabled",
+      "tax_rate_basis_points",
+      "cut_requested",
+      "items",
+    ])
+  )
+    return false;
+  if (candidate.cut_requested !== undefined && typeof candidate.cut_requested !== "boolean") {
+    return false;
+  }
+  const quoteLike = { ...candidate };
+  delete quoteLike.cut_requested;
+  if (
+    (quoteLike.customer_id === undefined || quoteLike.customer_id === null) &&
+    (quoteLike.contact_phone_snapshot === undefined || quoteLike.contact_phone_snapshot === null) &&
+    (quoteLike.contact_email_snapshot === undefined || quoteLike.contact_email_snapshot === null)
+  ) {
+    quoteLike.contact_phone_snapshot = "order-contact-optional";
+  }
+  return isQuoteRequestLike(quoteLike);
+}
+
+export function isCreateOrderRequest(value: unknown): value is CreateOrderRequest {
+  return isOrderRequestLike(value);
+}
+
+export function isPatchOrderRequest(value: unknown): value is PatchOrderRequest {
+  return isOrderRequestLike(value);
+}
+
+export function isSetOrderStatusRequest(value: unknown): value is SetOrderStatusRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return hasOnlyKeys(candidate, ["status"]) && isOrderStatus(candidate.status);
+}
+
+export function isSetOrderCutRequestedRequest(
+  value: unknown,
+): value is SetOrderCutRequestedRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return hasOnlyKeys(candidate, ["requested"]) && typeof candidate.requested === "boolean";
+}
+
+export function isOrderItem(value: unknown): value is OrderItem {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "order_id",
+      "sort_order",
+      "product_id",
+      "product_variant_id",
+      "category_name_snapshot",
+      "product_name_snapshot",
+      "variant_name_snapshot",
+      "description_snapshot",
+      "quantity",
+      "listed_unit_price_minor",
+      "applied_unit_price_minor",
+      "quantity_discount_per_unit_minor",
+      "manual_line_discount_minor",
+      "gross_minor",
+      "quantity_discount_total_minor",
+      "manual_line_discount_total_minor",
+      "allocated_general_discount_minor",
+      "taxable_minor",
+      "tax_minor",
+      "line_total_minor",
+      "is_custom",
+      "created_at",
+    ]) &&
+    isQuoteText(candidate.id, 120) &&
+    isQuoteText(candidate.order_id, 120) &&
+    isNonNullableInteger(candidate.sort_order, 0) &&
+    (candidate.product_id === null || isQuoteText(candidate.product_id, 120)) &&
+    (candidate.product_variant_id === null || isQuoteText(candidate.product_variant_id, 120)) &&
+    isQuoteText(candidate.category_name_snapshot, QUOTE_STRING_LIMITS.category_name_snapshot) &&
+    isQuoteText(candidate.product_name_snapshot, QUOTE_STRING_LIMITS.product_name_snapshot) &&
+    (candidate.variant_name_snapshot === null ||
+      isQuoteText(candidate.variant_name_snapshot, QUOTE_STRING_LIMITS.variant_name_snapshot)) &&
+    (candidate.description_snapshot === null ||
+      isQuoteText(candidate.description_snapshot, QUOTE_STRING_LIMITS.description_snapshot)) &&
+    isNonNullableInteger(candidate.quantity, 1) &&
+    isNonNegativeInteger(candidate.listed_unit_price_minor) &&
+    isNonNegativeInteger(candidate.applied_unit_price_minor) &&
+    isNonNegativeInteger(candidate.quantity_discount_per_unit_minor) &&
+    isNonNegativeInteger(candidate.manual_line_discount_minor) &&
+    isNonNegativeInteger(candidate.gross_minor) &&
+    isNonNegativeInteger(candidate.quantity_discount_total_minor) &&
+    isNonNegativeInteger(candidate.manual_line_discount_total_minor) &&
+    isNonNegativeInteger(candidate.allocated_general_discount_minor) &&
+    isNonNegativeInteger(candidate.taxable_minor) &&
+    isNonNegativeInteger(candidate.tax_minor) &&
+    isNonNegativeInteger(candidate.line_total_minor) &&
+    typeof candidate.is_custom === "boolean" &&
+    typeof candidate.created_at === "string"
+  );
+}
+
+function isOrderSummaryValue(value: unknown): value is OrderSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "id",
+      "document_number",
+      "source_quote_id",
+      "status",
+      "cut_requested",
+      "currency",
+      "business_date",
+      "items_subtotal_minor",
+      "general_discount_minor",
+      "tax_minor",
+      "total_minor",
+      "paid_minor",
+      "balance_minor",
+      "revision",
+      "created_by",
+      "updated_by",
+      "created_at",
+      "updated_at",
+      "item_count",
+    ]) &&
+    isQuoteText(candidate.id, 120) &&
+    isQuoteText(candidate.document_number, 120) &&
+    (candidate.source_quote_id === null || isQuoteText(candidate.source_quote_id, 120)) &&
+    isOrderStatus(candidate.status) &&
+    typeof candidate.cut_requested === "boolean" &&
+    (candidate.status === "pending" || candidate.cut_requested === false) &&
+    candidate.currency === "USD" &&
+    isCalendarDate(candidate.business_date) &&
+    isNonNegativeInteger(candidate.items_subtotal_minor) &&
+    isNonNegativeInteger(candidate.general_discount_minor) &&
+    isNonNegativeInteger(candidate.tax_minor) &&
+    isNonNegativeInteger(candidate.total_minor) &&
+    isNonNegativeInteger(candidate.paid_minor) &&
+    isNonNegativeInteger(candidate.balance_minor) &&
+    isNonNullableInteger(candidate.revision, 1) &&
+    isQuoteText(candidate.created_by, 120) &&
+    isQuoteText(candidate.updated_by, 120) &&
+    typeof candidate.created_at === "string" &&
+    typeof candidate.updated_at === "string" &&
+    isNonNegativeInteger(candidate.item_count)
+  );
+}
+
+export function isOrderSummary(value: unknown): value is OrderSummary {
+  return isOrderSummaryValue(value);
+}
+
+export function isOrder(value: unknown): value is Order {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  const summaryKeys = [
+    "id",
+    "document_number",
+    "source_quote_id",
+    "status",
+    "cut_requested",
+    "currency",
+    "business_date",
+    "items_subtotal_minor",
+    "general_discount_minor",
+    "tax_minor",
+    "total_minor",
+    "paid_minor",
+    "balance_minor",
+    "revision",
+    "created_by",
+    "updated_by",
+    "created_at",
+    "updated_at",
+    "item_count",
+  ];
+  if (
+    !hasOnlyKeys(candidate, [
+      ...summaryKeys,
+      "expires_at",
+      "customer_id",
+      "customer_name_snapshot",
+      "contact_phone_snapshot",
+      "contact_email_snapshot",
+      "document_snapshot",
+      "address_snapshot",
+      "tax_enabled",
+      "tax_rate_basis_points",
+      "payment_terms_snapshot",
+      "delivery_terms_snapshot",
+      "conditions_snapshot",
+      "notes",
+      "items",
+    ])
+  )
+    return false;
+  const summary = Object.fromEntries(summaryKeys.map((key) => [key, candidate[key]]));
+  return (
+    isOrderSummaryValue(summary) &&
+    (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
+    (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
+    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.contact_phone_snapshot === null ||
+      isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
+    (candidate.contact_email_snapshot === null ||
+      isEmail(String(candidate.contact_email_snapshot))) &&
+    (candidate.document_snapshot === null ||
+      isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
+    (candidate.address_snapshot === null ||
+      isQuoteText(candidate.address_snapshot, QUOTE_STRING_LIMITS.address_snapshot)) &&
+    typeof candidate.tax_enabled === "boolean" &&
+    isNonNegativeInteger(candidate.tax_rate_basis_points) &&
+    candidate.tax_rate_basis_points <= 10_000 &&
+    (candidate.payment_terms_snapshot === null ||
+      typeof candidate.payment_terms_snapshot === "string") &&
+    (candidate.delivery_terms_snapshot === null ||
+      typeof candidate.delivery_terms_snapshot === "string") &&
+    (candidate.conditions_snapshot === null || typeof candidate.conditions_snapshot === "string") &&
+    (candidate.notes === null || isQuoteText(candidate.notes, QUOTE_STRING_LIMITS.notes)) &&
+    Array.isArray(candidate.items) &&
+    candidate.items.length > 0 &&
+    candidate.items.every(isOrderItem) &&
+    candidate.item_count === candidate.items.length
+  );
+}
+
+export function isOrderListResponse(value: unknown): value is OrderListResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["orders", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.orders) &&
+    candidate.orders.every(isOrderSummaryValue)
+  );
+}
+
+export function isOrderResponse(value: unknown): value is OrderResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["order", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isOrder(candidate.order)
   );
 }
 

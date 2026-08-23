@@ -1630,3 +1630,241 @@ describe("quote routes (Turso)", () => {
     expect(response.status).toBe(503);
   });
 });
+
+describe("order routes (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: { nowIso: () => "2026-08-22T00:00:00.000Z", uuid: () => crypto.randomUUID() },
+      },
+    });
+    return { handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  const input = {
+    currency: "USD",
+    business_date: "2026-08-22",
+    expires_at: null,
+    customer_id: null,
+    customer_name_snapshot: "Cliente",
+    contact_phone_snapshot: "+584121234567",
+    contact_email_snapshot: null,
+    document_snapshot: null,
+    address_snapshot: null,
+    payment_terms_snapshot: null,
+    delivery_terms_snapshot: null,
+    conditions_snapshot: null,
+    notes: null,
+    general_discount_minor: 0,
+    tax_enabled: false,
+    tax_rate_basis_points: 0,
+    cut_requested: true,
+    items: [
+      {
+        sort_order: 0,
+        category_name_snapshot: "Categoria",
+        product_name_snapshot: "Personalizado",
+        quantity: 1,
+        listed_unit_price_minor: 100,
+        applied_unit_price_minor: 100,
+        is_custom: true,
+      },
+    ],
+  };
+
+  it("protege, crea/lista/detalla y actualiza pedidos con ETag", async () => {
+    const unauthorized = await createWorkerRequestHandler()(
+      new Request("https://publiex.test/api/v1/orders"),
+    );
+    expect(unauthorized.status).toBe(401);
+
+    const { handler, token } = await setup();
+    const created = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "11111111-1111-4111-8111-111111111111",
+        },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+    expect(created.headers.get("etag")).toBe('"1"');
+    const createdBody = (await created.json()) as { order: { id: string } };
+    const id = createdBody.order.id;
+    const replay = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "11111111-1111-4111-8111-111111111111",
+        },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    expect(((await replay.json()) as { order: { id: string } }).order.id).toBe(id);
+    const conflict = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "11111111-1111-4111-8111-111111111111",
+        },
+        body: JSON.stringify({ ...input, notes: "otro" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(conflict.status).toBe(409);
+    expect(((await conflict.json()) as { error: { code: string } }).error.code).toBe(
+      "IDEMPOTENCY_CONFLICT",
+    );
+
+    const list = await handler(authorizedRequest("/api/v1/orders", token), authorizedEnv());
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { orders: Array<Record<string, unknown>> };
+    expect(listBody.orders[0]).not.toHaveProperty("customer_name_snapshot");
+
+    const detail = await handler(
+      authorizedRequest(`/api/v1/orders/${encodeURIComponent(id)}`, token),
+      authorizedEnv(),
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.headers.get("etag")).toBe('"1"');
+
+    const updated = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "22222222-2222-4222-8222-222222222222",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ ...input, notes: "Nota" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get("etag")).toBe('"2"');
+  });
+
+  it("ejecuta acciones, conversion y errores uniformes", async () => {
+    const { handler, token } = await setup();
+    const created = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333",
+        },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    const id = ((await created.json()) as { order: { id: string } }).order.id;
+    const status = await handler(
+      authorizedRequest(`/api/v1/orders/${id}/status`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "44444444-4444-4444-8444-444444444444",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ status: "done" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(status.status).toBe(200);
+    expect(status.headers.get("etag")).toBe('"2"');
+
+    const cutConflict = await handler(
+      authorizedRequest(`/api/v1/orders/${id}/cut-requested`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "55555555-5555-4555-8555-555555555555",
+          "If-Match": '"2"',
+        },
+        body: JSON.stringify({ requested: true }),
+      }),
+      authorizedEnv(),
+    );
+    expect(cutConflict.status).toBe(409);
+    expect(((await cutConflict.json()) as { error: { code: string } }).error.code).toBe(
+      "INVALID_TRANSITION",
+    );
+
+    const quote = await handler(
+      authorizedRequest("/api/v1/quotes", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "66666666-6666-4666-8666-666666666666",
+        },
+        body: JSON.stringify({ ...input, cut_requested: undefined }),
+      }),
+      authorizedEnv(),
+    );
+    expect(quote.status).toBe(201);
+    const quoteId = ((await quote.json()) as { quote: { id: string } }).quote.id;
+    const arrayBody = await handler(
+      authorizedRequest(`/api/v1/orders/from-quote/${encodeURIComponent(quoteId)}`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "99999999-9999-4999-8999-999999999999",
+        },
+        body: "[]",
+      }),
+      authorizedEnv(),
+    );
+    expect(arrayBody.status).toBe(400);
+    expect(((await arrayBody.json()) as { error: { code: string } }).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+    const converted = await handler(
+      authorizedRequest(`/api/v1/orders/from-quote/${encodeURIComponent(quoteId)}`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+        },
+        body: "{}",
+      }),
+      authorizedEnv(),
+    );
+    expect(converted.status).toBe(201);
+    expect(converted.headers.get("etag")).toBe('"1"');
+
+    const missingIfMatch = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, {
+        method: "PATCH",
+        headers: { "Idempotency-Key": "88888888-8888-4888-8888-888888888888" },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(missingIfMatch.status).toBe(428);
+  });
+});
