@@ -47,6 +47,10 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   Codex conserva integración final y despliegues aprobados.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
+- [x] Staging actualizado al commit exacto `833958e` el 2026-08-23; versión
+  Worker `ae19d4f4-50d6-4720-b164-2ed661bc04e8`. El smoke autenticado confirmó
+  F5-A1f y CRUD de Categorías. Evidencia en
+  `docs/verification/2026-08-23-f5a1f-categories-staging.md`.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-23, ejecutado en
   local después de F5-B1a, con 326 tests, lint, formato, typecheck, builds,
@@ -210,6 +214,11 @@ aprobación específica de infraestructura R2.
   solo en desarrollo. Luna `max` aprobó el diff final y la verificación
   responsive no mostró overflow en 1440x900 ni 393x852. Evidencia en
   `docs/verification/2026-08-22-f5a1f-quotes-accessibility.md`.
+- [x] F5-A1f desplegado en staging mediante el commit exacto `833958e`. La
+  sesión autenticada cargó la cotización real de smoke y Categorías permitió
+  leer, crear, editar, recargar y desactivar una categoría ficticia. Versión
+  Worker `ae19d4f4-50d6-4720-b164-2ed661bc04e8`; evidencia en
+  `docs/verification/2026-08-23-f5a1f-categories-staging.md`.
 - [x] F5-B1a verificado localmente: migración aditiva `0014_orders`, secuencia
   humana, snapshots, repositorio transaccional, revisión optimista, auditoría,
   eventos, saldos y estados `pending|done|delivered`. `cut_requested` solo puede
@@ -509,8 +518,8 @@ duplicar reglas monetarias ni de estado en React. UI, pagos, recibo, PDF,
 adjuntos, R2 y despliegue quedan fuera hasta cerrar este contrato y obtener sus
 aprobaciones correspondientes.
 
-F5-A1a a F5-A1f y F5-B1a están cerrados localmente; Cotizaciones opera en
-staging y F5-A1f/F5-B1a permanecen locales hasta un despliegue aprobado. F4-A2 continúa
+F5-A1a a F5-A1f están cerrados y operan en staging; F5-B1a está cerrado
+localmente y permanece sin despliegue. F4-A2 continúa
 separado porque requiere autorización de infraestructura R2 y reconciliar antes
 el drift histórico de `0011_product_media.sql`.
 
