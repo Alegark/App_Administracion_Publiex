@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-23, después de cerrar localmente F5-B1b de
+> Última revisión: 2026-08-23, después de cerrar localmente F5-B1c de
 > accesibilidad y formato monetario de Cotizaciones.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
@@ -53,7 +53,7 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   `docs/verification/2026-08-23-f5a1f-categories-staging.md`.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-23, ejecutado en
-  local después de F5-B1b, con 332 tests, lint, formato, typecheck, builds,
+  local después de F5-B1c, con 341 tests, lint, formato, typecheck, builds,
   Wrangler dry-run, escaneo del bundle y verificación de estructura aprobados.
   Lint conserva únicamente el warning preexistente no bloqueante de Fast
   Refresh en `CustomerDetailPage.tsx`.
@@ -172,8 +172,10 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-B1c, lista, detalle y editor responsive de
-Pedidos sobre el contrato y cliente ya cerrados en F5-B1b. F4-A2
+**Siguiente corte propuesto:** F5-B1d, aplicar la migración aditiva
+`0014_orders` y desplegar F5-B1a/F5-B1b/F5-B1c en staging, seguido por un smoke
+autenticado de alta, edición, estados, corte solicitado y conversión desde
+Cotizaciones con datos ficticios. Requiere aprobación separada. F4-A2
 continúa separado y bloqueado por la
 reconciliación aditiva del drift remoto de `0011_product_media.sql` y una
 aprobación específica de infraestructura R2.
@@ -235,9 +237,19 @@ aprobación específica de infraestructura R2.
   aprobó el diff después de corregir el rechazo de arrays en el cuerpo vacío de
   conversión. Evidencia en
   `docs/verification/2026-08-23-f5b1b-order-api-client.md`.
+- [x] F5-B1c verificado localmente: lista, detalle y editor responsive consumen
+  la API persistente de Pedidos; cubren carga/error/vacío, alta, edición,
+  estados, `cut_requested`, conflicto de revisión y conversión desde
+  Cotizaciones. Precio cero se presenta `Gratis`, cantidades inválidas no se
+  envían y los guards asíncronos funcionan bajo React Strict Mode. El pipeline
+  completo pasa 341 pruebas y Luna `max` aprobó el diff final. Evidencia en
+  `docs/verification/2026-08-23-f5b1c-orders-ui.md`.
 - [ ] TODO/DECISION F4: reconciliar el checksum y la forma remota preexistente de
   `0011_product_media.sql` antes de PRO-03/R2. No reescribir la migración
   aplicada; proponer una migración aditiva después de inventariar ambos lados.
+  La consulta de solo lectura del 2026-08-23 confirmó además que R2 no está
+  habilitado en la cuenta personal de staging (`10042`); no se creó ni activó
+  ningún recurso.
 
 - [x] MKT-A1d desplegado y verificado en staging: migración `0012`, lista, alta,
   edición, selección manual, conteo y conflicto de revisión. El smoke detectó y
@@ -518,15 +530,15 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-B1c — lista, detalle y editor responsive de Pedidos**. Debe
-reemplazar los datos mock por `orders-api`, cubrir carga/error/vacío, alta,
-edición, estados `pending|done|delivered`, `cut_requested`, conflicto de
-revisión y conversión desde Cotizaciones. La UI no duplica reglas monetarias ni
-de estado; usa tablas uniformes en escritorio y tarjetas compactas en móvil
-según `STYLE.md`. Pagos, recibo, PDF, adjuntos, R2 y despliegue quedan fuera
-hasta cerrar este corte y obtener sus aprobaciones correspondientes.
+Preparar **F5-B1d — migración, despliegue y smoke de Pedidos en staging**.
+Debe aplicar de forma aditiva `0014_orders`, desplegar el mismo commit que
+contiene F5-B1a/F5-B1b/F5-B1c y verificar con datos ficticios alta, edición,
+recarga, estados `pending|done|delivered`, `cut_requested`, conflicto de
+revisión y conversión idempotente desde Cotizaciones. No incluye producción,
+pagos, recibo, PDF, adjuntos, R2, Supabase ni web pública. Requiere aprobación
+específica antes de modificar Turso o Cloudflare staging.
 
-F5-A1a a F5-A1f están cerrados y operan en staging; F5-B1a/F5-B1b están
+F5-A1a a F5-A1f están cerrados y operan en staging; F5-B1a/F5-B1b/F5-B1c están
 cerrados localmente y permanecen sin despliegue. F4-A2 continúa
 separado porque requiere autorización de infraestructura R2 y reconciliar antes
 el drift histórico de `0011_product_media.sql`.

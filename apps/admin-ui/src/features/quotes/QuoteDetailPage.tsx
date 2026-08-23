@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
 import { ArrowLeft, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
 import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
+import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { formatMinor, formatPriceMinor } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
@@ -95,21 +96,33 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
   const [closeOpen, setCloseOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const loadSequence = useRef(0);
+  const mounted = useRef(true);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
+    if (!mounted.current) return;
     setLoading(true);
     setError(null);
     try {
-      setQuote(await getQuote(quoteId));
+      const result = await getQuote(quoteId);
+      if (mounted.current && requestId === loadSequence.current) setQuote(result);
     } catch {
-      setError("No se pudo cargar la cotización.");
+      if (mounted.current && requestId === loadSequence.current)
+        setError("No se pudo cargar la cotización.");
     } finally {
-      setLoading(false);
+      if (mounted.current && requestId === loadSequence.current) setLoading(false);
     }
   }, [quoteId]);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
+    return () => {
+      mounted.current = false;
+      loadSequence.current += 1;
+    };
   }, [load]);
 
   const finishMutation = (next: Quote, message: string) => {
@@ -132,7 +145,8 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
       );
     } catch (value) {
       const message =
-        value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT"
+        (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
+        value.code === "REVISION_CONFLICT"
           ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
           : "No se pudo cerrar la cotización.";
       toast(message, "warning");
@@ -156,6 +170,27 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
       await load();
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConvert = async () => {
+    if (!quote) return;
+    setConverting(true);
+    try {
+      await convertQuoteToOrder(quote.id);
+      toast("Cotización convertida en pedido.", "success");
+      await load();
+      onChanged();
+    } catch (value) {
+      toast(
+        (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
+          value.code === "REVISION_CONFLICT"
+          ? "La cotización ya cambió o fue convertida. Actualiza la vista."
+          : "No se pudo convertir la cotización.",
+        "warning",
+      );
+    } finally {
+      setConverting(false);
     }
   };
 
@@ -208,6 +243,11 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
           {quote.status === "open" ? (
             <Button variant="secondary" onClick={onEdit}>
               <Pencil size={15} aria-hidden="true" /> Editar
+            </Button>
+          ) : null}
+          {quote.status === "open" ? (
+            <Button variant="secondary" onClick={() => void handleConvert()} disabled={converting}>
+              {converting ? "Convirtiendo…" : "Convertir en pedido"}
             </Button>
           ) : null}
           {quote.status === "open" ? (

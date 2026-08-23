@@ -1,281 +1,503 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Badge, Button, Checkbox, Input, SearchInput, useToast } from "@publiex/ui";
-import {
-  Image as ImageIcon,
-  Minus,
-  PackagePlus,
-  Plus,
-  Trash2,
-  Upload,
-  UserPlus,
-} from "lucide-react";
+import { Button, Checkbox, Input, SearchInput, useToast } from "@publiex/ui";
+import { ArrowLeft, Minus, PackagePlus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import type { Customer, CustomerSummary, Product, ProductSummary } from "@publiex/api-contract";
 
-import { customers } from "../customers/customers-data";
-import type { CustomerRow } from "../customers/customers-data";
-import { products } from "../products/products-data";
-import { MoneyText } from "../../app/currency";
-import { useCurrency } from "../../app/currency-utils";
+import { getCustomer, listCustomers } from "../customers/customers-api";
+import { getProduct, listProducts } from "../products/products-api";
+import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
+import { formatOrderMoney, formatOrderPrice, isValidOrderQuantity } from "./orders-data";
 import "./new-order.css";
 
 interface NewOrderPageProps {
-  mode: "pedido" | "cotizacion";
-  onBack: () => void;
-  onSaved: () => void;
+  readonly mode: "pedido";
+  readonly orderId?: string;
+  readonly onBack: () => void;
+  readonly onSaved: () => void;
 }
 
-interface OrderLine {
-  id: string;
-  name: string;
-  category: string;
-  unitPrice: number;
-  quantity: number;
-  custom: boolean;
-  image: string | null;
+interface OrderLineDraft {
+  readonly id: string;
+  readonly productId: string | null;
+  readonly variantId: string | null;
+  readonly productName: string;
+  readonly categoryName: string;
+  readonly variantName: string;
+  readonly quantity: string;
+  readonly listedPrice: string;
+  readonly appliedPrice: string;
+  readonly discount: string;
+  readonly custom: boolean;
 }
 
-type PaymentMode = "completo" | "parcial" | "ninguno";
-
-const PAYMENT_OPTIONS: Array<{ id: PaymentMode; label: string }> = [
-  { id: "completo", label: "Completo" },
-  { id: "parcial", label: "Parcial" },
-  { id: "ninguno", label: "Sin pago" },
-];
-
-const UPLOADED_IMAGES = ["foto-1", "foto-2", "foto-3"] as const;
-
-function productPrice(product: (typeof products)[number]): number {
-  if (product.price === "Gratis") {
-    return 0;
+function decimalToMinor(value: string): number {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) {
+    throw new Error("Los importes deben usar hasta dos decimales.");
   }
-  const parsed = Number.parseFloat(product.price.replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : 0;
+  const [whole = "0", cents = ""] = normalized.split(".");
+  const result = Number(`${whole}${cents.padEnd(2, "0")}`);
+  if (!Number.isSafeInteger(result)) throw new Error("El importe excede el rango permitido.");
+  return result;
 }
 
-export function NewOrderPage({ mode, onBack, onSaved }: NewOrderPageProps) {
+function minorToDecimal(value: number): string {
+  return (value / 100).toFixed(2);
+}
+
+function customerName(customer: CustomerSummary | Customer): string {
+  return customer.name?.trim() || customer.legal_name?.trim() || customer.trade_name?.trim() || "";
+}
+
+function productLine(product: ProductSummary, detail?: Product): OrderLineDraft {
+  const activeVariant = detail?.variants.find((variant) => variant.is_active) ?? null;
+  return {
+    id: crypto.randomUUID(),
+    productId: product.id,
+    variantId: activeVariant?.id ?? null,
+    productName: product.name,
+    categoryName: product.category_id,
+    variantName: activeVariant?.name ?? "",
+    quantity: "1",
+    listedPrice: minorToDecimal(activeVariant?.price_minor_usd ?? product.base_price_minor_usd),
+    appliedPrice: minorToDecimal(activeVariant?.price_minor_usd ?? product.base_price_minor_usd),
+    discount: "0.00",
+    custom: false,
+  };
+}
+
+export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const { toast } = useToast();
-  const { format, formatMoney } = useCurrency();
-
+  const editMode = Boolean(orderId);
+  const [hydrating, setHydrating] = useState(editMode);
+  const [loading, setLoading] = useState(true);
+  const [resourceError, setResourceError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hydrationError, setHydrationError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [revisionConflict, setRevisionConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState<number | null>(null);
+  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [customerQuery, setCustomerQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRow | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [allowNoCustomer, setAllowNoCustomer] = useState(false);
-
+  const [customerNameSnapshot, setCustomerNameSnapshot] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
   const [productQuery, setProductQuery] = useState("");
-  const [lines, setLines] = useState<OrderLine[]>([]);
+  const [lines, setLines] = useState<OrderLineDraft[]>([]);
   const [customOpen, setCustomOpen] = useState(false);
   const [customName, setCustomName] = useState("");
-  const [customPrice, setCustomPrice] = useState("");
+  const [customPrice, setCustomPrice] = useState("0.00");
   const [customQuantity, setCustomQuantity] = useState("1");
+  const [generalDiscount, setGeneralDiscount] = useState("0.00");
+  const [businessDate, setBusinessDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const searchSequence = useRef(0);
+  const customerSelectionSequence = useRef(0);
+  const hydrationSequence = useRef(0);
 
-  const [generalDiscount, setGeneralDiscount] = useState("");
-  const [payment, setPayment] = useState<PaymentMode>("ninguno");
-  const [paidAmount, setPaidAmount] = useState("");
-
-  const title = mode === "pedido" ? "Nuevo pedido" : "Nueva cotización";
-
-  const customerResults = useMemo(() => {
-    const query = customerQuery.trim().toLowerCase();
-    if (!query) {
-      return [];
+  const loadResources = useCallback(async () => {
+    setLoading(true);
+    setResourceError(null);
+    try {
+      const result = await listProducts({ is_active: true, limit: 50 });
+      setProducts(result.products);
+    } catch {
+      setResourceError("No se pudieron cargar los productos.");
+    } finally {
+      setLoading(false);
     }
-    return customers
-      .filter((customer) => {
-        const haystack = `${customer.name} ${customer.phone}`.toLowerCase();
-        return haystack.includes(query);
-      })
-      .slice(0, 6);
+  }, []);
+
+  useEffect(() => {
+    void loadResources();
+  }, [loadResources]);
+
+  useEffect(() => {
+    const query = customerQuery.trim();
+    if (!query) {
+      setCustomers([]);
+      return;
+    }
+    const requestId = ++searchSequence.current;
+    const timer = window.setTimeout(() => {
+      void listCustomers({ q: query })
+        .then((result) => {
+          if (requestId === searchSequence.current) {
+            setCustomers(result);
+            setSearchError(null);
+          }
+        })
+        .catch(() => {
+          if (requestId === searchSequence.current)
+            setSearchError("No se pudieron buscar clientes.");
+        });
+    }, 220);
+    return () => window.clearTimeout(timer);
   }, [customerQuery]);
+
+  const loadOrderForEdit = useCallback(async () => {
+    if (!orderId) return;
+    const requestId = ++hydrationSequence.current;
+    setHydrating(true);
+    setHydrationError(null);
+    try {
+      const order = await getOrder(orderId);
+      const selected = order.customer_id ? await getCustomer(order.customer_id) : null;
+      const ids = [
+        ...new Set(order.items.map((item) => item.product_id).filter(Boolean)),
+      ] as string[];
+      const details = await Promise.all(ids.map((id) => getProduct(id)));
+      if (requestId !== hydrationSequence.current) return;
+      setRevision(order.revision);
+      setBusinessDate(order.business_date);
+      setGeneralDiscount(minorToDecimal(order.general_discount_minor));
+      setCustomerNameSnapshot(order.customer_name_snapshot);
+      setPhone(order.contact_phone_snapshot ?? "");
+      setEmail(order.contact_email_snapshot ?? "");
+      setAllowNoCustomer(order.customer_id === null);
+      setSelectedCustomer(selected);
+      setLines(
+        order.items.map((item) => ({
+          id: item.id,
+          productId: item.product_id,
+          variantId: item.product_variant_id,
+          productName: item.product_name_snapshot,
+          categoryName: item.category_name_snapshot,
+          variantName: item.variant_name_snapshot ?? "",
+          quantity: String(item.quantity),
+          listedPrice: minorToDecimal(item.listed_unit_price_minor),
+          appliedPrice: minorToDecimal(item.applied_unit_price_minor),
+          discount: minorToDecimal(item.manual_line_discount_minor),
+          custom: item.is_custom,
+        })),
+      );
+      setProductDetails(Object.fromEntries(details.map((detail) => [detail.id, detail])));
+    } catch {
+      if (requestId === hydrationSequence.current)
+        setHydrationError("No se pudo cargar el pedido para editar.");
+    } finally {
+      if (requestId === hydrationSequence.current) setHydrating(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    if (orderId) void loadOrderForEdit();
+    return () => {
+      hydrationSequence.current += 1;
+    };
+  }, [loadOrderForEdit, orderId]);
 
   const productResults = useMemo(() => {
     const query = productQuery.trim().toLowerCase();
-    if (!query) {
-      return products.slice(0, 4);
-    }
     return products
-      .filter((product) => `${product.name} ${product.category}`.toLowerCase().includes(query))
-      .slice(0, 6);
-  }, [productQuery]);
+      .filter((product) => !query || product.name.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [products, productQuery]);
 
-  const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
-  const discount = Math.max(0, Number.parseFloat(generalDiscount) || 0);
-  const total = Math.max(0, subtotal - discount);
-  const paid =
-    payment === "completo"
-      ? total
-      : payment === "parcial"
-        ? Math.max(0, Number.parseFloat(paidAmount) || 0)
-        : 0;
-  const balance = Math.max(0, total - paid);
+  const subtotal = lines.reduce((sum, line) => {
+    try {
+      const gross = decimalToMinor(line.appliedPrice) * Number(line.quantity || 0);
+      return sum + Math.max(0, gross - Math.min(decimalToMinor(line.discount), gross));
+    } catch {
+      return sum;
+    }
+  }, 0);
+  const generalDiscountMinor = (() => {
+    try {
+      return Math.min(decimalToMinor(generalDiscount), subtotal);
+    } catch {
+      return 0;
+    }
+  })();
+  const total = Math.max(0, subtotal - generalDiscountMinor);
 
-  const addProduct = (productId: string) => {
-    const product = products.find((item) => item.id === productId);
-    if (!product) {
-      return;
+  const updateLine = (id: string, patch: Partial<OrderLineDraft>) =>
+    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+
+  const addProduct = async (product: ProductSummary) => {
+    let detail = productDetails[product.id];
+    if (!detail) {
+      try {
+        detail = await getProduct(product.id);
+        setProductDetails((current) => ({ ...current, [product.id]: detail! }));
+      } catch {
+        toast("No se pudo cargar el producto.", "warning");
+        return;
+      }
     }
-    const existing = lines.find((line) => !line.custom && line.name === product.name);
-    if (existing) {
-      setLines((current) =>
-        current.map((line) =>
-          line.id === existing.id ? { ...line, quantity: line.quantity + 1 } : line,
-        ),
-      );
-    } else {
-      setLines((current) => [
-        ...current,
-        {
-          id: `line-${Date.now()}`,
-          name: product.name,
-          category: product.category,
-          unitPrice: productPrice(product),
-          quantity: 1,
-          custom: false,
-          image: null,
-        },
-      ]);
-    }
+    setLines((current) => [...current, productLine(product, detail)]);
     setProductQuery("");
   };
 
   const addCustom = () => {
-    const name = customName.trim();
-    const price = Math.max(0, Number.parseFloat(customPrice) || 0);
-    const quantity = Math.max(1, Number.parseInt(customQuantity, 10) || 1);
-    if (!name) {
-      toast("Escribe una descripción para el producto personalizado.", "warning");
+    if (!customName.trim()) {
+      toast("Escribe el nombre del producto personalizado.", "warning");
       return;
     }
     setLines((current) => [
       ...current,
       {
-        id: `custom-${Date.now()}`,
-        name,
-        category: "Personalizado",
-        unitPrice: price,
-        quantity,
+        id: crypto.randomUUID(),
+        productId: null,
+        variantId: null,
+        productName: customName.trim(),
+        categoryName: "Personalizado",
+        variantName: "",
+        quantity: customQuantity || "1",
+        listedPrice: customPrice || "0.00",
+        appliedPrice: customPrice || "0.00",
+        discount: "0.00",
         custom: true,
-        image: null,
       },
     ]);
     setCustomName("");
-    setCustomPrice("");
+    setCustomPrice("0.00");
     setCustomQuantity("1");
     setCustomOpen(false);
   };
 
-  const updateLine = (id: string, patch: Partial<OrderLine>) => {
-    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
-  };
-
-  const removeLine = (id: string) => {
-    setLines((current) => current.filter((line) => line.id !== id));
-  };
-
-  const selectLineImage = (id: string, source: string | null, file?: File | null) => {
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = typeof reader.result === "string" ? reader.result : null;
-        updateLine(id, { image: dataUrl });
-      };
-      reader.readAsDataURL(file);
+  const save = async () => {
+    if (!customerNameSnapshot.trim() && !selectedCustomer) {
+      toast("Indica el nombre del cliente o marca pedido sin cliente.", "warning");
       return;
     }
-    updateLine(id, { image: source });
-  };
-
-  const handleSave = () => {
     if (lines.length === 0) {
       toast("Agrega al menos un producto.", "warning");
       return;
     }
-    if (!selectedCustomer && !allowNoCustomer) {
-      toast("Selecciona un cliente o marca que es sin cliente.", "warning");
+    const invalidQuantity = lines.find((line) => !isValidOrderQuantity(line.quantity));
+    if (invalidQuantity) {
+      setValidationError(
+        `La cantidad de ${invalidQuantity.productName} debe ser un entero seguro de al menos 1.`,
+      );
       return;
     }
-    toast(`${title} guardado por ${formatMoney(total)} (demo local).`, "success");
-    onSaved();
+    setValidationError(null);
+    try {
+      const input = {
+        currency: "USD" as const,
+        business_date: businessDate,
+        expires_at: null,
+        customer_id: selectedCustomer?.id ?? null,
+        customer_name_snapshot: selectedCustomer
+          ? customerName(selectedCustomer)
+          : customerNameSnapshot.trim(),
+        contact_phone_snapshot: selectedCustomer?.phone ?? (phone.trim() || null),
+        contact_email_snapshot: selectedCustomer?.email ?? (email.trim() || null),
+        document_snapshot: null,
+        address_snapshot: selectedCustomer?.address ?? null,
+        payment_terms_snapshot: null,
+        delivery_terms_snapshot: null,
+        conditions_snapshot: null,
+        notes: null,
+        general_discount_minor: generalDiscountMinor,
+        tax_enabled: false,
+        tax_rate_basis_points: 0,
+        items: lines.map((line, sort_order) => ({
+          sort_order,
+          product_id: line.custom ? null : line.productId,
+          product_variant_id: line.custom ? null : line.variantId,
+          category_name_snapshot: line.custom ? line.categoryName : null,
+          product_name_snapshot: line.custom ? line.productName : null,
+          variant_name_snapshot: line.custom ? null : line.variantName || null,
+          quantity: Number(line.quantity),
+          listed_unit_price_minor: decimalToMinor(line.listedPrice),
+          applied_unit_price_minor: decimalToMinor(line.appliedPrice),
+          manual_line_discount_minor: decimalToMinor(line.discount),
+          is_custom: line.custom,
+        })),
+      };
+      setSaving(true);
+      const saved =
+        editMode && orderId && revision !== null
+          ? await updateOrder(orderId, revision, input)
+          : await createOrder(input);
+      setRevision(saved.revision);
+      toast(editMode ? "Pedido actualizado." : "Pedido guardado.", "success");
+      onSaved();
+    } catch (value) {
+      const isConflict =
+        value instanceof OrderMutationError &&
+        (value.code === "REVISION_CONFLICT" || value.status === 409 || value.status === 412);
+      if (isConflict) setRevisionConflict(true);
+      toast(
+        isConflict
+          ? "El pedido cambió. Recarga la versión vigente antes de guardar."
+          : value instanceof Error
+            ? value.message
+            : "No se pudo guardar el pedido.",
+        "warning",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (hydrating || (loading && editMode)) {
+    return (
+      <div className="page order-flow">
+        <section className="page__panel orders-state" role="status">
+          Cargando editor…
+        </section>
+      </div>
+    );
+  }
+  if (hydrationError && editMode) {
+    return (
+      <div className="page order-flow">
+        <section className="page__panel orders-state" role="alert">
+          <p>{hydrationError}</p>
+          <div className="order-flow__error-actions">
+            <Button onClick={() => void loadOrderForEdit()}>
+              <RefreshCw size={16} aria-hidden="true" /> Reintentar carga del pedido
+            </Button>
+            <Button variant="secondary" onClick={onBack}>
+              Cancelar
+            </Button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+  if (resourceError) {
+    return (
+      <div className="page order-flow">
+        <section className="page__panel orders-state" role="alert">
+          <p>{resourceError}</p>
+          <Button
+            onClick={() => {
+              setResourceError(null);
+              void loadResources();
+            }}
+          >
+            <RefreshCw size={16} aria-hidden="true" /> Reintentar
+          </Button>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="page order-flow">
       <header className="page__header">
         <div className="page__heading">
-          <h1>{title}</h1>
+          <h1>{editMode ? "Editar pedido" : "Nuevo pedido"}</h1>
           <p>Cliente, productos y total en una sola vista</p>
         </div>
         <div className="page__actions order-flow__header-actions">
-          <Button variant="secondary" onClick={onBack}>
-            Cancelar
+          <Button variant="secondary" onClick={onBack} disabled={saving}>
+            <ArrowLeft size={15} aria-hidden="true" /> Cancelar
           </Button>
-          <Button onClick={handleSave}>
-            Guardar {mode === "pedido" ? "pedido" : "cotización"}
+          <Button onClick={() => void save()} disabled={saving}>
+            {saving ? "Guardando…" : "Guardar pedido"}
           </Button>
         </div>
       </header>
+      {revisionConflict ? (
+        <section className="orders-inline-status order-flow__conflict" role="alert">
+          <p>
+            El pedido cambió. Conservamos tus cambios; recarga la versión vigente para continuar.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setRevisionConflict(false);
+              void loadOrderForEdit();
+            }}
+          >
+            <RefreshCw size={16} aria-hidden="true" /> Recargar versión
+          </Button>
+        </section>
+      ) : null}
+      {validationError ? (
+        <section className="orders-inline-status" role="alert">
+          {validationError}
+        </section>
+      ) : null}
 
       <div className="order-flow__grid">
         <div className="order-flow__main">
           <section className="page__panel order-section" aria-label="Cliente">
             <div className="page__panel-head">
               <h2>Cliente</h2>
-              {selectedCustomer ? (
-                <Button size="sm" variant="secondary" onClick={() => setSelectedCustomer(null)}>
-                  Cambiar
-                </Button>
-              ) : null}
             </div>
-
             {selectedCustomer ? (
               <div className="order-client__selected">
-                <div className="order-client__avatar" aria-hidden="true">
-                  <UserPlus size={16} />
-                </div>
                 <div className="data-row__main">
-                  <strong>{selectedCustomer.name}</strong>
-                  <span>
-                    {selectedCustomer.type} · {selectedCustomer.phone}
-                  </span>
+                  <strong>{customerName(selectedCustomer)}</strong>
+                  <span>{selectedCustomer.phone ?? selectedCustomer.email ?? "Sin contacto"}</span>
                 </div>
-                <Badge tone="neutral">Saldo {selectedCustomer.balance}</Badge>
+                <Button size="sm" variant="secondary" onClick={() => setSelectedCustomer(null)}>
+                  Desvincular
+                </Button>
               </div>
             ) : (
               <>
                 <SearchInput
-                  placeholder="Buscar cliente por nombre o teléfono..."
+                  aria-label="Buscar cliente"
+                  placeholder="Buscar cliente…"
                   value={customerQuery}
                   onChange={(event) => setCustomerQuery(event.target.value)}
-                  aria-label="Buscar cliente"
                 />
-                {customerResults.length > 0 ? (
+                {searchError ? (
+                  <p className="orders-inline-status" role="alert">
+                    {searchError}
+                  </p>
+                ) : null}
+                {customers.length > 0 ? (
                   <ul className="order-picker__results">
-                    {customerResults.map((customer) => (
-                      <li key={customer.name}>
+                    {customers.map((customer) => (
+                      <li key={customer.id}>
                         <button
                           type="button"
                           className="order-picker__result"
-                          onClick={() => setSelectedCustomer(customer)}
+                          onClick={async () => {
+                            const requestId = ++customerSelectionSequence.current;
+                            try {
+                              const selected = await getCustomer(customer.id);
+                              if (requestId !== customerSelectionSequence.current) return;
+                              setSelectedCustomer(selected);
+                              setCustomerQuery("");
+                              setCustomers([]);
+                            } catch {
+                              toast("No se pudo cargar el cliente.", "warning");
+                            }
+                          }}
                         >
                           <span className="data-row__main">
-                            <strong>{customer.name}</strong>
-                            <span>
-                              {customer.type} · {customer.phone}
-                            </span>
+                            <strong>{customerName(customer)}</strong>
+                            <span>{customer.phone ?? "Sin teléfono"}</span>
                           </span>
                           <Plus size={16} aria-hidden="true" />
                         </button>
                       </li>
                     ))}
                   </ul>
-                ) : customerQuery ? (
-                  <p className="order-flow__empty">
-                    Sin coincidencias. Puedes continuar sin cliente.
-                  </p>
                 ) : null}
                 <Checkbox
-                  label={mode === "pedido" ? "Pedido sin cliente" : "Cotización sin cliente"}
+                  label="Pedido sin cliente registrado"
                   checked={allowNoCustomer}
                   onChange={(event) => setAllowNoCustomer(event.target.checked)}
                 />
+                {allowNoCustomer ? (
+                  <div className="order-custom__row">
+                    <Input
+                      label="Nombre identificable"
+                      value={customerNameSnapshot}
+                      onChange={(event) => setCustomerNameSnapshot(event.target.value)}
+                    />
+                    <Input
+                      label="Teléfono o email (opcional)"
+                      value={phone || email}
+                      onChange={(event) => setPhone(event.target.value)}
+                    />
+                  </div>
+                ) : null}
               </>
             )}
           </section>
@@ -288,51 +510,47 @@ export function NewOrderPage({ mode, onBack, onSaved }: NewOrderPageProps) {
                 variant="secondary"
                 onClick={() => setCustomOpen((value) => !value)}
               >
-                <PackagePlus size={14} aria-hidden="true" />
-                Personalizado
+                <PackagePlus size={14} aria-hidden="true" /> Personalizado
               </Button>
             </div>
-
             <SearchInput
-              placeholder="Buscar producto..."
+              aria-label="Buscar producto"
+              placeholder="Buscar producto…"
               value={productQuery}
               onChange={(event) => setProductQuery(event.target.value)}
-              aria-label="Buscar producto"
             />
-
-            <ul className="order-picker__results">
-              {productResults.map((product) => (
-                <li key={product.id}>
-                  <button
-                    type="button"
-                    className="order-picker__result"
-                    onClick={() => addProduct(product.id)}
-                  >
-                    <span className="data-row__main">
-                      <strong>{product.name}</strong>
-                      <span>{product.category}</span>
-                    </span>
-                    <span className="order-picker__price">
-                      <MoneyText value={product.price} variant="price" />
-                    </span>
-                    <Plus size={16} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-
+            {productResults.length > 0 ? (
+              <ul className="order-picker__results">
+                {productResults.map((product) => (
+                  <li key={product.id}>
+                    <button
+                      type="button"
+                      className="order-picker__result"
+                      onClick={() => void addProduct(product)}
+                    >
+                      <span className="data-row__main">
+                        <strong>{product.name}</strong>
+                        <span>{product.category_id}</span>
+                      </span>
+                      <span className="order-picker__price">
+                        {formatOrderPrice(product.base_price_minor_usd)}
+                      </span>
+                      <Plus size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {customOpen ? (
               <div className="order-custom">
                 <Input
-                  label="Descripción"
-                  placeholder="Ej. Reparación de lona 3x2"
+                  label="Nombre"
                   value={customName}
                   onChange={(event) => setCustomName(event.target.value)}
                 />
                 <div className="order-custom__row">
                   <Input
                     label="Precio USD"
-                    placeholder="0.00"
                     inputMode="decimal"
                     value={customPrice}
                     onChange={(event) => setCustomPrice(event.target.value)}
@@ -345,147 +563,132 @@ export function NewOrderPage({ mode, onBack, onSaved }: NewOrderPageProps) {
                   />
                 </div>
                 <Button size="sm" onClick={addCustom}>
-                  Agregar producto
+                  Agregar línea
                 </Button>
               </div>
             ) : null}
-
             {lines.length > 0 ? (
-              <div className="order-lines-section">
-                <div className="order-lines-section__head">
-                  <h3>Productos en la orden</h3>
-                  <Badge tone="neutral">
-                    {lines.length} {lines.length === 1 ? "producto" : "productos"}
-                  </Badge>
-                </div>
-                <ul className="order-lines">
-                  {lines.map((line) => (
-                    <li key={line.id} className="order-line">
-                      <div className="order-line__head">
-                        <div className="data-row__main order-line__info">
-                          <strong>{line.name}</strong>
-                          <span>{line.category}</span>
-                        </div>
-                        <button
-                          type="button"
-                          className="order-line__remove"
-                          aria-label={`Quitar ${line.name}`}
-                          onClick={() => removeLine(line.id)}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                        </button>
+              <ul className="order-lines">
+                {lines.map((line) => (
+                  <li key={line.id} className="order-line">
+                    <div className="order-line__head">
+                      <div className="data-row__main order-line__info">
+                        <strong>{line.productName}</strong>
+                        <span>
+                          {line.categoryName}
+                          {line.variantName ? ` · ${line.variantName}` : ""}
+                        </span>
                       </div>
-                      <div className="order-line__images">
-                        <span className="order-line__images-label">Imagen para el PDF</span>
-                        <div className="order-line__images-row">
-                          {UPLOADED_IMAGES.map((source) => (
-                            <button
-                              key={source}
-                              type="button"
-                              className={`order-line__image-tile ${
-                                line.image === source ? "order-line__image-tile--active" : ""
-                              }`.trim()}
-                              aria-pressed={line.image === source}
-                              aria-label={`Usar ${source} como imagen del PDF`}
-                              onClick={() => selectLineImage(line.id, source)}
-                            >
-                              <ImageIcon size={15} aria-hidden="true" />
-                              <span>{source.replace("foto-", "Foto ")}</span>
-                            </button>
-                          ))}
-                          <label className="order-line__image-tile order-line__image-tile--device">
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="order-line__file"
-                              aria-label="Elegir imagen del equipo"
-                              onChange={(event) =>
-                                selectLineImage(line.id, null, event.target.files?.[0] ?? null)
-                              }
-                            />
-                            <Upload size={15} aria-hidden="true" />
-                            <span>Del equipo</span>
-                          </label>
-                        </div>
-                        {line.image && line.image.startsWith("data:") ? (
-                          <img
-                            className="order-line__image-preview"
-                            src={line.image}
-                            alt={`Imagen seleccionada para ${line.name}`}
+                      <button
+                        type="button"
+                        className="order-line__remove"
+                        aria-label={`Quitar ${line.productName}`}
+                        onClick={() =>
+                          setLines((current) => current.filter((item) => item.id !== line.id))
+                        }
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="order-line__controls">
+                      <div className="order-line__field">
+                        <span className="order-line__caption">Cantidad</span>
+                        <div className="order-line__qty">
+                          <button
+                            type="button"
+                            className="order-line__qty-btn"
+                            aria-label={`Quitar uno a ${line.productName}`}
+                            onClick={() =>
+                              updateLine(line.id, {
+                                quantity: String(Math.max(1, Number(line.quantity) - 1)),
+                              })
+                            }
+                          >
+                            <Minus size={14} aria-hidden="true" />
+                          </button>
+                          <input
+                            className="order-line__qty-input"
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={line.quantity}
+                            aria-invalid={!isValidOrderQuantity(line.quantity)}
+                            onChange={(event) =>
+                              updateLine(line.id, { quantity: event.target.value })
+                            }
+                            aria-label={`Cantidad de ${line.productName}`}
                           />
+                          <button
+                            type="button"
+                            className="order-line__qty-btn"
+                            aria-label={`Agregar uno a ${line.productName}`}
+                            onClick={() =>
+                              updateLine(line.id, {
+                                quantity: String(Number(line.quantity || 0) + 1),
+                              })
+                            }
+                          >
+                            <Plus size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                        {!isValidOrderQuantity(line.quantity) ? (
+                          <span className="order-inline-error">
+                            Usa un entero seguro de al menos 1.
+                          </span>
                         ) : null}
                       </div>
-                      <div className="order-line__controls">
-                        <div className="order-line__field">
-                          <span className="order-line__caption">Cantidad</span>
-                          <div className="order-line__qty">
-                            <button
-                              type="button"
-                              className="order-line__qty-btn"
-                              aria-label={`Quitar uno a ${line.name}`}
-                              onClick={() =>
-                                updateLine(line.id, {
-                                  quantity: Math.max(1, line.quantity - 1),
-                                })
-                              }
-                            >
-                              <Minus size={14} aria-hidden="true" />
-                            </button>
-                            <input
-                              className="order-line__qty-input"
-                              type="number"
-                              min="1"
-                              value={line.quantity}
-                              aria-label={`Cantidad de ${line.name}`}
-                              onChange={(event) =>
-                                updateLine(line.id, {
-                                  quantity: Math.max(
-                                    1,
-                                    Number.parseInt(event.target.value, 10) || 1,
-                                  ),
-                                })
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="order-line__qty-btn"
-                              aria-label={`Agregar uno a ${line.name}`}
-                              onClick={() => updateLine(line.id, { quantity: line.quantity + 1 })}
-                            >
-                              <Plus size={14} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="order-line__field">
-                          <span className="order-line__caption">Precio</span>
-                          <Input
-                            className="order-line__price"
-                            inputMode="decimal"
-                            value={line.unitPrice === 0 ? "" : String(line.unitPrice)}
-                            placeholder="0.00"
-                            aria-label={`Precio de ${line.name}`}
-                            onChange={(event) => {
-                              const value = Number.parseFloat(event.target.value);
-                              updateLine(line.id, {
-                                unitPrice: Number.isFinite(value) ? Math.max(0, value) : 0,
-                              });
-                            }}
-                          />
-                        </div>
-                        <div className="order-line__field order-line__field--total">
-                          <span className="order-line__caption">Total</span>
-                          <strong className="order-line__amount">
-                            {line.unitPrice * line.quantity === 0
-                              ? "Gratis"
-                              : format(line.unitPrice * line.quantity)}
-                          </strong>
-                        </div>
+                      <Input
+                        label="Precio aplicado USD"
+                        inputMode="decimal"
+                        value={line.appliedPrice}
+                        onChange={(event) =>
+                          updateLine(line.id, { appliedPrice: event.target.value })
+                        }
+                      />
+                      <Input
+                        label="Descuento línea USD"
+                        inputMode="decimal"
+                        value={line.discount}
+                        onChange={(event) => updateLine(line.id, { discount: event.target.value })}
+                      />
+                      <div className="order-line__field order-line__field--total">
+                        <span className="order-line__caption">Total estimado</span>
+                        <strong className="order-line__amount">
+                          {formatOrderMoney(
+                            Math.max(
+                              0,
+                              (Number(line.quantity) || 0) *
+                                (() => {
+                                  try {
+                                    return decimalToMinor(line.appliedPrice);
+                                  } catch {
+                                    return 0;
+                                  }
+                                })() -
+                                (() => {
+                                  try {
+                                    return Math.min(
+                                      decimalToMinor(line.discount),
+                                      (Number(line.quantity) || 0) *
+                                        decimalToMinor(line.appliedPrice),
+                                    );
+                                  } catch {
+                                    return 0;
+                                  }
+                                })(),
+                            ),
+                          )}
+                        </strong>
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="order-flow__empty">
+                Agrega un producto enlazado o una línea personalizada.
+              </p>
+            )}
           </section>
         </div>
 
@@ -495,7 +698,7 @@ export function NewOrderPage({ mode, onBack, onSaved }: NewOrderPageProps) {
             <dl className="order-summary__list">
               <div>
                 <dt>Subtotal</dt>
-                <dd>{formatMoney(subtotal)}</dd>
+                <dd>{formatOrderMoney(subtotal)}</dd>
               </div>
               <div>
                 <dt>Descuento general</dt>
@@ -503,65 +706,28 @@ export function NewOrderPage({ mode, onBack, onSaved }: NewOrderPageProps) {
                   <Input
                     className="order-summary__discount"
                     inputMode="decimal"
-                    placeholder="0.00"
+                    aria-label="Descuento general en USD"
                     value={generalDiscount}
                     onChange={(event) => setGeneralDiscount(event.target.value)}
-                    aria-label="Descuento general en USD"
                   />
                 </dd>
               </div>
               <div className="order-summary__total">
-                <dt>Total</dt>
-                <dd>{formatMoney(total)}</dd>
+                <dt>Total estimado</dt>
+                <dd>{formatOrderMoney(total)}</dd>
               </div>
             </dl>
-
-            {mode === "pedido" ? (
-              <div className="order-pay">
-                <span className="order-pay__label">Pago</span>
-                <div className="order-pay__seg" role="group" aria-label="Tipo de pago">
-                  {PAYMENT_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={`order-pay__seg-btn ${
-                        payment === option.id ? "order-pay__seg-btn--active" : ""
-                      }`.trim()}
-                      aria-pressed={payment === option.id}
-                      onClick={() => setPayment(option.id)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                {payment === "parcial" ? (
-                  <Input
-                    label="Monto recibido"
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    value={paidAmount}
-                    onChange={(event) => setPaidAmount(event.target.value)}
-                  />
-                ) : null}
-                <dl className="order-summary__list order-summary__list--pay">
-                  <div>
-                    <dt>Recibido</dt>
-                    <dd>{formatMoney(paid)}</dd>
-                  </div>
-                  <div>
-                    <dt>Saldo</dt>
-                    <dd>{formatMoney(balance)}</dd>
-                  </div>
-                </dl>
-              </div>
-            ) : null}
-
-            <Button className="order-summary__save" onClick={handleSave}>
-              Guardar {mode === "pedido" ? "pedido" : "cotización"}
+            <Button className="order-summary__save" onClick={() => void save()} disabled={saving}>
+              {saving ? "Guardando…" : "Guardar pedido"}
             </Button>
           </section>
         </aside>
       </div>
+      {loading ? (
+        <div className="orders-inline-status" role="status">
+          Cargando productos…
+        </div>
+      ) : null}
     </div>
   );
 }

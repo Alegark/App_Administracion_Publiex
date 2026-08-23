@@ -1,154 +1,68 @@
-export type OrderStatus = "pendiente" | "hecho" | "entregado";
+import type { OrderStatus, OrderSummary } from "@publiex/api-contract";
 
-export interface OrderRow {
-  id: string;
-  customer: string;
-  items: number;
-  total: string;
-  paid: string;
-  balance: string;
-  status: OrderStatus;
-  cut: boolean;
-  created: string;
-  lines: OrderLineItem[];
-}
-
-export interface OrderLineItem {
-  name: string;
-  category: string;
-  quantity: number;
-  unitPrice: number;
-}
-
-export const orders: OrderRow[] = [
-  {
-    id: "#0156",
-    customer: "Luis Perdomo",
-    items: 2,
-    total: "$95",
-    paid: "$0",
-    balance: "$95",
-    status: "pendiente",
-    cut: false,
-    created: "hoy 09:12",
-    lines: [
-      {
-        name: "Hablador de Pared Atornillado",
-        category: "Habladores",
-        quantity: 2,
-        unitPrice: 7.5,
-      },
-      { name: "Porta Tarjetas", category: "Acrílicos", quantity: 40, unitPrice: 2 },
-    ],
-  },
-  {
-    id: "#0155",
-    customer: "Elena Colina",
-    items: 3,
-    total: "$260",
-    paid: "$260",
-    balance: "$0",
-    status: "hecho",
-    cut: false,
-    created: "hoy 08:40",
-    lines: [
-      { name: "Cartelera 14", category: "Carteleras", quantity: 1, unitPrice: 80 },
-      { name: "Hablador de Pared Atornillado", category: "Habladores", quantity: 20, unitPrice: 4 },
-      { name: "Porta Tarjetas", category: "Acrílicos", quantity: 50, unitPrice: 2 },
-    ],
-  },
-  {
-    id: "#0154",
-    customer: "Carlos Martínez",
-    items: 2,
-    total: "$120",
-    paid: "$60",
-    balance: "$60",
-    status: "pendiente",
-    cut: true,
-    created: "ayer 17:05",
-    lines: [
-      { name: "Cartelera 14", category: "Carteleras", quantity: 1, unitPrice: 80 },
-      { name: "Hablador de Pared Atornillado", category: "Habladores", quantity: 10, unitPrice: 4 },
-    ],
-  },
-  {
-    id: "#0153",
-    customer: "María González",
-    items: 1,
-    total: "$45",
-    paid: "$45",
-    balance: "$0",
-    status: "pendiente",
-    cut: false,
-    created: "ayer 15:30",
-    lines: [{ name: "Reparación de Cubos", category: "Reparación", quantity: 1, unitPrice: 45 }],
-  },
-  {
-    id: "#0152",
-    customer: "Jorge Rincón",
-    items: 3,
-    total: "$210",
-    paid: "$0",
-    balance: "$210",
-    status: "pendiente",
-    cut: true,
-    created: "ayer 11:22",
-    lines: [
-      { name: "Hablador de Pared Atornillado", category: "Habladores", quantity: 15, unitPrice: 4 },
-      { name: "Cartelera 14", category: "Carteleras", quantity: 1, unitPrice: 80 },
-      { name: "Porta Tarjetas", category: "Acrílicos", quantity: 35, unitPrice: 2 },
-    ],
-  },
-  {
-    id: "#0151",
-    customer: "Ana Torres",
-    items: 1,
-    total: "Gratis",
-    paid: "$0",
-    balance: "$0",
-    status: "entregado",
-    cut: false,
-    created: "hace 2 días",
-    lines: [{ name: "Reparación de Cubos", category: "Reparación", quantity: 1, unitPrice: 0 }],
-  },
-  {
-    id: "#0150",
-    customer: "Pedro Urdaneta",
-    items: 2,
-    total: "$180",
-    paid: "$120",
-    balance: "$60",
-    status: "hecho",
-    cut: false,
-    created: "hace 2 días",
-    lines: [
-      { name: "Cartelera 14", category: "Carteleras", quantity: 1, unitPrice: 80 },
-      { name: "Hablador de Pared Atornillado", category: "Habladores", quantity: 25, unitPrice: 4 },
-    ],
-  },
-  {
-    id: "#0149",
-    customer: "Carmen Soto",
-    items: 1,
-    total: "$30",
-    paid: "$30",
-    balance: "$0",
-    status: "entregado",
-    cut: false,
-    created: "hace 3 días",
-    lines: [{ name: "Reparación de Cubos", category: "Reparación", quantity: 1, unitPrice: 30 }],
-  },
-];
+export type OrderFilter = OrderStatus | "all";
 
 export const orderStatusLabel: Record<OrderStatus, string> = {
-  pendiente: "Pendiente",
-  hecho: "Hecho",
-  entregado: "Entregado",
+  pending: "Pendiente",
+  done: "Hecho",
+  delivered: "Entregado",
 };
 
 export const orderStatusTone = {
-  pendiente: "warning",
-  hecho: "info",
-  entregado: "success",
+  pending: "warning",
+  done: "info",
+  delivered: "success",
 } as const;
+
+export function filterOrderSummaries(
+  orders: readonly OrderSummary[],
+  filter: OrderFilter,
+): OrderSummary[] {
+  return orders.filter((order) => filter === "all" || order.status === filter);
+}
+
+export function formatOrderMoney(minor: number): string {
+  if (!Number.isSafeInteger(minor) || minor < 0) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(minor / 100);
+}
+
+export function formatOrderPrice(minor: number): string {
+  if (!Number.isSafeInteger(minor) || minor < 0) return "—";
+  if (minor === 0) return "Gratis";
+  return formatOrderMoney(minor);
+}
+
+export function isValidOrderQuantity(value: string): boolean {
+  if (!/^\d+$/.test(value.trim())) return false;
+  const quantity = Number(value);
+  return Number.isSafeInteger(quantity) && quantity >= 1;
+}
+
+export function formatOrderDate(value: string): string {
+  return value;
+}
+
+// Compatibility shape for payment/receipt mock modules; OrdersPage never reads this.
+export type OrderStatusLegacy = "pendiente" | "hecho" | "entregado";
+export interface OrderRow {
+  readonly id: string;
+  readonly customer: string;
+  readonly items: number;
+  readonly total: string;
+  readonly paid: string;
+  readonly balance: string;
+  readonly status: OrderStatusLegacy;
+  readonly cut: boolean;
+  readonly created: string;
+  readonly lines: readonly {
+    readonly name: string;
+    readonly category: string;
+    readonly quantity: number;
+    readonly unitPrice: number;
+  }[];
+}
+
+export const orders: readonly OrderRow[] = [];

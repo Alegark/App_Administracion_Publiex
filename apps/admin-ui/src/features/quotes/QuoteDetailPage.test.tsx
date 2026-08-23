@@ -9,12 +9,20 @@ import type { Quote } from "@publiex/api-contract";
 
 import { QuoteCloseDialog, QuoteDetailPage } from "./QuoteDetailPage";
 import { closeQuote, getQuote } from "./quotes-api";
+import { convertQuoteToOrder } from "../orders/orders-api";
 
 vi.mock("./quotes-api", () => ({
   closeQuote: vi.fn(),
   getQuote: vi.fn(),
   reopenQuote: vi.fn(),
   QuoteMutationError: class QuoteMutationError extends Error {
+    readonly code = "REVISION_CONFLICT";
+  },
+}));
+
+vi.mock("../orders/orders-api", () => ({
+  convertQuoteToOrder: vi.fn(),
+  OrderMutationError: class OrderMutationError extends Error {
     readonly code = "REVISION_CONFLICT";
   },
 }));
@@ -209,6 +217,41 @@ describe("QuoteCloseDialog", () => {
 
     expect(vi.mocked(closeQuote)).toHaveBeenCalledWith("quote-1", 1, { reason: null });
     expect(document.activeElement).toBe(container.querySelector("#quote-detail-title"));
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("ofrece conversión real a pedido desde una cotización abierta", async () => {
+    vi.mocked(getQuote).mockResolvedValue(quoteFixture);
+    vi.mocked(convertQuoteToOrder).mockResolvedValue({ id: "order-1" } as never);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+    const convert = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Convertir en pedido"),
+    ) as HTMLButtonElement;
+    expect(convert).toBeTruthy();
+    await act(async () => {
+      convert.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(vi.mocked(convertQuoteToOrder)).toHaveBeenCalledWith("quote-1");
 
     await act(async () => root.unmount());
     container.remove();
