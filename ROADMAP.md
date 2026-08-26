@@ -47,10 +47,11 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   Codex conserva integración final y despliegues aprobados.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
-- [x] Staging actualizado al commit exacto `833958e` el 2026-08-23; versión
-  Worker `ae19d4f4-50d6-4720-b164-2ed661bc04e8`. El smoke autenticado confirmó
-  F5-A1f y CRUD de Categorías. Evidencia en
-  `docs/verification/2026-08-23-f5a1f-categories-staging.md`.
+- [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
+  Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y
+  el smoke autenticado confirmaron alta, edición, recarga, estados, corte,
+  conflicto optimista y conversión Cotización → Pedido. Evidencia en
+  `docs/verification/2026-08-25-f5b1d-orders-staging.md`.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
 - [x] Último pipeline completo: `pnpm.cmd check` del 2026-08-23, ejecutado en
   local después de F5-B1c, con 341 tests, lint, formato, typecheck, builds,
@@ -172,11 +173,11 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-B1d, aplicar la migración aditiva
-`0014_orders` y desplegar F5-B1a/F5-B1b/F5-B1c en staging, seguido por un smoke
-autenticado de alta, edición, estados, corte solicitado y conversión desde
-Cotizaciones con datos ficticios. Requiere aprobación separada. F4-A2
-continúa separado y bloqueado por la
+**Siguiente corte propuesto:** F5-B2a, cerrar contrato, migración y repositorio
+server-side de Pagos contra las reglas aprobadas: cero o múltiples abonos,
+métodos y monedas configurables, dinero entero, saldo calculado, tasa histórica,
+idempotencia y auditoría sin PII. No incluye todavía UI, recibo, PDF ni
+despliegue. F4-A2 continúa separado y bloqueado por la
 reconciliación aditiva del drift remoto de `0011_product_media.sql` y una
 aprobación específica de infraestructura R2.
 
@@ -463,11 +464,11 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; indicador local y búsqueda sin resultados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Prototipo con navegación local | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; tabs comerciales siguen vacíos/mock | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
-| Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | Parcial local: CRUD protegido, slug derivado, revisión y UI responsive; staging/auth pendiente | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
+| Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura y conflicto verificados; conversión, imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Parcial: flujo local, pago/estado y preview mock | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pago y recibo pendientes | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual, conteo y preview; staging, envío y resultados pendientes | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: resumen mock; acciones y tabs ausentes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
@@ -500,8 +501,8 @@ Reglas de cierre transversal:
    cerró su smoke autenticado en staging. PRO-03 queda preparado para R2 sin
    guardar Base64.
 4. **F4, archivos:** R2 staging y PRO-03/WEB-05 con lote pequeño y checksums.
-5. **F5, operación comercial:** Cotizaciones está verificado en staging; sigue
-   pedido y conversión idempotente → pagos → documentos.
+5. **F5, operación comercial:** Cotizaciones, Pedidos y su conversión están
+   verificados en staging; sigue pagos → documentos.
 6. **F6, explotación:** dashboard real, informes, marketing, analítica y web.
 
 No saltar a campañas, informes o migración masiva mientras no exista un CRUD
@@ -530,18 +531,17 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-B1d — migración, despliegue y smoke de Pedidos en staging**.
-Debe aplicar de forma aditiva `0014_orders`, desplegar el mismo commit que
-contiene F5-B1a/F5-B1b/F5-B1c y verificar con datos ficticios alta, edición,
-recarga, estados `pending|done|delivered`, `cut_requested`, conflicto de
-revisión y conversión idempotente desde Cotizaciones. No incluye producción,
-pagos, recibo, PDF, adjuntos, R2, Supabase ni web pública. Requiere aprobación
-específica antes de modificar Turso o Cloudflare staging.
+Preparar **F5-B2a — contrato, migración y repositorio de Pagos**. Debe definir
+pagos múltiples por pedido, método y moneda configurables, importes en unidades
+menores, snapshot de tasa cuando exista conversión, saldo calculado,
+idempotencia, auditoría y reglas de entrega con saldo. El corte es local y
+server-side: no incluye UI, recibo, PDF, proveedor externo, despliegue ni cambios
+de infraestructura. Antes de modificar contratos o esquema debe presentarse el
+cambio exacto y recibir aprobación.
 
-F5-A1a a F5-A1f están cerrados y operan en staging; F5-B1a/F5-B1b/F5-B1c están
-cerrados localmente y permanecen sin despliegue. F4-A2 continúa
-separado porque requiere autorización de infraestructura R2 y reconciliar antes
-el drift histórico de `0011_product_media.sql`.
+F5-A1a a F5-A1f y F5-B1a a F5-B1d están cerrados y operan en staging. F4-A2
+continúa separado porque requiere autorización de infraestructura R2 y
+reconciliar antes el drift histórico de `0011_product_media.sql`.
 
 - [x] **F3-B.2a — Contrato, migración y repositorio:** tablas `products`,
    `product_variants` y `quantity_discounts`, validadores, repositorio
