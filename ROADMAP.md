@@ -1,7 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-23, después de cerrar localmente F5-B1c de
-> accesibilidad y formato monetario de Cotizaciones.
+> Última revisión: 2026-08-26, después de cerrar localmente F5-B2c de UI de
+> Pagos en el detalle de pedido.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -173,13 +173,43 @@ commit y su presencia no demuestra que el Worker remoto ejecute la misma versió
   por campo y regla. Hoy el Worker conserva mensajes seguros y genéricos; no
   exponer SQL, PII ni detalles internos al enriquecerlos.
 
-**Siguiente corte propuesto:** F5-B2a, cerrar contrato, migración y repositorio
-server-side de Pagos contra las reglas aprobadas: cero o múltiples abonos,
-métodos y monedas configurables, dinero entero, saldo calculado, tasa histórica,
-idempotencia y auditoría sin PII. No incluye todavía UI, recibo, PDF ni
-despliegue. F4-A2 continúa separado y bloqueado por la
-reconciliación aditiva del drift remoto de `0011_product_media.sql` y una
-aprobación específica de infraestructura R2.
+- [x] Corte local F5-B2a verificado el 2026-08-26: contratos y validadores
+  estrictos de pagos, migraciones aditivas `0015_payments` y
+  `0016_business_events_payment`, repositorio transaccional con pagos USD/VES,
+  snapshot de tasa, saldo entero, idempotencia, auditoría y eventos. Pasan
+  14 pruebas nuevas y 355 en el pipeline completo; formato, typecheck, build,
+  estructura y escaneo de bundle quedan en verde. El warning de lint restante
+  es preexistente en `CustomerDetailPage.tsx`. Evidencia en
+  `docs/payments-f5b2a/F5-B2a-results.md`; diff en
+  `docs/payments-f5b2a/F5-B2a-diff.md`.
+
+- [x] Corte local F5-B2b verificado el 2026-08-26: rutas HTTP privadas de
+  métodos activos, listado por pedido, snapshot de saldo y alta idempotente de
+  pagos; cliente API tipado, `request_id`, `ETag` y allowlist de errores seguros.
+  Pasan 20 pruebas del Worker, 5 del cliente API y 366 en el pipeline completo;
+  lint, formato, typecheck, estructura, build con Wrangler dry-run y escaneo de
+  bundle quedan en verde. No incluye UI, recibo, PDF ni despliegue. Evidencia en
+  `docs/payments-f5b2b/F5-B2b-results.md`; diff en
+  `docs/payments-f5b2b/F5-B2b-diff.md`.
+
+- [x] Corte local F5-B2c verificado el 2026-08-26: integración de métodos,
+  pagos por pedido y saldo en el detalle; panel responsive, registro USD/VES con
+  tasa y dos decimales, idempotencia, errores seguros y estados de carga,
+  reintento, vacío y sin métodos. La conversión VES conserva escala y residuo,
+  y el listbox mantiene foco y cierre accesible. Pasan 6 pruebas UI nuevas;
+  el pipeline completo suma 374 (188 admin-ui y 137 api-worker), con lint,
+  formato, typecheck, estructura, build con Wrangler dry-run, preview HTTP y
+  escaneo de bundle en verde. `PaymentsPage` global conserva fixtures porque
+  todavía no existe su endpoint de listado.
+  Evidencia en `docs/payments-f5b2c/F5-B2c-results.md`; diff en
+  `docs/payments-f5b2c/F5-B2c-diff.md`.
+
+**Siguiente corte propuesto:** F5-B2d, endpoint privado de listado global de
+Pagos y reemplazo de los fixtures de `PaymentsPage` con filtros, paginación,
+estados y responsive compartidos. Recibo, PDF, R2 y despliegue siguen fuera del
+corte. F4-A2 continúa separado y bloqueado por la reconciliación aditiva del
+drift remoto de `0011_product_media.sql` y una aprobación específica de
+infraestructura R2.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -469,7 +499,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Ausente | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pago y recibo pendientes | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
-| Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Parcial: lista y modal desde pedido; detalle ausente | Pagos multimoneda persistidos, tasa histórica, saldo exacto, idempotencia y recibo |
+| Pagos | PAY-01 a PAY-03: lista, registro global y detalle | API privada y detalle local integrados/verificados; `PaymentsPage` global aún usa fixtures; recibo pendiente | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual, conteo y preview; staging, envío y resultados pendientes | Campañas persistidas, destinatarios confirmados, estados reales y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: resumen mock; acciones y tabs ausentes | Tasa manual con historial, publicación controlada, errores, analítica confirmada y CRUD de banners |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Ausente: tarjetas con botones deshabilitados | Consultas verificables, filtros, preview y PDF/XLSX/CSV consistentes |
@@ -531,12 +561,17 @@ contratos cerrados, pero no marcarse operativa.
 
 ## Próximo corte propuesto
 
-Preparar **F5-B2a — contrato, migración y repositorio de Pagos**. Debe definir
-pagos múltiples por pedido, método y moneda configurables, importes en unidades
-menores, snapshot de tasa cuando exista conversión, saldo calculado,
-idempotencia, auditoría y reglas de entrega con saldo. El corte es local y
-server-side: no incluye UI, recibo, PDF, proveedor externo, despliegue ni cambios
-de infraestructura. Antes de modificar contratos o esquema debe presentarse el
+F5-B2a, F5-B2b y F5-B2c quedan cerrados localmente. F5-B2a dejó el contrato,
+migraciones `0015`/`0016` y repositorio transaccional; F5-B2b expuso rutas
+privadas y el cliente API; F5-B2c conectó métodos, saldo, listado por pedido y
+registro USD/VES en el detalle responsive. Evidencia en
+`docs/payments-f5b2a/`, `docs/payments-f5b2b/` y `docs/payments-f5b2c/`.
+
+Preparar **F5-B2d — lista global de Pagos**: cerrar el contrato de consulta,
+implementar ruta privada con filtros/paginación, sustituir fixtures de
+`PaymentsPage`, cubrir estados y verificar responsive móvil/escritorio. El
+corte será local y no incluirá recibo/PDF, R2, migraciones remotas, despliegue ni
+cambios de infraestructura. Antes de modificar API o UI debe presentarse el
 cambio exacto y recibir aprobación.
 
 F5-A1a a F5-A1f y F5-B1a a F5-B1d están cerrados y operan en staging. F4-A2

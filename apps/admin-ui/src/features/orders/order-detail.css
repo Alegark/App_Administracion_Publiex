@@ -35,6 +35,12 @@
   align-items: start;
 }
 
+.order-detail__main {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 .order-detail__section {
   display: grid;
   gap: var(--space-3);

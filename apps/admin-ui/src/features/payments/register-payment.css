@@ -134,6 +134,12 @@
   background: var(--surface-subtle);
 }
 
+.register-payment__method-option--focused {
+  outline: 2px solid color-mix(in srgb, var(--brand-blue) 32%, transparent);
+  outline-offset: -2px;
+  background: var(--surface-subtle);
+}
+
 .register-payment__method-option--active {
   color: var(--brand-blue);
   background: var(--brand-subtle);
@@ -147,5 +153,91 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+
+.order-payment-modal {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.order-payment-modal__order {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.order-payment-modal__order strong {
+  color: var(--brand-blue);
+  font-size: 1.05rem;
+}
+
+.order-payment-modal__order span:not(.register-payment__label) {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.order-payment-modal__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.order-payment-modal__segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.order-payment-modal__segmented button {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: transparent;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-payment-modal__segmented button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.order-payment-modal__segmented button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  outline-offset: 1px;
+}
+
+.order-payment-modal__segmented button.order-payment-modal__currency--active {
+  color: var(--brand-blue);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.order-payment-modal__segmented button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.order-payment-modal__error {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--border));
+  border-radius: var(--radius-md);
+  color: var(--danger);
+  background: var(--danger-subtle);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 520px) {
+  .order-payment-modal__segmented button {
+    min-height: 44px;
   }
 }

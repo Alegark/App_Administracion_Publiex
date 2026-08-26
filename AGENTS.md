@@ -139,37 +139,64 @@ histórica y registrar la discrepancia; no reabrir trabajo terminado por su cuen
 - Un subagente puede auditar o implementar contra contratos cerrados, pero no
   decide seguridad, esquema, migración, infraestructura, cutover ni secretos.
 
+### Ejecución acelerada con OMP
+
+- OMP es el entorno preferente para continuar la implementación por módulos.
+  La sesión principal usa DeepSeek V4 Pro como orquestador y revisor; el agente
+  de proyecto `publiex-implementer` usa Ox Alpha Free para implementar.
+- El orquestador no delega planificación abierta. Antes de invocar Ox debe
+  cerrar objetivo, archivos permitidos, dependencias, criterios de aceptación,
+  pruebas, riesgos, rollback y fuera de alcance.
+- Se permiten como máximo dos implementadores Ox activos, únicamente para
+  cortes independientes que no compartan archivos, contratos, migraciones ni
+  orden de dependencia. Si existe cualquier solapamiento, ejecutar en serie.
+- Cada ejecución Ox debe usar aislamiento. La configuración del repositorio
+  conserva sus cambios como patch y no los aplica automáticamente. DeepSeek V4
+  Pro inspecciona cada patch, lo integra de uno en uno y revisa código, pruebas
+  y UI antes de devolver correcciones al mismo implementador.
+- No crear un subagente revisor adicional: DeepSeek V4 Pro realiza la única
+  revisión del corte. No crear scouts, auditores, agentes de documentación,
+  recuperación ni segundas opiniones.
+- Ox no modifica `AGENTS.md`, `ROADMAP.md`, decisiones ni evidencia salvo que la
+  tarea lo autorice expresamente. El orquestador actualiza la documentación solo
+  después de la verificación integrada.
+- OMP entrega cambios locales verificados. No puede hacer commit, push, deploy,
+  aprovisionar Cloudflare/Turso/R2/Supabase, cambiar secretos ni tocar la web
+  pública. La integración final y cualquier despliegue se realizan desde Codex
+  con aprobación separada del dueño.
+- Ox Alpha Free es una disponibilidad promocional. Si deja de estar disponible,
+  detener el corte y reportarlo; no sustituir el modelo automáticamente.
+
 ### Asignación de modelos
 
-| Trabajo | Modelo preferido | Límite |
+| Entorno y trabajo | Modelo preferido | Límite |
 |---|---|---|
-| Frontend, tests o documentación de bajo riesgo, sin secretos, PII ni datos reales | Muse Spark 1.2 Contributor mediante OpenCode Go (`opencode-go/muse-spark-1.2-contributor`) | Requiere aprobación explícita para enviar archivos privados porque el proveedor puede usar prompts/completions para entrenamiento; usar solo CLI aislada mientras el adaptador Codex Router responda HTTP 400 |
-| Trabajo mecánico y de bajo riesgo: documentación derivada, fixtures, inventarios, cambios repetitivos, CSS simple y pruebas ya especificadas | MiMo-V2.5 mediante OpenCode Go (`router_opencode_go_mimo_v2_5`) | Opción de menor costo; recibe alcance y archivos cerrados, no interpreta ambigüedades ni decide contratos |
-| Implementación contra contrato cerrado: TypeScript, tests, Worker, repositorios, SQL aditivo, React y CSS | DeepSeek V4 Flash mediante OpenCode Go (`router_opencode_go_deepseek_v4_flash`) | Implementador principal cuando MiMo no sea suficiente; no decide arquitectura, seguridad, esquema ni aprueba su propio trabajo |
-| Revisión técnica previa/posterior de contratos, integración, Turso y cambios multiarchivo | DeepSeek V4 Pro mediante OpenCode Go (`router_opencode_go_deepseek_v4_pro`) | Revisor acotado; no implementa trabajo rutinario y devuelve instrucciones concretas para MiMo o Flash |
-| Revisión integrada, seguridad, inconsistencias difíciles y validación visual | GPT-5.6 Luna nativo con razonamiento `max` | Reservado para escalación o cierre de corte; usa visión cuando corresponda y no revisa cada archivo |
-| Arquitectura, esquema, secretos, migración y cierre | Agente principal | Resuelve decisiones, controla aprobaciones y acepta o rechaza el corte |
+| OMP: orquestación, descomposición, revisión e integración | DeepSeek V4 Pro (`opencode-go/deepseek-v4-pro`) | Sesión principal; no se usa como implementador rutinario ni crea un revisor adicional |
+| OMP: React, CSS, TypeScript, tests, Worker y cambios contra contrato cerrado | Ox Alpha Free (`opencode-go/ox-alpha-free`) mediante `publiex-implementer` | Uno por corte; máximo dos simultáneos solo con aislamiento y archivos independientes |
+| Codex: integración final, verificación y despliegue aprobado | Agente principal | Revisa el árbol integrado, controla aprobaciones y acepta o rechaza el corte |
+| Codex, si el dueño devuelve implementación a este entorno | GPT-5.6 Luna `high`/`max`; Sol `medium`/`high` solo para riesgo alto demostrado | Mantener un implementador y un revisor como máximo; no mezclar este flujo con OMP dentro del mismo corte |
 
-- Especificar siempre el modelo al crear el subagente; no depender de herencia.
-- Muse Contributor no recibe `.env`, secretos, credenciales, PII, datos reales,
-  dumps, logs sensibles ni código sin aprobación explícita de exposición. Si la
-  aprobación o el adaptador falla, el agente principal aplica el parche local o
-  usa el siguiente modelo permitido; no crea agentes de recuperación.
-- MiMo-V2.5 recibe primero el trabajo mecánico con criterios de aceptación
-  explícitos. Si encuentra una decisión, interacción compleja o fallo no
-  previsto, se detiene y lo devuelve; no amplía el alcance.
-- DeepSeek V4 Flash recibe la implementación sustantiva cuando el agente
-  principal y, si corresponde, Pro cerraron el contrato. Si encuentra una
-  decisión no cerrada, se detiene y la devuelve; no la inventa.
-- DeepSeek V4 Pro revisa briefs y diffs de API, Turso, concurrencia o cambios
-  multiarchivo. No repetir auditorías completas ni usar Pro para trabajo
-  mecánico que MiMo o Flash puedan resolver.
-- Luna nativo `max` se reserva para arquitectura, seguridad, discrepancias
-  difíciles, responsive/visión y revisión final integrada de cada corte; no
-  se usa para revisar cada archivo.
-- Jerarquía para elegir, no para ejecutar en cadena: MiMo-V2.5 o DeepSeek V4
-  Flash como único implementador; DeepSeek V4 Pro o Luna nativo `max` como único
-  revisor según el riesgo. No invocar todos los niveles para el mismo corte.
+- En OMP, iniciar desde la raíz del repositorio para que `.omp/config.yml`,
+  `.omp/agents/` y este archivo entren en descubrimiento.
+- No cambiar el modelo principal o el de `publiex-implementer` por herencia,
+  preferencia o disponibilidad aparente. Toda sustitución requiere aprobación.
+- No mezclar agentes OMP y Codex como implementadores simultáneos del mismo corte.
+- En Codex, especificar siempre el modelo al crear un subagente; no depender de
+  herencia. No usar Terra, GPT-5.5 ni modelos externos distintos de la pareja
+  OMP aprobada.
+- Las reglas Luna/Sol siguientes aplican únicamente si el dueño devuelve la
+  implementación a Codex; no forman parte del flujo OMP:
+- Luna recibe primero un contrato cerrado, archivos permitidos y criterios de
+  aceptación explícitos. Si encuentra una decisión fuera de su autoridad, se
+  detiene y la devuelve; no amplía el alcance ni inventa reglas.
+- Empezar con Luna en `high`. Subir a Luna `max` antes de escalar a Sol cuando
+  el problema siga dentro del mismo riesgo.
+- Sol entra únicamente cuando existe complejidad demostrada, riesgo alto o un
+  fallo persistente que Luna no resolvió tras una corrección dirigida. Sol usa
+  exclusivamente razonamiento `medium` o `high`.
+- Dentro de Codex, la jerarquía sirve para elegir, no para ejecutar en cadena:
+  Luna es el implementador/revisor habitual y Sol una escalación única para
+  problemas complicados. No invocar ambos por rutina en todos los cortes.
 - No escalar por preferencia. Escalar solo si el modelo anterior encuentra una
   decisión fuera de su autoridad, no resuelve un fallo previsto tras una
   corrección dirigida o el riesgo exige el nivel siguiente.

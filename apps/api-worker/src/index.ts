@@ -7,6 +7,8 @@ import {
   PRODUCTS_ENDPOINT,
   HEALTH_ENDPOINT,
   SESSION_ENDPOINT,
+  PAYMENTS_ENDPOINT,
+  PAYMENT_METHODS_ENDPOINT,
   isControlSettingsWriteRequest,
   isCreateCategoryRequest,
   isCreateCustomerNoteRequest,
@@ -29,6 +31,8 @@ import {
   isPatchOrderRequest,
   isSetOrderStatusRequest,
   isSetOrderCutRequestedRequest,
+  isCreatePaymentRequest,
+  type CreatePaymentRequest,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
@@ -48,6 +52,14 @@ import {
   OrderTransitionError,
   OrderValidationError,
 } from "./order-repository";
+import {
+  OrderDeliveredWithBalanceError,
+  OrderNotFoundError,
+  PaymentExceedsBalanceError,
+  PaymentRepository,
+  PaymentValidationError,
+  UnsupportedCurrencyError,
+} from "./payment-repository";
 import {
   ProductRepository,
   ProductSlugConflictError,
@@ -71,6 +83,8 @@ const JSON_HEADERS = {
   "cache-control": "no-store",
 } as const;
 
+const PAYMENTS_BY_ORDER_PREFIX = `${PAYMENTS_ENDPOINT}/by-order/`;
+
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   for (const [name, value] of Object.entries(JSON_HEADERS)) headers.set(name, value);
@@ -81,6 +95,7 @@ function json(body: unknown, init: ResponseInit = {}): Response {
 function errorResponse(
   code:
     | "VALIDATION_ERROR"
+    | "PAYMENT_EXCEEDS_BALANCE"
     | "PRECONDITION_REQUIRED"
     | "IDEMPOTENCY_CONFLICT"
     | "REVISION_CONFLICT"
@@ -113,11 +128,58 @@ function decodePathSegment(value: string): string | undefined {
   }
 }
 
+function withPaymentIdempotencyKey(
+  body: unknown,
+  idempotencyKey: string,
+): CreatePaymentRequest | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const candidate = body as Record<string, unknown>;
+  const bodyKey = candidate.idempotency_key;
+  if (bodyKey !== undefined && bodyKey !== null && bodyKey !== idempotencyKey) return undefined;
+
+  const request = { ...candidate, idempotency_key: idempotencyKey };
+  return isCreatePaymentRequest(request) ? request : undefined;
+}
+
 class ValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ValidationError";
   }
+}
+
+function paymentErrorResponse(error: unknown, requestId: string): Response {
+  if (error instanceof PaymentExceedsBalanceError) {
+    return errorResponse(
+      "PAYMENT_EXCEEDS_BALANCE",
+      "El pago supera el saldo pendiente.",
+      requestId,
+      409,
+    );
+  }
+  if (error instanceof OrderDeliveredWithBalanceError) {
+    return errorResponse("INVALID_TRANSITION", error.message, requestId, 409);
+  }
+  if (error instanceof OrderNotFoundError) {
+    return errorResponse("NOT_FOUND", "El pedido solicitado no existe.", requestId, 404);
+  }
+  if (error instanceof IdempotencyConflictError) {
+    return errorResponse(
+      "IDEMPOTENCY_CONFLICT",
+      "La clave de idempotencia no coincide.",
+      requestId,
+      409,
+    );
+  }
+  if (error instanceof PaymentValidationError || error instanceof UnsupportedCurrencyError) {
+    return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+  }
+  return errorResponse(
+    "SERVICE_UNAVAILABLE",
+    "No se pudo completar la operacion de pagos.",
+    requestId,
+    503,
+  );
 }
 
 export interface WorkerDeps {
@@ -1126,6 +1188,122 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         requestId,
         405,
       );
+    }
+
+    if (
+      url.pathname === PAYMENTS_ENDPOINT ||
+      url.pathname === PAYMENT_METHODS_ENDPOINT ||
+      url.pathname.startsWith(`${PAYMENTS_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const clock = deps.turso?.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      };
+      const repository = new PaymentRepository(executor, clock);
+
+      if (url.pathname === PAYMENT_METHODS_ENDPOINT) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        try {
+          return json({ methods: await repository.listActiveMethods(), request_id: requestId });
+        } catch (error) {
+          return paymentErrorResponse(error, requestId);
+        }
+      }
+
+      if (url.pathname === PAYMENTS_ENDPOINT) {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const idempotencyKey = request.headers.get("Idempotency-Key");
+        if (!isUuid(idempotencyKey)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        const input = withPaymentIdempotencyKey(body, idempotencyKey);
+        if (!input) {
+          return errorResponse("VALIDATION_ERROR", "El pago no es valido.", requestId, 400);
+        }
+        try {
+          const payment = await repository.create(input, identity.subject, requestId);
+          return json(
+            { payment, request_id: requestId },
+            { status: 201, headers: { ETag: `"${payment.revision}"` } },
+          );
+        } catch (error) {
+          return paymentErrorResponse(error, requestId);
+        }
+      }
+
+      if (!url.pathname.startsWith(PAYMENTS_BY_ORDER_PREFIX)) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+
+      const segments = url.pathname.slice(PAYMENTS_BY_ORDER_PREFIX.length).split("/");
+      if (segments.length < 1 || segments.length > 2) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const orderId = decodePathSegment(segments[0] ?? "");
+      if (!orderId) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+      const action = segments.length === 2 ? segments[1] : undefined;
+      if (action !== undefined && action !== "balance") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      try {
+        if (action === "balance") {
+          return json({
+            order_id: orderId,
+            balance: await repository.getOrderBalance(orderId),
+            request_id: requestId,
+          });
+        }
+        return json({ payments: await repository.listByOrder(orderId), request_id: requestId });
+      } catch (error) {
+        return paymentErrorResponse(error, requestId);
+      }
     }
 
     if (url.pathname === QUOTES_ENDPOINT || url.pathname.startsWith(`${QUOTES_ENDPOINT}/`)) {

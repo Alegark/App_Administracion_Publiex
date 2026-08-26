@@ -5,6 +5,27 @@ export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
 export { normalizeProductSlug };
 
+export {
+  PAYMENT_STRING_LIMITS,
+  isPayment,
+  isPaymentMethod,
+  isPaymentCurrency,
+  isCreatePaymentRequest,
+  isPaymentListResponse,
+  isPaymentResponse,
+  isPaymentMethodListResponse,
+  isOrderBalanceResponse,
+  type Payment,
+  type PaymentMethod,
+  type PaymentCurrency,
+  type CreatePaymentRequest,
+  type PaymentListResponse,
+  type PaymentResponse,
+  type PaymentMethodListResponse,
+  type OrderBalanceSnapshot,
+  type OrderBalanceResponse,
+} from "./payment-validators";
+
 export const API_V1_PREFIX = "/api/v1" as const;
 export const HEALTH_ENDPOINT = `${API_V1_PREFIX}/health` as const;
 export const SESSION_ENDPOINT = `${API_V1_PREFIX}/session` as const;
@@ -16,6 +37,8 @@ export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
 export const QUOTES_ENDPOINT = `${API_V1_PREFIX}/quotes` as const;
 export const ORDERS_ENDPOINT = `${API_V1_PREFIX}/orders` as const;
+export const PAYMENTS_ENDPOINT = `${API_V1_PREFIX}/payments` as const;
+export const PAYMENT_METHODS_ENDPOINT = `${PAYMENTS_ENDPOINT}/methods` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -65,6 +88,18 @@ export function orderActionEndpoint(id: string, action: OrderAction): string {
 
 export function orderFromQuoteEndpoint(quoteId: string): string {
   return `${ORDERS_ENDPOINT}/from-quote/${encodeURIComponent(quoteId)}`;
+}
+
+export function paymentEndpoint(id: string): string {
+  return `${PAYMENTS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function orderPaymentsEndpoint(orderId: string): string {
+  return `${PAYMENTS_ENDPOINT}/by-order/${encodeURIComponent(orderId)}`;
+}
+
+export function orderPaymentsBalanceEndpoint(orderId: string): string {
+  return `${orderPaymentsEndpoint(orderId)}/balance`;
 }
 
 export type HealthStatus = "ok" | "degraded";
@@ -775,6 +810,7 @@ export type ApiErrorCode =
   | "IDEMPOTENCY_CONFLICT"
   | "REVISION_CONFLICT"
   | "INVALID_TRANSITION"
+  | "PAYMENT_EXCEEDS_BALANCE"
   | "SERVICE_UNAVAILABLE"
   | "INTERNAL";
 

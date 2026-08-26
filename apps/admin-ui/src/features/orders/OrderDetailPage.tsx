@@ -2,9 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, useToast } from "@publiex/ui";
 import { ArrowLeft, CheckCircle2, Pencil, RefreshCw, Scissors } from "lucide-react";
-import type { Order, OrderStatus } from "@publiex/api-contract";
+import type {
+  CreatePaymentRequest,
+  Order,
+  OrderBalanceSnapshot,
+  OrderStatus,
+  Payment,
+} from "@publiex/api-contract";
 
 import { getOrder, OrderMutationError, setOrderCutRequested, setOrderStatus } from "./orders-api";
+import {
+  createPayment,
+  getOrderPaymentBalance,
+  listPaymentMethods,
+  listPaymentsByOrder,
+} from "../payments/payments-api";
+import { OrderPaymentModal } from "../payments/OrderPaymentModal";
+import { OrderPaymentsSection, type OrderPaymentsState } from "../payments/OrderPaymentsSection";
 import {
   formatOrderMoney,
   formatOrderPrice,
@@ -20,6 +34,9 @@ interface OrderDetailContentProps {
   readonly onStatus: (status: OrderStatus) => void;
   readonly onCut: () => void;
   readonly saving: boolean;
+  readonly paymentState?: OrderPaymentsState;
+  readonly onPaymentRetry?: () => void;
+  readonly onOpenPayment?: () => void;
 }
 
 export function OrderDetailContent({
@@ -29,7 +46,13 @@ export function OrderDetailContent({
   onStatus,
   onCut,
   saving,
+  paymentState,
+  onPaymentRetry,
+  onOpenPayment,
 }: OrderDetailContentProps) {
+  const paymentBalanceMinor = paymentState?.balance?.balance_minor ?? order.balance_minor;
+  const paymentPaidMinor = paymentState?.balance?.paid_minor ?? order.paid_minor;
+
   return (
     <div className="page order-detail">
       <div className="order-detail__top">
@@ -57,58 +80,70 @@ export function OrderDetailContent({
       </header>
 
       <div className="order-detail__grid">
-        <section className="page__panel order-detail__section" aria-label="Productos">
-          <div className="page__panel-head">
-            <h2>Productos</h2>
-            <Badge tone="neutral">
-              {order.items.length} {order.items.length === 1 ? "línea" : "líneas"}
-            </Badge>
-          </div>
-          <div className="order-detail__table-wrap">
-            <table className="order-detail__table">
-              <thead>
-                <tr>
-                  <th>Producto</th>
-                  <th className="order-detail__table-num">Cantidad</th>
-                  <th className="order-detail__table-num">Precio</th>
-                  <th className="order-detail__table-num">Descuento</th>
-                  <th className="order-detail__table-num">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.items.map((item) => {
-                  const discount =
-                    item.quantity_discount_total_minor +
-                    item.manual_line_discount_total_minor +
-                    item.allocated_general_discount_minor;
-                  return (
-                    <tr key={item.id}>
-                      <td>
-                        <strong>{item.product_name_snapshot}</strong>
-                        <span>
-                          {item.category_name_snapshot}
-                          {item.variant_name_snapshot ? ` · ${item.variant_name_snapshot}` : ""}
-                        </span>
-                      </td>
-                      <td className="order-detail__table-num" data-label="Cantidad">
-                        {item.quantity}
-                      </td>
-                      <td className="order-detail__table-num" data-label="Precio">
-                        {formatOrderPrice(item.applied_unit_price_minor)}
-                      </td>
-                      <td className="order-detail__table-num" data-label="Descuento">
-                        {formatOrderMoney(discount)}
-                      </td>
-                      <td className="order-detail__table-num" data-label="Total">
-                        <strong>{formatOrderMoney(item.line_total_minor)}</strong>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <div className="order-detail__main">
+          <section className="page__panel order-detail__section" aria-label="Productos">
+            <div className="page__panel-head">
+              <h2>Productos</h2>
+              <Badge tone="neutral">
+                {order.items.length} {order.items.length === 1 ? "línea" : "líneas"}
+              </Badge>
+            </div>
+            <div className="order-detail__table-wrap">
+              <table className="order-detail__table">
+                <thead>
+                  <tr>
+                    <th>Producto</th>
+                    <th className="order-detail__table-num">Cantidad</th>
+                    <th className="order-detail__table-num">Precio</th>
+                    <th className="order-detail__table-num">Descuento</th>
+                    <th className="order-detail__table-num">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {order.items.map((item) => {
+                    const discount =
+                      item.quantity_discount_total_minor +
+                      item.manual_line_discount_total_minor +
+                      item.allocated_general_discount_minor;
+                    return (
+                      <tr key={item.id}>
+                        <td>
+                          <strong>{item.product_name_snapshot}</strong>
+                          <span>
+                            {item.category_name_snapshot}
+                            {item.variant_name_snapshot ? ` · ${item.variant_name_snapshot}` : ""}
+                          </span>
+                        </td>
+                        <td className="order-detail__table-num" data-label="Cantidad">
+                          {item.quantity}
+                        </td>
+                        <td className="order-detail__table-num" data-label="Precio">
+                          {formatOrderPrice(item.applied_unit_price_minor)}
+                        </td>
+                        <td className="order-detail__table-num" data-label="Descuento">
+                          {formatOrderMoney(discount)}
+                        </td>
+                        <td className="order-detail__table-num" data-label="Total">
+                          <strong>{formatOrderMoney(item.line_total_minor)}</strong>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {paymentState && onPaymentRetry && onOpenPayment ? (
+            <OrderPaymentsSection
+              state={paymentState}
+              orderBalanceMinor={order.balance_minor}
+              orderPaidMinor={order.paid_minor}
+              onRetry={onPaymentRetry}
+              onRegister={onOpenPayment}
+            />
+          ) : null}
+        </div>
 
         <aside className="order-detail__aside" aria-label="Resumen y cliente">
           <section className="page__panel order-detail__summary">
@@ -131,8 +166,12 @@ export function OrderDetailContent({
                 <dd>{formatOrderMoney(order.total_minor)}</dd>
               </div>
               <div>
+                <dt>Pagado</dt>
+                <dd>{formatOrderMoney(paymentPaidMinor)}</dd>
+              </div>
+              <div>
                 <dt>Saldo</dt>
-                <dd>{formatOrderMoney(order.balance_minor)}</dd>
+                <dd>{formatOrderMoney(paymentBalanceMinor)}</dd>
               </div>
             </dl>
             <div className="order-detail__summary-actions">
@@ -214,13 +253,30 @@ interface OrderDetailPageProps {
   readonly onChanged: () => void;
 }
 
+const EMPTY_PAYMENT_STATE: OrderPaymentsState = {
+  loading: true,
+  error: null,
+  payments: [],
+  methods: [],
+  balance: null,
+};
+
+function paymentLoadError(value: unknown): string {
+  return value instanceof Error && value.message
+    ? value.message
+    : "No se pudieron cargar los pagos del pedido.";
+}
+
 export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDetailPageProps) {
   const { toast } = useToast();
   const [order, setOrder] = useState<Order | null>(null);
+  const [paymentState, setPaymentState] = useState<OrderPaymentsState>(EMPTY_PAYMENT_STATE);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const loadSequence = useRef(0);
+  const paymentLoadSequence = useRef(0);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -239,14 +295,40 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
     }
   }, [orderId]);
 
+  const loadPayments = useCallback(async () => {
+    const requestId = ++paymentLoadSequence.current;
+    if (!mounted.current) return;
+    setPaymentState((current) => ({ ...current, loading: true, error: null }));
+    try {
+      const [methods, payments, balance] = await Promise.all([
+        listPaymentMethods(),
+        listPaymentsByOrder(orderId),
+        getOrderPaymentBalance(orderId),
+      ]);
+      if (mounted.current && requestId === paymentLoadSequence.current) {
+        setPaymentState({ loading: false, error: null, methods, payments, balance });
+      }
+    } catch (value) {
+      if (mounted.current && requestId === paymentLoadSequence.current) {
+        setPaymentState((current) => ({
+          ...current,
+          loading: false,
+          error: paymentLoadError(value),
+        }));
+      }
+    }
+  }, [orderId]);
+
   useEffect(() => {
     mounted.current = true;
     void load();
+    void loadPayments();
     return () => {
       mounted.current = false;
       loadSequence.current += 1;
+      paymentLoadSequence.current += 1;
     };
-  }, [load]);
+  }, [load, loadPayments]);
 
   const mutate = async (action: () => Promise<Order>, message: string) => {
     if (!order) return;
@@ -266,6 +348,14 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
     } finally {
       setSaving(false);
     }
+  };
+
+  const handlePaymentSubmit = async (input: CreatePaymentRequest): Promise<Payment> => {
+    const payment = await createPayment(input);
+    setPaymentModalOpen(false);
+    await Promise.all([load(), loadPayments()]);
+    onChanged();
+    return payment;
   };
 
   if (loading) {
@@ -292,24 +382,44 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
       </div>
     );
   }
+  const paymentBalance: OrderBalanceSnapshot = paymentState.balance ?? {
+    total_minor: order.total_minor,
+    paid_minor: order.paid_minor,
+    balance_minor: order.balance_minor,
+    currency: "USD",
+  };
+
   return (
-    <OrderDetailContent
-      order={order}
-      onBack={onBack}
-      onEdit={onEdit}
-      onStatus={(status) =>
-        void mutate(
-          () => setOrderStatus(order.id, order.revision, status),
-          status === "done" ? "Pedido marcado como hecho." : "Pedido entregado.",
-        )
-      }
-      onCut={() =>
-        void mutate(
-          () => setOrderCutRequested(order.id, order.revision, !order.cut_requested),
-          order.cut_requested ? "Solicitud de corte retirada." : "Corte solicitado.",
-        )
-      }
-      saving={saving}
-    />
+    <>
+      <OrderDetailContent
+        order={order}
+        onBack={onBack}
+        onEdit={onEdit}
+        onStatus={(status) =>
+          void mutate(
+            () => setOrderStatus(order.id, order.revision, status),
+            status === "done" ? "Pedido marcado como hecho." : "Pedido entregado.",
+          )
+        }
+        onCut={() =>
+          void mutate(
+            () => setOrderCutRequested(order.id, order.revision, !order.cut_requested),
+            order.cut_requested ? "Solicitud de corte retirada." : "Corte solicitado.",
+          )
+        }
+        saving={saving}
+        paymentState={paymentState}
+        onPaymentRetry={() => void loadPayments()}
+        onOpenPayment={() => setPaymentModalOpen(true)}
+      />
+      <OrderPaymentModal
+        open={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        order={order}
+        balance={paymentBalance}
+        methods={paymentState.methods}
+        onSubmit={handlePaymentSubmit}
+      />
+    </>
   );
 }
