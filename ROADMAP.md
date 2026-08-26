@@ -1,7 +1,7 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-26, después de cerrar localmente F5-B2c de UI de
-> Pagos en el detalle de pedido.
+> Última revisión: 2026-08-26, después de revisar con Sol medium y publicar
+> F5-B2c de UI de Pagos en la rama de integración.
 > Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
 > Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
@@ -37,8 +37,9 @@
 
 ## Estado vigente y siguiente corte
 
-Separar siempre **local** de **staging**: el árbol de trabajo tiene cambios sin
-commit y su presencia no demuestra que el Worker remoto ejecute la misma versión.
+Separar siempre **local** de **staging**: la rama de integración contiene el
+corte F5-B2c verificado, pero su presencia no demuestra que el Worker remoto
+ejecute esa versión. Staging y producción siguen sin cambios.
 
 - [x] Traspaso de implementación preparado para OMP: DeepSeek V4 Pro orquesta y
   revisa; `publiex-implementer` ejecuta con Ox Alpha Free en aislamiento, con

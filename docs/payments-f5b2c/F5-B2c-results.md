@@ -56,6 +56,6 @@ formateo y estados del detalle. Recibo/PDF, R2 y despliegue siguen separados.
 
 ## Estado de entrega
 
-F5-B2c queda verificado únicamente en local. No hay commit, push ni deploy. El
-árbol conserva también los cambios históricos de F5-B2a/F5-B2b para integrarlos
-en una revisión posterior controlada.
+F5-B2c queda verificado en local y publicado en la rama de integración
+`codex/f3a-clientes-core`. No se realizó deploy remoto ni se modificó la web
+pública; staging y producción permanecen intactos.
