@@ -373,6 +373,46 @@ describe("PaymentRepository", () => {
     });
   });
 
+  it("lista pagos globales con snapshots de pedido, filtros y paginacion estable", async () => {
+    const { repository, executor } = await setup(2000);
+    await executor.execute(
+      `INSERT INTO orders (
+         id, document_number, status, cut_requested, customer_name_snapshot, currency,
+         business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
+         tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor,
+         revision, created_by, updated_by, created_at, updated_at
+       ) VALUES ('order-2', 'PED-00002', 'pending', 0, 'Ana Torres', 'USD', '2026-08-25',
+         1000, 0, 0, 0, 0, 1000, 0, 1000, 1, 'owner', 'owner',
+         '2026-08-25T00:00:00.000Z', '2026-08-25T00:00:00.000Z')`,
+    );
+    await repository.create(paymentInput("order-1", { amount_minor: 100 }), "owner", "payment-1");
+    await repository.create(
+      paymentInput("order-2", { amount_minor: 200, method_code: "CASH_USD" }),
+      "owner",
+      "payment-2",
+    );
+
+    const page = await repository.list({ limit: 1, offset: 0 });
+    expect(page.total).toBe(2);
+    expect(page.payments).toHaveLength(1);
+    expect(page.payments[0]).toMatchObject({
+      order_id: "order-2",
+      order_document_number: "PED-00002",
+      customer_name_snapshot: "Ana Torres",
+      amount_minor: 200,
+    });
+
+    const filtered = await repository.list({
+      currency: "USD",
+      method_code: "CASH_USD",
+      date_from: "2026-08-26",
+      date_to: "2026-08-26",
+      limit: 25,
+      offset: 0,
+    });
+    expect(filtered.total).toBe(2);
+  });
+
   it("lista los metodos iniciales activos", async () => {
     const { repository } = await setup();
     await expect(repository.listActiveMethods()).resolves.toEqual([

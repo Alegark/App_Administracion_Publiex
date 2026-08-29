@@ -260,6 +260,52 @@ describe("OrderRepository", () => {
     expect(await repository.get("missing")).toBeUndefined();
   });
 
+  it("filtra pedidos por cliente sin exponer pedidos sin cliente", async () => {
+    const { repository } = await seed();
+    const customerOrder = await repository.create(orderBase, "owner", "order-customer-filter");
+    await repository.create(
+      {
+        ...orderBase,
+        customer_id: null,
+        customer_name_snapshot: "Pedido sin cliente",
+        contact_email_snapshot: null,
+      },
+      "owner",
+      "order-no-customer-filter",
+    );
+
+    expect(await repository.list({ customer_id: "customer-1" })).toEqual([
+      expect.objectContaining({ id: customerOrder.id }),
+    ]);
+    expect(await repository.list({ customer_id: "customer-missing" })).toEqual([]);
+  });
+
+  it("busca pedidos por documento, cliente y contacto sin exponer snapshots", async () => {
+    const { repository } = await seed();
+    const order = await repository.create(
+      {
+        ...orderBase,
+        customer_id: null,
+        customer_name_snapshot: "Carlos Martínez",
+        contact_phone_snapshot: "+584121234567",
+        contact_email_snapshot: "carlos@example.com",
+        document_snapshot: "V-12345678",
+      },
+      "owner",
+      "order-search",
+    );
+
+    expect(await repository.list({ q: "carlos" })).toEqual([
+      expect.objectContaining({ id: order.id, document_number: "00001" }),
+    ]);
+    expect(await repository.list({ q: "example.com" })).toHaveLength(1);
+    expect(await repository.list({ q: "V-1234" })).toHaveLength(1);
+    expect(await repository.list({ q: "missing" })).toEqual([]);
+    expect((await repository.list({ q: "carlos" }))[0]).not.toHaveProperty(
+      "customer_name_snapshot",
+    );
+  });
+
   it("convierte quote a pedido atómicamente, sin reescribir snapshots e idempotente", async () => {
     const { repository, quoteRepository } = await seed();
     const quote = await quoteRepository.create(quoteBase, "owner", "quote-for-order");

@@ -2,5 +2,7 @@
 # En producción estos valores van como secretos del Worker (no en archivos).
 ACCESS_TEAM_DOMAIN=publiex
 ACCESS_AUD=REEMPLAZAR_CON_EL_AUD
-TURSO_DATABASE_URL=libsql://publiex-admin-staging-alegark.aws-us-east-1.turso.io
+# Origen del administrativo (opcional en local; define la URL real por entorno).
+APP_ORIGIN=
+TURSO_DATABASE_URL=libsql://publiex-admin-staging-v2-alegark.aws-us-east-1.turso.io
 TURSO_AUTH_TOKEN=REEMPLAZAR_CON_EL_TOKEN_DE_RUNTIME

@@ -13,13 +13,21 @@ import {
   Phone,
 } from "lucide-react";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { archiveCustomer } from "./customers-api";
 import { CustomerFormModal } from "./CustomerFormModal";
 import { CustomerNoteModal } from "./CustomerNoteModal";
+import { CustomerCommercialPanel } from "./customer-commercial";
+import {
+  summarizeCustomerOrders,
+  useCustomerCommercial,
+  type CustomerCommercialTab,
+} from "./customer-commercial-state";
 import {
   applyCustomerEditResult,
   executeWhatsAppAction,
   openWhatsAppWindow,
+  resolveCustomerEmailHref,
 } from "./customer-contact";
 import {
   customerNotesStateForView,
@@ -30,6 +38,7 @@ import {
   type CustomerNotesState,
 } from "./customer-notes";
 import { customerDisplayName } from "./useCustomers";
+import { formatOrderMoney } from "../orders/orders-data";
 import "./customer-detail.css";
 
 interface CustomerDetailPageProps {
@@ -81,11 +90,11 @@ export function createArchiveRunner(effects: {
         inFlight = false;
         effects.onSavingChange(false);
         effects.onSuccess();
-      } catch {
+      } catch (error) {
         if (token !== operationToken) return;
         inFlight = false;
         effects.onSavingChange(false);
-        effects.onError("No se pudo archivar el cliente. Reintenta.");
+        effects.onError(mutationErrorMessage(error, "No se pudo archivar el cliente. Reintenta."));
       }
     },
     invalidate() {
@@ -166,6 +175,14 @@ export function CustomerDetailPage({
   const [noteError, setNoteError] = useState<string | null>(null);
   const noteSubmitIntentRef = useRef(0);
   const displayName = customerDisplayName(customer);
+  const emailHref = resolveCustomerEmailHref(customer.email);
+  const commercialTab: CustomerCommercialTab | null =
+    tab === "resumen" || tab === "pedidos" || tab === "cotizaciones" || tab === "pagos"
+      ? tab
+      : null;
+  const commercial = useCustomerCommercial(customer.id, commercialTab);
+  const commercialMetrics =
+    commercial.orders.status === "ready" ? summarizeCustomerOrders(commercial.orders.data) : null;
   const visibleNotesState = customerNotesStateForView(notesCustomerId, customer.id, notesState);
 
   const onArchiveSuccessRef = useRef<() => void>(() => undefined);
@@ -275,9 +292,9 @@ export function CustomerDetailPage({
         }
       }
       if (submitIntent === noteSubmitIntentRef.current && saved) setNoteModal(null);
-    } catch {
+    } catch (error) {
       if (submitIntent === noteSubmitIntentRef.current) {
-        setNoteError("No se pudo guardar la nota. Reintenta.");
+        setNoteError(mutationErrorMessage(error, "No se pudo guardar la nota. Reintenta."));
       }
     } finally {
       if (submitIntent === noteSubmitIntentRef.current) setNoteSaving(false);
@@ -326,14 +343,16 @@ export function CustomerDetailPage({
             <MessageCircle size={15} aria-hidden="true" />
             WhatsApp
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => toast(`Abriendo correo para ${displayName} (demo local).`, "info")}
-          >
-            <Mail size={15} aria-hidden="true" />
-            Correo
-          </Button>
+          {emailHref ? (
+            <a
+              className="publiex-button publiex-button--secondary publiex-button--sm"
+              href={emailHref}
+              aria-label={`Enviar correo a ${displayName}`}
+            >
+              <Mail size={15} aria-hidden="true" />
+              Correo
+            </a>
+          ) : null}
           <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}>
             <Pencil size={15} aria-hidden="true" />
             Editar cliente
@@ -348,19 +367,32 @@ export function CustomerDetailPage({
       <section className="customer-detail__metrics" aria-label="Métricas del cliente">
         <div>
           <span>Comprado</span>
-          <strong>—</strong>
+          <strong>
+            {commercialMetrics ? formatOrderMoney(commercialMetrics.purchasedMinor) : "Sin datos"}
+          </strong>
         </div>
         <div>
           <span>Pedidos</span>
-          <strong>0</strong>
+          <strong>{commercialMetrics ? commercialMetrics.orderCount : "Sin datos"}</strong>
         </div>
         <div>
           <span>Saldo</span>
-          <strong className="customer-detail__ok">Sin saldo</strong>
+          <strong
+            className={
+              commercialMetrics && commercialMetrics.balanceMinor > 0
+                ? "customer-detail__balance"
+                : "customer-detail__ok"
+            }
+          >
+            {commercialMetrics ? formatOrderMoney(commercialMetrics.balanceMinor) : "Sin datos"}
+          </strong>
         </div>
         <div>
           <span>Última compra</span>
-          <strong>—</strong>
+          <strong>
+            {commercialMetrics?.latestBusinessDate ??
+              (commercial.orders.status === "ready" ? "Sin compras" : "Sin datos")}
+          </strong>
         </div>
       </section>
 
@@ -372,14 +404,8 @@ export function CustomerDetailPage({
       />
 
       <div className="customer-detail__tab">
-        {tab === "resumen" ? (
-          emptyTab("Aún no hay actividad para este cliente.")
-        ) : tab === "pedidos" ? (
-          emptyTab("Aún no hay pedidos para este cliente.")
-        ) : tab === "cotizaciones" ? (
-          emptyTab("Aún no hay cotizaciones para este cliente.")
-        ) : tab === "pagos" ? (
-          emptyTab("Aún no hay pagos para este cliente.")
+        {commercialTab ? (
+          <CustomerCommercialPanel tab={commercialTab} data={commercial} onNavigate={onNavigate} />
         ) : tab === "datos" ? (
           <section className="page__panel" aria-label="Datos del cliente">
             <div className="page__panel-head">

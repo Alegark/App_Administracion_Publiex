@@ -12,6 +12,7 @@ import type {
   Quote,
   QuoteSummary,
 } from "@publiex/api-contract";
+import { fetchMutation } from "../../app/mutation-guard";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -41,8 +42,15 @@ export class QuoteMutationError extends Error {
   }
 }
 
-export async function listQuotes(): Promise<QuoteSummary[]> {
-  const response = await fetch(QUOTES_ENDPOINT, { headers: { accept: "application/json" } });
+export async function listQuotes(query?: {
+  customerId?: string;
+  q?: string;
+}): Promise<QuoteSummary[]> {
+  const params = new URLSearchParams();
+  if (query?.customerId) params.set("customer_id", query.customerId);
+  if (query?.q) params.set("q", query.q);
+  const endpoint = params.toString() ? `${QUOTES_ENDPOINT}?${params.toString()}` : QUOTES_ENDPOINT;
+  const response = await fetch(endpoint, { headers: { accept: "application/json" } });
   const body = await readJson(response);
   if (!response.ok || !isQuoteListResponse(body))
     throw new Error("No se pudieron cargar las cotizaciones.");
@@ -75,7 +83,7 @@ async function readMutation(response: Response): Promise<Quote> {
 }
 
 export async function createQuote(input: CreateQuoteRequest): Promise<Quote> {
-  const response = await fetch(QUOTES_ENDPOINT, {
+  const response = await fetchMutation(QUOTES_ENDPOINT, {
     method: "POST",
     headers: mutationHeaders(),
     body: JSON.stringify(input),
@@ -88,7 +96,7 @@ export async function updateQuote(
   revision: number,
   input: PatchQuoteRequest,
 ): Promise<Quote> {
-  const response = await fetch(quoteEndpoint(id), {
+  const response = await fetchMutation(quoteEndpoint(id), {
     method: "PATCH",
     headers: mutationHeaders(revision),
     body: JSON.stringify(input),
@@ -101,7 +109,7 @@ export async function closeQuote(
   revision: number,
   input: CloseQuoteRequest = {},
 ): Promise<Quote> {
-  const response = await fetch(quoteActionEndpoint(id, "close"), {
+  const response = await fetchMutation(quoteActionEndpoint(id, "close"), {
     method: "POST",
     headers: mutationHeaders(revision),
     body: JSON.stringify(input),
@@ -110,7 +118,7 @@ export async function closeQuote(
 }
 
 export async function reopenQuote(id: string, revision: number): Promise<Quote> {
-  const response = await fetch(quoteActionEndpoint(id, "reopen"), {
+  const response = await fetchMutation(quoteActionEndpoint(id, "reopen"), {
     method: "POST",
     headers: mutationHeaders(revision),
     body: JSON.stringify({}),

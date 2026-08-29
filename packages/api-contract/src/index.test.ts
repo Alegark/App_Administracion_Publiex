@@ -36,6 +36,12 @@ import {
   isMediaObject,
   isProductMedia,
   isProductMediaListResponse,
+  isReorderProductMediaRequest,
+  isUpdateProductMediaRequest,
+  productMediaEndpoint,
+  productMediaOrderEndpoint,
+  productMediaItemEndpoint,
+  productMediaCoverEndpoint,
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
   MARKETING_CAMPAIGNS_ENDPOINT,
@@ -53,15 +59,239 @@ import {
   orderEndpoint,
   orderActionEndpoint,
   orderFromQuoteEndpoint,
+  orderReceiptEndpoint,
+  parseOrderListQuery,
+  parseQuoteListQuery,
   isCreateOrderRequest,
   isPatchOrderRequest,
   isOrderListResponse,
   isOrderResponse,
   isSetOrderStatusRequest,
   isSetOrderCutRequestedRequest,
+  isPaymentPageResponse,
+  parsePaymentListQuery,
+  PAYMENTS_ENDPOINT,
+  isCreateReceiptRequest,
+  isReceiptResponse,
+  isControlSettingsResponse,
+  isApiErrorBody,
 } from "./index";
 
 describe("API contract", () => {
+  it("valida errores uniformes y limita las incidencias por campo", () => {
+    expect(
+      isApiErrorBody({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Revisa los datos.",
+          request_id: "request-1",
+          issues: [
+            { field: "month", rule: "format", message: "Usa AAAA-MM." },
+            { field: "query", rule: "unsupported", message: "Parámetro no admitido." },
+          ],
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isApiErrorBody({
+        error: {
+          code: "NOT_FOUND",
+          message: "No existe.",
+          request_id: "request-1",
+          issues: [{ field: "id", rule: "format", message: "No corresponde." }],
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isApiErrorBody({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Revisa los datos.",
+          request_id: "request-1",
+          issues: [{ field: "month", rule: "sql", message: "No." }],
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("valida respuestas de configuración con revisión y request id", () => {
+    expect(
+      isControlSettingsResponse({
+        key: "company.name",
+        value: "Publiex Maracaibo",
+        revision: 2,
+        request_id: "request-1",
+      }),
+    ).toBe(true);
+    expect(
+      isControlSettingsResponse({
+        key: "company.name",
+        value: "Publiex Maracaibo",
+        revision: 0,
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+    expect(
+      isControlSettingsResponse({
+        key: "company.name",
+        value: "Publiex Maracaibo",
+        revision: 2,
+        request_id: "request-1",
+        secret: "no",
+      }),
+    ).toBe(false);
+  });
+
+  it("valida la emisión privada de recibos y su snapshot de líneas", () => {
+    expect(orderReceiptEndpoint("order/1")).toBe("/api/v1/orders/order%2F1/receipts");
+    expect(isCreateReceiptRequest({})).toBe(true);
+    expect(isCreateReceiptRequest({ generated_for_payment_id: null })).toBe(true);
+    expect(isCreateReceiptRequest({ unknown: true })).toBe(false);
+
+    const receipt = {
+      id: "receipt-1",
+      document_number: "00001",
+      order_id: "order-1",
+      order_document_number: "00001",
+      order_status: "pending",
+      customer_id: null,
+      customer_name_snapshot: "Cliente de prueba",
+      contact_phone_snapshot: null,
+      contact_email_snapshot: "cliente@example.com",
+      document_snapshot: null,
+      address_snapshot: null,
+      currency: "USD",
+      business_date: "2026-08-26",
+      items_subtotal_minor: 1000,
+      general_discount_minor: 0,
+      tax_enabled: false,
+      tax_rate_basis_points: 0,
+      tax_minor: 0,
+      total_minor: 1000,
+      paid_minor: 0,
+      balance_minor: 1000,
+      generated_for_payment_id: null,
+      supersedes_receipt_id: null,
+      created_by: "owner",
+      created_at: "2026-08-26T00:00:00.000Z",
+      items: [
+        {
+          id: "receipt-item-1",
+          receipt_id: "receipt-1",
+          sort_order: 0,
+          category_name_snapshot: "Carteleras",
+          product_name_snapshot: "Producto",
+          variant_name_snapshot: null,
+          description_snapshot: null,
+          quantity: 1,
+          unit_price_minor: 1000,
+          discount_minor: 0,
+          line_total_minor: 1000,
+        },
+      ],
+    };
+    expect(isReceiptResponse({ receipt, request_id: "request-1" })).toBe(true);
+    expect(
+      isReceiptResponse({
+        receipt: { ...receipt, balance_minor: 999 },
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("valida el listado global de pagos y sus filtros estrictos", () => {
+    expect(PAYMENTS_ENDPOINT).toBe("/api/v1/payments");
+    expect(
+      parsePaymentListQuery(
+        new URLSearchParams(
+          "currency=VES&method_code=PAGO_MOVIL&date_from=2026-08-01&date_to=2026-08-26&limit=25&offset=50",
+        ),
+      ),
+    ).toEqual({
+      currency: "VES",
+      method_code: "PAGO_MOVIL",
+      date_from: "2026-08-01",
+      date_to: "2026-08-26",
+      limit: 25,
+      offset: 50,
+    });
+    expect(parsePaymentListQuery(new URLSearchParams("unknown=x"))).toBeUndefined();
+    expect(parsePaymentListQuery(new URLSearchParams("date_from=2026-02-30"))).toBeUndefined();
+    expect(
+      parsePaymentListQuery(new URLSearchParams("date_from=2026-08-27&date_to=2026-08-26")),
+    ).toBeUndefined();
+    expect(parsePaymentListQuery(new URLSearchParams("limit=0"))).toBeUndefined();
+
+    expect(
+      parsePaymentListQuery(new URLSearchParams("customer_id=customer-1&limit=25&offset=0")),
+    ).toEqual({
+      customer_id: "customer-1",
+      currency: undefined,
+      method_code: undefined,
+      date_from: undefined,
+      date_to: undefined,
+      limit: 25,
+      offset: 0,
+    });
+    expect(parsePaymentListQuery(new URLSearchParams("customer_id=%20"))).toBeUndefined();
+
+    const payment = {
+      id: "payment-1",
+      order_id: "order-1",
+      order_document_number: "PED-00001",
+      customer_name_snapshot: "Cliente de prueba",
+      currency: "USD",
+      amount_minor: 250,
+      payment_method_code: "CASH_USD",
+      method_label_snapshot: "Efectivo USD",
+      reference: null,
+      note: null,
+      exchange_rate_minor_per_usd: null,
+      received_at: "2026-08-26T00:00:00.000Z",
+      received_by: "owner",
+      revision: 1,
+      idempotency_key: null,
+      created_at: "2026-08-26T00:00:00.000Z",
+      updated_at: "2026-08-26T00:00:00.000Z",
+    };
+    expect(
+      isPaymentPageResponse({
+        payments: [payment],
+        total: 1,
+        limit: 25,
+        offset: 0,
+        request_id: "request-1",
+      }),
+    ).toBe(true);
+    expect(
+      isPaymentPageResponse({
+        payments: [{ ...payment, order_document_number: "" }],
+        total: 1,
+        limit: 25,
+        offset: 0,
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("valida el alcance opcional de pedidos y cotizaciones por cliente", () => {
+    expect(parseOrderListQuery(new URLSearchParams())).toEqual({});
+    expect(parseQuoteListQuery(new URLSearchParams("customer_id=customer-1"))).toEqual({
+      customer_id: "customer-1",
+    });
+    expect(parseOrderListQuery(new URLSearchParams("customer_id=%20"))).toBeUndefined();
+    expect(
+      parseQuoteListQuery(new URLSearchParams("customer_id=customer-1&limit=25")),
+    ).toBeUndefined();
+    expect(parseOrderListQuery(new URLSearchParams("q=  Carlos  "))).toEqual({ q: "Carlos" });
+    expect(parseQuoteListQuery(new URLSearchParams("customer_id=customer-1&q=%230001"))).toEqual({
+      customer_id: "customer-1",
+      q: "#0001",
+    });
+    expect(parseOrderListQuery(new URLSearchParams(`q=${"x".repeat(101)}`))).toBeUndefined();
+    expect(parseQuoteListQuery(new URLSearchParams("q=ana&q=jorge"))).toBeUndefined();
+  });
+
   it("valida campañas de marketing draft para todos o selección manual", () => {
     const base = {
       name: "Reactivación",
@@ -90,6 +320,50 @@ describe("API contract", () => {
     expect(isPatchMarketingCampaignRequest({ subject: "Nuevo asunto" })).toBe(true);
     expect(isPatchMarketingCampaignRequest({ selection: "manual", customer_ids: [] })).toBe(false);
     expect(isPatchMarketingCampaignRequest({ unexpected: true })).toBe(false);
+  });
+
+  it("valida campañas segmentadas con filtros persistibles y sin paginación", () => {
+    const base = {
+      name: "Reactivación segmentada",
+      subject: "Vuelve a visitarnos",
+      message: "Tenemos novedades",
+      selection: "segment",
+      audience_filter: {
+        segment: "inactive_6m",
+        inactive_days: null,
+        min_spend_minor: 1000,
+        min_orders: 1,
+      },
+    } as const;
+    expect(isCreateMarketingCampaignRequest(base)).toBe(true);
+    expect(
+      isCreateMarketingCampaignRequest({
+        ...base,
+        audience_filter: { ...base.audience_filter, min_spend_minor: 0, min_orders: 0 },
+      }),
+    ).toBe(true);
+    expect(
+      isCreateMarketingCampaignRequest({
+        ...base,
+        audience_filter: {
+          ...base.audience_filter,
+          segment: "all",
+          min_spend_minor: 0,
+          min_orders: 0,
+        },
+      }),
+    ).toBe(false);
+    expect(isCreateMarketingCampaignRequest({ ...base, customer_ids: ["customer-1"] })).toBe(false);
+    expect(
+      isPatchMarketingCampaignRequest({
+        audience_filter: {
+          segment: "inactive_custom",
+          inactive_days: 90,
+          min_spend_minor: 0,
+          min_orders: 0,
+        },
+      }),
+    ).toBe(true);
   });
 
   it("mantiene la API versionada", () => {
@@ -604,6 +878,22 @@ describe("API contract", () => {
     expect(isMediaObject(mediaObject)).toBe(true);
     expect(isProductMedia(media)).toBe(true);
     expect(isProductMediaListResponse({ media: [media], request_id: "r" })).toBe(true);
+    expect(productMediaEndpoint("product-1")).toBe(`${PRODUCTS_ENDPOINT}/product-1/media`);
+    expect(productMediaOrderEndpoint("product-1")).toBe(
+      `${PRODUCTS_ENDPOINT}/product-1/media/order`,
+    );
+    expect(productMediaItemEndpoint("product-1", "media-1")).toBe(
+      `${PRODUCTS_ENDPOINT}/product-1/media/media-1`,
+    );
+    expect(productMediaCoverEndpoint("product-1", "media-1")).toBe(
+      `${PRODUCTS_ENDPOINT}/product-1/media/media-1/cover`,
+    );
+    expect(isReorderProductMediaRequest({ media_ids: ["media-1", "media-2"] })).toBe(true);
+    expect(isReorderProductMediaRequest({ media_ids: ["media-1", "media-1"] })).toBe(false);
+    expect(isReorderProductMediaRequest({ media_ids: ["media-1".repeat(100)] })).toBe(true);
+    expect(isUpdateProductMediaRequest({ alt_text: "Vista frontal" })).toBe(true);
+    expect(isUpdateProductMediaRequest({ alt_text: null })).toBe(true);
+    expect(isUpdateProductMediaRequest({ alt_text: "x".repeat(1001) })).toBe(false);
     expect(isAttachProductMediaRequest({ ...request, checksum_sha256: "A".repeat(64) })).toBe(
       false,
     );

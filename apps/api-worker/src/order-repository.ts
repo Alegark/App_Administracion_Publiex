@@ -13,6 +13,7 @@ import {
   TursoUnavailableError,
 } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+import type { OrderListQuery } from "@publiex/api-contract";
 import type { QuoteInput, QuoteItemInput } from "./quote-repository";
 
 export type OrderStatus = "pending" | "done" | "delivered";
@@ -297,14 +298,37 @@ export class OrderRepository {
     return this.getWithin(this.executor, id);
   }
 
-  async list(): Promise<OrderSummary[]> {
+  async list(query: OrderListQuery = {}): Promise<OrderSummary[]> {
+    const customerId = query.customer_id?.trim();
+    if (query.customer_id !== undefined && !customerId) return [];
+    const searchTerm = query.q?.trim().toLowerCase();
+    const predicates: string[] = [];
+    const args: unknown[] = [];
+    if (customerId) {
+      predicates.push("o.customer_id = ?");
+      args.push(customerId);
+    }
+    if (searchTerm) {
+      const pattern = `%${searchTerm}%`;
+      predicates.push(
+        `(lower(o.id) LIKE ? OR lower(o.document_number) LIKE ?
+          OR lower(o.customer_name_snapshot) LIKE ?
+          OR lower(COALESCE(o.contact_phone_snapshot, '')) LIKE ?
+          OR lower(COALESCE(o.contact_email_snapshot, '')) LIKE ?
+          OR lower(COALESCE(o.document_snapshot, '')) LIKE ?)`,
+      );
+      args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    }
+    const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(
       `SELECT o.id, o.document_number, o.source_quote_id, o.status, o.cut_requested,
               o.currency, o.business_date, o.items_subtotal_minor, o.general_discount_minor,
               o.tax_minor, o.total_minor, o.paid_minor, o.balance_minor, o.revision,
               o.created_by, o.updated_by, o.created_at, o.updated_at, COUNT(i.id) AS item_count
        FROM orders o LEFT JOIN order_items i ON i.order_id = o.id
+       ${where}
        GROUP BY o.id ORDER BY o.updated_at DESC, o.id ASC`,
+      args,
     );
     return result.rows.map((row) => this.summaryFromRow(row));
   }

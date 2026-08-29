@@ -10,6 +10,7 @@ import {
   createCustomerDetailCoordinator,
   executeWhatsAppAction,
   openWhatsAppWindow,
+  resolveCustomerEmailHref,
 } from "./customer-contact";
 import {
   createArchiveRunner,
@@ -150,6 +151,17 @@ describe("customer detail coordinator", () => {
     await retryLoad;
 
     expect(states).toEqual(["loading", "error", "loading", "ready"]);
+  });
+});
+
+describe("customer email action", () => {
+  it("returns a mailto URL for a normalized valid email", () => {
+    expect(resolveCustomerEmailHref("  ana@example.test ")).toBe("mailto:ana@example.test");
+  });
+
+  it("does not expose a mailto action for missing or malformed email", () => {
+    expect(resolveCustomerEmailHref(null)).toBeNull();
+    expect(resolveCustomerEmailHref("not-an-email")).toBeNull();
   });
 });
 
@@ -378,6 +390,45 @@ describe("CustomerDetailPage", () => {
 
     expect(html).toContain("Editar cliente");
     expect(html).toContain(">Archivar cliente<");
+  });
+
+  it("renders a real email link when the customer has email", () => {
+    const html = renderToString(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(CustomerDetailPage, {
+          customer,
+          onBack: () => undefined,
+          onNavigate: () => undefined,
+          onReload: () => undefined,
+          onSaved: () => undefined,
+        }),
+      ),
+    );
+
+    expect(html).toContain('href="mailto:ana@example.test"');
+    expect(html).toContain("Enviar correo a Ana");
+    expect(html).not.toContain("demo local");
+  });
+
+  it("hides the email action when the customer has no usable email", () => {
+    const html = renderToString(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(CustomerDetailPage, {
+          customer: { ...customer, email: null },
+          onBack: () => undefined,
+          onNavigate: () => undefined,
+          onReload: () => undefined,
+          onSaved: () => undefined,
+        }),
+      ),
+    );
+
+    expect(html).not.toContain('href="mailto:');
+    expect(html).not.toContain('aria-label="Enviar correo a Ana"');
   });
 });
 

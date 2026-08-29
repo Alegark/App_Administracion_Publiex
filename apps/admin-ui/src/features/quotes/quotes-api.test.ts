@@ -125,6 +125,30 @@ describe("quotes API client", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/v1/quotes/quote%20%2F%201");
   });
 
+  it("aplica el filtro de cliente sin alterar la ruta global", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(response({ quotes: [], request_id: "r" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listQuotes({ customerId: "customer / 1" })).resolves.toEqual([]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/quotes?customer_id=customer+%2F+1");
+  });
+
+  it("envia la búsqueda global codificada junto con el alcance", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(response({ quotes: [], request_id: "r" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listQuotes({ customerId: "customer / 1", q: "Carlos Martínez" })).resolves.toEqual(
+      [],
+    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/v1/quotes?customer_id=customer+%2F+1&q=Carlos+Mart%C3%ADnez",
+    );
+  });
+
   it("envía UUID, If-Match y JSON en mutaciones", async () => {
     const fetchMock = vi
       .fn()

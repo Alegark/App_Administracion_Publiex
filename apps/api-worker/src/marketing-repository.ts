@@ -1,7 +1,10 @@
 import {
+  isMarketingAudienceFilter,
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
   type CreateMarketingCampaignRequest,
+  type MarketingAudienceCustomer,
+  type MarketingAudienceFilter,
   type MarketingCampaign,
   type MarketingCampaignRecipient,
   type MarketingCampaignSelection,
@@ -17,6 +20,10 @@ import {
   TursoUnavailableError,
 } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+import {
+  MarketingAudienceRepository,
+  MarketingAudienceValidationError,
+} from "./marketing-audience-repository";
 
 export class MarketingValidationError extends Error {
   constructor() {
@@ -45,6 +52,31 @@ function normalizeCustomerIds(ids: readonly string[] | undefined): string[] {
   return normalized;
 }
 
+function audienceFilterHasCriteria(filter: MarketingAudienceFilter): boolean {
+  return filter.segment !== "all" || filter.min_spend_minor > 0 || filter.min_orders > 0;
+}
+
+function readAudienceFilter(row: SqlRow): MarketingAudienceFilter | null {
+  const raw = row.audience_filter_json;
+  if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(raw));
+  } catch {
+    throw new MarketingValidationError();
+  }
+  if (!isMarketingAudienceFilter(parsed)) throw new MarketingValidationError();
+  return parsed;
+}
+
+function effectiveSelection(
+  row: SqlRow,
+  audienceFilter: MarketingAudienceFilter | null = readAudienceFilter(row),
+): MarketingCampaignSelection {
+  if (String(row.selection) === "manual") return "manual";
+  return audienceFilter ? "segment" : "all";
+}
+
 function rowToRecipient(row: SqlRow): MarketingCampaignRecipient {
   return {
     campaign_id: String(row.campaign_id),
@@ -57,13 +89,14 @@ function rowToRecipient(row: SqlRow): MarketingCampaignRecipient {
 }
 
 function rowToSummary(row: SqlRow): MarketingCampaignSummary {
+  const audienceFilter = readAudienceFilter(row);
   return {
     id: String(row.id),
     name: String(row.name),
     subject: String(row.subject),
     channel: "email",
     status: "draft",
-    selection: String(row.selection) as MarketingCampaignSelection,
+    selection: effectiveSelection(row, audienceFilter),
     recipient_count: Number(row.recipient_count ?? 0),
     revision: Number(row.revision),
     created_by: String(row.created_by),
@@ -77,10 +110,12 @@ function rowToCampaign(
   row: SqlRow,
   recipients: readonly MarketingCampaignRecipient[],
 ): MarketingCampaign {
+  const audienceFilter = readAudienceFilter(row);
   return {
     ...rowToSummary({ ...row, recipient_count: recipients.length }),
     message: String(row.message),
     recipients,
+    audience_filter: audienceFilter,
   };
 }
 
@@ -103,6 +138,14 @@ function snapshotFromCustomer(row: SqlRow | undefined): RecipientSeed | undefine
   };
 }
 
+function snapshotFromAudienceCustomer(customer: MarketingAudienceCustomer): RecipientSeed {
+  return {
+    customer_id: customer.id,
+    name_snapshot: customer.name,
+    email_snapshot: customer.email,
+  };
+}
+
 export class MarketingCampaignRepository {
   constructor(
     private readonly executor: TursoExecutor,
@@ -120,19 +163,38 @@ export class MarketingCampaignRepository {
     const message = normalizeCampaignText(input.message);
     if (!name || !subject || !message) throw new MarketingValidationError();
     const customerIds = normalizeCustomerIds(input.customer_ids);
+    const audienceFilter = this.normalizeAudienceFilter(input.selection, input.audience_filter);
+    if (input.selection !== "manual" && customerIds.length > 0)
+      throw new MarketingValidationError();
     if (input.selection === "manual" && customerIds.length === 0)
       throw new MarketingValidationError();
 
     return inTransaction(this.executor, async (transaction) => {
-      const recipients = await this.resolveRecipients(transaction, input.selection, customerIds);
+      const recipients = await this.resolveRecipients(
+        transaction,
+        input.selection,
+        customerIds,
+        audienceFilter,
+      );
       const now = this.clock.nowIso();
       const id = this.clock.uuid();
       const insert = await transaction.execute(
         `INSERT INTO marketing_campaigns (
-           id, name, subject, message, channel, status, selection, revision,
+           id, name, subject, message, channel, status, selection, audience_filter_json, revision,
            created_by, updated_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, 'email', 'draft', ?, 1, ?, ?, ?, ?)`,
-        [id, name, subject, message, input.selection, actor, actor, now, now],
+         ) VALUES (?, ?, ?, ?, 'email', 'draft', ?, ?, 1, ?, ?, ?, ?)`,
+        [
+          id,
+          name,
+          subject,
+          message,
+          input.selection === "segment" ? "all" : input.selection,
+          audienceFilter ? JSON.stringify(audienceFilter) : null,
+          actor,
+          actor,
+          now,
+          now,
+        ],
       );
       if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
       await this.insertRecipients(transaction, id, recipients);
@@ -156,16 +218,42 @@ export class MarketingCampaignRepository {
         "SELECT customer_id FROM campaign_recipients WHERE campaign_id = ? ORDER BY customer_id ASC",
         [id],
       );
+      const currentAudienceFilter = readAudienceFilter(current);
+      const currentSelection = effectiveSelection(current, currentAudienceFilter);
       const selection =
-        patch.selection ?? (String(current.selection) as MarketingCampaignSelection);
+        patch.selection ??
+        (patch.audience_filter !== undefined
+          ? patch.audience_filter === null
+            ? "all"
+            : "segment"
+          : currentSelection);
       const customerIds = normalizeCustomerIds(
-        patch.customer_ids ?? currentRecipients.rows.map((row) => String(row.customer_id)),
+        patch.customer_ids ??
+          (selection === "manual"
+            ? currentRecipients.rows.map((row) => String(row.customer_id))
+            : []),
       );
       if (selection === "all" && patch.customer_ids !== undefined && customerIds.length > 0) {
         throw new MarketingValidationError();
       }
+      if (selection === "segment" && patch.customer_ids !== undefined && customerIds.length > 0) {
+        throw new MarketingValidationError();
+      }
       if (selection === "manual" && customerIds.length === 0) throw new MarketingValidationError();
-      const recipients = await this.resolveRecipients(transaction, selection, customerIds);
+      const audienceFilter = this.normalizeAudienceFilter(
+        selection,
+        patch.audience_filter !== undefined
+          ? patch.audience_filter
+          : selection === "segment"
+            ? currentAudienceFilter
+            : null,
+      );
+      const recipients = await this.resolveRecipients(
+        transaction,
+        selection,
+        customerIds,
+        audienceFilter,
+      );
       const assignments: string[] = [];
       const values: unknown[] = [];
       for (const field of ["name", "subject", "message"] as const) {
@@ -178,7 +266,14 @@ export class MarketingCampaignRepository {
       }
       if (Object.prototype.hasOwnProperty.call(patch, "selection")) {
         assignments.push("selection = ?");
-        values.push(selection);
+        values.push(selection === "segment" ? "all" : selection);
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(patch, "selection") ||
+        Object.prototype.hasOwnProperty.call(patch, "audience_filter")
+      ) {
+        assignments.push("audience_filter_json = ?");
+        values.push(audienceFilter ? JSON.stringify(audienceFilter) : null);
       }
       const now = this.clock.nowIso();
       const result = await transaction.execute(
@@ -202,12 +297,12 @@ export class MarketingCampaignRepository {
   async list(): Promise<readonly MarketingCampaignSummary[]> {
     const result = await this.executor.execute(
       `SELECT c.id, c.name, c.subject, c.channel, c.status, c.selection,
-              c.revision, c.created_by, c.updated_by, c.created_at, c.updated_at,
+              c.audience_filter_json, c.revision, c.created_by, c.updated_by, c.created_at, c.updated_at,
               COUNT(cr.customer_id) AS recipient_count
          FROM marketing_campaigns c
          LEFT JOIN campaign_recipients cr ON cr.campaign_id = c.id
         GROUP BY c.id, c.name, c.subject, c.channel, c.status, c.selection,
-                 c.revision, c.created_by, c.updated_by, c.created_at, c.updated_at
+                 c.audience_filter_json, c.revision, c.created_by, c.updated_by, c.created_at, c.updated_at
         ORDER BY c.updated_at DESC, c.id ASC`,
     );
     return result.rows.map(rowToSummary);
@@ -233,7 +328,7 @@ export class MarketingCampaignRepository {
     id: string,
   ): Promise<SqlRow | undefined> {
     const result = await executor.execute(
-      `SELECT id, name, subject, message, channel, status, selection, revision,
+      `SELECT id, name, subject, message, channel, status, selection, audience_filter_json, revision,
               created_by, updated_by, created_at, updated_at
          FROM marketing_campaigns WHERE id = ?`,
       [id],
@@ -245,6 +340,7 @@ export class MarketingCampaignRepository {
     executor: TursoExecutor,
     selection: MarketingCampaignSelection,
     customerIds: readonly string[],
+    audienceFilter: MarketingAudienceFilter | null,
   ): Promise<RecipientSeed[]> {
     if (selection === "all") {
       const result = await executor.execute(
@@ -255,6 +351,20 @@ export class MarketingCampaignRepository {
         const snapshot = snapshotFromCustomer(row);
         return snapshot ? [snapshot] : [];
       });
+    }
+    if (selection === "segment") {
+      if (!audienceFilter) throw new MarketingValidationError();
+      try {
+        const audience = await new MarketingAudienceRepository(executor, this.clock).resolve(
+          audienceFilter,
+        );
+        return audience.map(snapshotFromAudienceCustomer);
+      } catch (error) {
+        if (error instanceof MarketingAudienceValidationError) {
+          throw new MarketingValidationError();
+        }
+        throw error;
+      }
     }
     if (customerIds.length === 0) throw new MarketingValidationError();
     const placeholders = customerIds.map(() => "?").join(", ");
@@ -270,6 +380,22 @@ export class MarketingCampaignRepository {
       if (!snapshot) throw new MarketingValidationError();
       return snapshot;
     });
+  }
+
+  private normalizeAudienceFilter(
+    selection: MarketingCampaignSelection,
+    audienceFilter: MarketingAudienceFilter | null | undefined,
+  ): MarketingAudienceFilter | null {
+    if (selection !== "segment") {
+      if (audienceFilter !== undefined && audienceFilter !== null) {
+        throw new MarketingValidationError();
+      }
+      return null;
+    }
+    if (!isMarketingAudienceFilter(audienceFilter) || !audienceFilterHasCriteria(audienceFilter)) {
+      throw new MarketingValidationError();
+    }
+    return audienceFilter;
   }
 
   private async insertRecipients(

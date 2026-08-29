@@ -18,6 +18,7 @@ import { Plus, Trash2 } from "lucide-react";
 
 import { listCategories } from "./categories-api";
 import { createProduct, getProduct, ProductUpdateError, updateProduct } from "./products-api";
+import { ProductMediaManager } from "./ProductMediaManager";
 import "./product-editor.css";
 
 export type ProductEditorMode = "create" | "edit" | "detail";
@@ -327,9 +328,11 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
       listCategories(),
       mode === "create"
         ? Promise.resolve<Product | null>(null)
-        : product
-          ? getProduct(product.id)
-          : Promise.reject(new Error("No se encontró el producto.")),
+        : product && "variants" in product
+          ? Promise.resolve<Product>(product)
+          : product
+            ? getProduct(product.id)
+            : Promise.reject(new Error("No se encontró el producto.")),
     ])
       .then(([loadedCategories, loaded]) => {
         if (cancelled) return;
@@ -609,6 +612,8 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
               />
             </div>
           </section>
+
+          <ProductMediaManager productId={effectiveProduct?.id ?? null} readOnly={readOnly} />
 
           <section className="product-editor__section" aria-labelledby="product-variants-title">
             <div className="product-editor__section-head">

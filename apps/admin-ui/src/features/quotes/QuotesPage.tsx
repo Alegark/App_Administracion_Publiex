@@ -13,6 +13,7 @@ import "./quotes.css";
 
 interface QuotesPageProps {
   onNavigate: (module: string) => void;
+  readonly initialQuoteId?: string | null;
 }
 
 const FILTERS = [
@@ -132,7 +133,7 @@ export function QuoteListContent({
   );
 }
 
-export function QuotesPage({ onNavigate }: QuotesPageProps) {
+export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProps) {
   const { toast } = useToast();
   const [filter, setFilter] = useState<QuoteFilter>("open");
   const [quotes, setQuotes] = useState<QuoteSummary[]>([]);
@@ -156,6 +157,10 @@ export function QuotesPage({ onNavigate }: QuotesPageProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (initialQuoteId) setSelectedId(initialQuoteId);
+  }, [initialQuoteId]);
 
   const today = new Date().toISOString().slice(0, 10);
   const staleCount = quotes.filter((quote) => isQuoteStale(quote, today)).length;

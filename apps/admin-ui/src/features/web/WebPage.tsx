@@ -1,95 +1,669 @@
-import { Badge, Button, ServiceStatusIndicator } from "@publiex/ui";
-import { ExternalLink, Image as ImageIcon, RefreshCw, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { banners, exchangeRate, publication } from "./web-data";
+import { Badge, Button, Input, ServiceStatusIndicator, Switch, Tabs } from "@publiex/ui";
+import type {
+  CreateWebsiteBannerRequest,
+  PatchWebsiteBannerRequest,
+  WebsiteOverviewResponse,
+  WebsiteBannerListResponse,
+  WebsitePublication,
+  WebsiteRate,
+  WebsiteRateResponse,
+} from "@publiex/api-contract";
+import { History, RefreshCw, Save, TrendingUp } from "lucide-react";
+
+import { mutationErrorMessage } from "../../app/mutation-guard";
+import { BannersPanel } from "./BannersPanel";
+import {
+  WebsiteApiError,
+  createWebsiteBanner,
+  deleteWebsiteBanner,
+  loadWebsiteData,
+  patchWebsiteBanner,
+  putWebsitePublication,
+  putWebsiteRate,
+  reorderWebsiteBanners,
+} from "./web-api";
 import "./web.css";
 
-export function WebPage() {
+type WebPageStatus = "loading" | "ready" | "error";
+type WebTab = "summary" | "analytics" | "rate" | "publication" | "banners";
+
+export interface WebPageData {
+  readonly overview: WebsiteOverviewResponse;
+  readonly rate: WebsiteRateResponse;
+  readonly publication: { readonly publication: WebsitePublication };
+  readonly banners: WebsiteBannerListResponse;
+}
+
+export interface WebPageViewProps {
+  readonly status: WebPageStatus;
+  readonly data?: WebPageData;
+  readonly savingRate?: boolean;
+  readonly savingPublication?: boolean;
+  readonly savingBanners?: boolean;
+  readonly error?: string;
+  readonly feedback?: string;
+  readonly onRetry: () => void;
+  readonly onSaveRate: (value: string, source: string) => void;
+  readonly onToggleAutomaticPublish: (checked: boolean) => void;
+  readonly onCreateBanner?: (input: CreateWebsiteBannerRequest) => void;
+  readonly onUpdateBanner?: (
+    id: string,
+    input: PatchWebsiteBannerRequest,
+    revision: number,
+  ) => void;
+  readonly onDeleteBanner?: (id: string, revision: number) => void;
+  readonly onReorderBanners?: (ids: readonly string[]) => void;
+}
+
+const tabs = [
+  { id: "summary", label: "Resumen" },
+  { id: "analytics", label: "Analíticas" },
+  { id: "rate", label: "Tasa de cambio" },
+  { id: "publication", label: "Publicación" },
+  { id: "banners", label: "Banners" },
+] as const;
+
+const STATUS_LABELS: Record<WebsitePublication["status"], string> = {
+  published: "Publicado",
+  processing: "Procesando",
+  error: "Error",
+  offline: "Sin conexión",
+};
+
+function statusIndicator(
+  status: WebsitePublication["status"],
+): "available" | "checking" | "degraded" | "offline" {
+  if (status === "published") return "available";
+  if (status === "processing") return "checking";
+  if (status === "offline") return "offline";
+  return "degraded";
+}
+
+function formatRate(value: number | null): string {
+  if (value === null) return "Sin configurar";
+  return new Intl.NumberFormat("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100);
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return "Sin registro";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("es-VE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function rateInputValue(rate: WebsiteRate | null): string {
+  return rate ? (rate.ves_minor_per_usd / 100).toFixed(2) : "";
+}
+
+function placeholderText(): { title: string; body: string } {
+  return {
+    title: "Analíticas web",
+    body: "Se habilitarán cuando se confirme la instrumentación y la fuente de métricas del sitio público.",
+  };
+}
+
+export function WebPageView({
+  status,
+  data,
+  savingRate = false,
+  savingPublication = false,
+  savingBanners = false,
+  error,
+  feedback,
+  onRetry,
+  onSaveRate,
+  onToggleAutomaticPublish,
+  onCreateBanner = () => undefined,
+  onUpdateBanner = () => undefined,
+  onDeleteBanner = () => undefined,
+  onReorderBanners = () => undefined,
+}: WebPageViewProps) {
+  const [tab, setTab] = useState<WebTab>("summary");
+  const [rateValue, setRateValue] = useState("");
+  const [rateSource, setRateSource] = useState("manual");
+
+  const currentRate = data?.rate.current ?? data?.overview.rate ?? null;
+  const publication = data?.publication.publication ?? data?.overview.publication;
+
+  useEffect(() => {
+    setRateValue(rateInputValue(currentRate));
+    setRateSource(currentRate?.source ?? "manual");
+  }, [currentRate]);
+
+  if (status === "loading") {
+    return (
+      <div className="page web-page">
+        <header className="page__header">
+          <div className="page__heading">
+            <h1>Página web</h1>
+            <p>Catálogo público, tasa y publicación</p>
+          </div>
+        </header>
+        <section className="page__panel web-state" role="status" aria-live="polite">
+          <RefreshCw
+            size={18}
+            aria-hidden="true"
+            className="web-state__icon web-state__icon--spin"
+          />
+          <strong>Cargando configuración web…</strong>
+        </section>
+      </div>
+    );
+  }
+
+  if (status === "error" || !data || !publication) {
+    return (
+      <div className="page web-page">
+        <header className="page__header">
+          <div className="page__heading">
+            <h1>Página web</h1>
+            <p>Catálogo público, tasa y publicación</p>
+          </div>
+        </header>
+        <section className="page__panel web-state web-state--error" role="alert">
+          <strong>{error ?? "No se pudo cargar la configuración web."}</strong>
+          <p>Comprueba la conexión y vuelve a intentarlo.</p>
+          <Button variant="secondary" onClick={onRetry}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Reintentar
+          </Button>
+        </section>
+      </div>
+    );
+  }
+
+  const summary = data.overview;
+  const history = data.rate.history;
+
   return (
-    <div className="page">
-      <header className="page__header">
+    <div className="page web-page">
+      <header className="page__header web-page__header">
         <div className="page__heading">
           <h1>Página web</h1>
-          <p>Catálogo público, tasa y banners</p>
+          <p>Catálogo público, tasa y publicación</p>
         </div>
         <div className="page__actions">
-          <Button variant="secondary">
-            <ExternalLink size={16} aria-hidden="true" />
-            Abrir sitio
+          <Button variant="secondary" onClick={onRetry} disabled={savingRate || savingPublication}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Actualizar
           </Button>
         </div>
       </header>
 
-      <div className="page__summary web-summary">
-        <section className="page__panel web-rate">
-          <div className="page__panel-head">
-            <h2>Tasa de cambio</h2>
-            <Badge tone="neutral">Actualizada {exchangeRate.updated}</Badge>
-          </div>
-          <div className="web-rate__value">
-            <TrendingUp size={20} aria-hidden="true" />
-            <strong>{exchangeRate.usd}</strong>
-            <span>=</span>
-            <strong>{exchangeRate.bs}</strong>
-          </div>
-          <Button size="sm" variant="secondary">
-            <RefreshCw size={14} aria-hidden="true" />
-            Actualizar
-          </Button>
-        </section>
+      {feedback ? (
+        <p className="web-feedback" role="status" aria-live="polite">
+          {feedback}
+        </p>
+      ) : null}
 
-        <section className="page__panel">
-          <div className="page__panel-head">
-            <h2>Publicación</h2>
-            <ServiceStatusIndicator status="degraded" label="Error" />
-          </div>
-          <dl className="web-publication">
-            <div>
-              <dt>Productos</dt>
-              <dd>{publication.products}</dd>
-            </div>
-            <div>
-              <dt>Visibles</dt>
-              <dd>{publication.visible}</dd>
-            </div>
-            <div>
-              <dt>Imágenes</dt>
-              <dd>{publication.images}</dd>
-            </div>
-          </dl>
-          <Button size="sm" variant="secondary">
-            Configurar publicación
-          </Button>
-        </section>
-      </div>
+      <Tabs
+        tabs={tabs}
+        value={tab}
+        onChange={(value) => setTab(value as WebTab)}
+        aria-label="Secciones de Página web"
+        className="web-tabs"
+      />
 
-      <section className="page__panel" aria-label="Banners">
-        <div className="page__panel-head">
-          <h2>Banners</h2>
-          <Button size="sm" variant="secondary">
-            Agregar banner
-          </Button>
+      {tab === "summary" ? (
+        <div className="web-page__stack" role="tabpanel" aria-label="Resumen">
+          <section className="page__panel web-overview">
+            <div className="page__panel-head">
+              <div>
+                <h2>Resumen</h2>
+                <p className="web-panel__hint">Estado actual del catálogo público</p>
+              </div>
+              <ServiceStatusIndicator
+                status={statusIndicator(publication.status)}
+                label={STATUS_LABELS[publication.status]}
+              />
+            </div>
+            <div className="web-metrics" aria-label="Métricas de publicación">
+              <div className="web-metric">
+                <span>Productos</span>
+                <strong>{publication.products_total}</strong>
+                <small>{publication.products_visible} visibles</small>
+              </div>
+              <div className="web-metric">
+                <span>Imágenes</span>
+                <strong>{publication.images_total}</strong>
+                <small>archivos listos</small>
+              </div>
+              <div className="web-metric">
+                <span>Cambios pendientes</span>
+                <strong>{publication.pending_changes}</strong>
+                <small>{publication.error_count} errores</small>
+              </div>
+            </div>
+            <div className="web-overview__footer">
+              <div>
+                <span className="web-label">Tasa publicada</span>
+                <strong className="web-overview__rate">
+                  1 USD = {formatRate(summary.rate?.ves_minor_per_usd ?? null)} BsF
+                </strong>
+              </div>
+              <div>
+                <span className="web-label">Última publicación</span>
+                <strong>{formatDate(publication.last_published_at)}</strong>
+              </div>
+            </div>
+            {publication.last_error ? (
+              <p className="web-inline-error" role="status">
+                {publication.last_error}
+              </p>
+            ) : null}
+          </section>
+
+          <section className="page__panel web-rate-card">
+            <div className="page__panel-head">
+              <div>
+                <h2>Tasa de cambio</h2>
+                <p className="web-panel__hint">Actualización manual con historial</p>
+              </div>
+              <TrendingUp size={20} aria-hidden="true" className="web-rate-card__icon" />
+            </div>
+            <strong className="web-rate-card__value">
+              1 USD = {formatRate(currentRate?.ves_minor_per_usd ?? null)} BsF
+            </strong>
+            <Button size="sm" variant="secondary" onClick={() => setTab("rate")}>
+              <History size={14} aria-hidden="true" />
+              Ver historial y actualizar
+            </Button>
+          </section>
         </div>
-        <ul className="data-list">
-          {banners.map((banner) => (
-            <li key={banner.id} className="data-list__row web-banners__row">
-              <div className="web-banners__media" aria-hidden="true">
-                <ImageIcon size={18} />
+      ) : null}
+
+      {tab === "rate" ? (
+        <div className="web-page__stack" role="tabpanel" aria-label="Tasa de cambio">
+          <section className="page__panel web-rate-editor">
+            <div className="page__panel-head">
+              <div>
+                <h2>Tasa de cambio</h2>
+                <p className="web-panel__hint">
+                  La tasa se guarda en centésimas de BsF; el Worker la usará al publicar el
+                  catálogo.
+                </p>
               </div>
-              <div className="data-row__main">
-                <strong>{banner.title}</strong>
-                <span>{banner.product}</span>
-              </div>
-              <Badge tone="neutral">Posición {banner.position}</Badge>
-              <div className="data-row__actions">
-                <Button size="sm" variant="secondary">
-                  Editar
+              {currentRate ? <Badge tone="neutral">Revisión {currentRate.revision}</Badge> : null}
+            </div>
+            <form
+              className="web-rate-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const normalized = rateValue.replace(",", ".");
+                const numeric = Number(normalized);
+                if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10_000_000_000) return;
+                onSaveRate(numeric.toFixed(2), rateSource.trim() || "manual");
+              }}
+            >
+              <Input
+                label="Tasa (BsF por USD)"
+                type="number"
+                min="0.01"
+                step="0.01"
+                inputMode="decimal"
+                value={rateValue}
+                onChange={(event) => setRateValue(event.target.value)}
+                required
+              />
+              <Input
+                label="Fuente"
+                value={rateSource}
+                onChange={(event) => setRateSource(event.target.value)}
+                maxLength={120}
+                required
+              />
+              <div className="web-rate-form__actions">
+                <Button type="submit" disabled={savingRate}>
+                  <Save size={16} aria-hidden="true" />
+                  {savingRate ? "Guardando…" : "Guardar tasa"}
                 </Button>
               </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+            </form>
+            <p className="web-panel__hint">
+              Cada actualización conserva la revisión anterior; los documentos históricos no se
+              recalculan.
+            </p>
+          </section>
+
+          <section className="page__panel web-history">
+            <div className="page__panel-head">
+              <h2>Historial de tasas</h2>
+              <Badge tone="neutral">{history.length} registros</Badge>
+            </div>
+            {history.length === 0 ? (
+              <p className="web-empty">Todavía no hay tasas registradas.</p>
+            ) : (
+              <ul className="web-history__list">
+                {history.map((entry) => (
+                  <li key={entry.id}>
+                    <div>
+                      <strong>1 USD = {formatRate(entry.ves_minor_per_usd)} BsF</strong>
+                      <span>{entry.source}</span>
+                    </div>
+                    <time dateTime={entry.effective_at}>{formatDate(entry.effective_at)}</time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "publication" ? (
+        <div className="web-page__stack" role="tabpanel" aria-label="Publicación">
+          <section className="page__panel web-publication-card">
+            <div className="page__panel-head">
+              <div>
+                <h2>Publicación</h2>
+                <p className="web-panel__hint">
+                  El estado se actualizará cuando exista un proceso de publicación conectado.
+                </p>
+              </div>
+              <ServiceStatusIndicator
+                status={statusIndicator(publication.status)}
+                label={STATUS_LABELS[publication.status]}
+              />
+            </div>
+            <div className="web-publication-grid">
+              <div>
+                <span>Productos</span>
+                <strong>{publication.products_total}</strong>
+              </div>
+              <div>
+                <span>Visibles</span>
+                <strong>{publication.products_visible}</strong>
+              </div>
+              <div>
+                <span>Imágenes</span>
+                <strong>{publication.images_total}</strong>
+              </div>
+              <div>
+                <span>Pendientes</span>
+                <strong>{publication.pending_changes}</strong>
+              </div>
+            </div>
+            <div className="web-publication-card__setting">
+              <Switch
+                checked={publication.automatic_publish}
+                label="Publicación automática"
+                disabled={savingPublication}
+                onCheckedChange={onToggleAutomaticPublish}
+              />
+              <p>
+                El interruptor solo guarda la preferencia. La ejecución automática se conectará en
+                un corte posterior.
+              </p>
+            </div>
+            <div className="web-publication-card__meta">
+              <span>Última ejecución</span>
+              <strong>{formatDate(publication.last_published_at)}</strong>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "analytics" ? (
+        <section
+          className="page__panel web-placeholder"
+          role="tabpanel"
+          aria-label={placeholderText().title}
+        >
+          <div className="web-placeholder__icon" aria-hidden="true">
+            ⌁
+          </div>
+          <h2>{placeholderText().title}</h2>
+          <p>{placeholderText().body}</p>
+        </section>
+      ) : null}
+
+      {tab === "banners" ? (
+        <BannersPanel
+          banners={data.banners.banners}
+          saving={savingBanners}
+          onCreate={onCreateBanner}
+          onUpdate={onUpdateBanner}
+          onDelete={onDeleteBanner}
+          onReorder={onReorderBanners}
+        />
+      ) : null}
     </div>
+  );
+}
+
+export function WebPage() {
+  const [status, setStatus] = useState<WebPageStatus>("loading");
+  const [data, setData] = useState<WebPageData>();
+  const [error, setError] = useState<string>();
+  const [feedback, setFeedback] = useState<string>();
+  const [savingRate, setSavingRate] = useState(false);
+  const [savingPublication, setSavingPublication] = useState(false);
+  const [savingBanners, setSavingBanners] = useState(false);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    setError(undefined);
+    try {
+      const next = await loadWebsiteData();
+      setData(next);
+      setStatus("ready");
+    } catch (cause) {
+      setStatus("error");
+      setError(
+        cause instanceof WebsiteApiError && cause.status === 401
+          ? "Tu sesión no está autorizada para consultar la configuración web."
+          : "No se pudo cargar la configuración web.",
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const currentRate = useMemo(() => data?.rate.current ?? data?.overview.rate ?? null, [data]);
+
+  const saveRate = useCallback(
+    async (value: string, source: string) => {
+      const numeric = Number(value.replace(",", "."));
+      if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10_000_000_000) return;
+      const confirmed =
+        typeof window === "undefined" || typeof window.confirm !== "function"
+          ? true
+          : window.confirm(`¿Guardar la tasa 1 USD = ${numeric.toFixed(2)} BsF?`);
+      if (!confirmed) return;
+      setSavingRate(true);
+      setFeedback(undefined);
+      try {
+        const nextRate = await putWebsiteRate({
+          ves_minor_per_usd: Math.round(numeric * 100),
+          source,
+          expected_revision: currentRate?.revision ?? null,
+        });
+        setData((previous) =>
+          previous
+            ? {
+                ...previous,
+                rate: nextRate,
+                overview: { ...previous.overview, rate: nextRate.current },
+              }
+            : previous,
+        );
+        setFeedback("Tasa actualizada correctamente.");
+      } catch (cause) {
+        setError(
+          cause instanceof WebsiteApiError && cause.status === 409
+            ? "La tasa cambió antes de guardar. Actualiza y vuelve a intentarlo."
+            : mutationErrorMessage(cause, "No se pudo guardar la tasa de cambio."),
+        );
+      } finally {
+        setSavingRate(false);
+      }
+    },
+    [currentRate],
+  );
+
+  const toggleAutomaticPublish = useCallback(
+    async (checked: boolean) => {
+      if (!data) return;
+      setSavingPublication(true);
+      setFeedback(undefined);
+      try {
+        const next = await putWebsitePublication({
+          automatic_publish: checked,
+          revision: data.publication.publication.revision,
+        });
+        setData((previous) =>
+          previous
+            ? {
+                ...previous,
+                publication: next,
+                overview: { ...previous.overview, publication: next.publication },
+              }
+            : previous,
+        );
+        setFeedback("Preferencia de publicación guardada.");
+      } catch (cause) {
+        setError(
+          cause instanceof WebsiteApiError && cause.status === 409
+            ? "La configuración cambió antes de guardar. Actualiza y vuelve a intentarlo."
+            : mutationErrorMessage(cause, "No se pudo guardar la preferencia de publicación."),
+        );
+      } finally {
+        setSavingPublication(false);
+      }
+    },
+    [data],
+  );
+
+  const createBanner = useCallback(async (input: CreateWebsiteBannerRequest) => {
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      const next = await createWebsiteBanner(input);
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              banners: { ...previous.banners, banners: [...previous.banners.banners, next.banner] },
+            }
+          : previous,
+      );
+      setFeedback("Banner creado correctamente.");
+    } catch (cause) {
+      setError(mutationErrorMessage(cause, "No se pudo crear el banner."));
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
+  const updateBanner = useCallback(
+    async (id: string, input: PatchWebsiteBannerRequest, revision: number) => {
+      setSavingBanners(true);
+      setFeedback(undefined);
+      try {
+        const next = await patchWebsiteBanner(id, input, revision);
+        setData((previous) =>
+          previous
+            ? {
+                ...previous,
+                banners: {
+                  ...previous.banners,
+                  banners: previous.banners.banners.map((banner) =>
+                    banner.id === id ? next.banner : banner,
+                  ),
+                },
+              }
+            : previous,
+        );
+        setFeedback("Banner actualizado correctamente.");
+      } catch (cause) {
+        setError(
+          cause instanceof WebsiteApiError && cause.status === 409
+            ? "El banner cambió antes de guardar. Actualiza y vuelve a intentarlo."
+            : mutationErrorMessage(cause, "No se pudo actualizar el banner."),
+        );
+      } finally {
+        setSavingBanners(false);
+      }
+    },
+    [],
+  );
+
+  const deleteBanner = useCallback(async (id: string, revision: number) => {
+    const confirmed =
+      typeof window === "undefined" || typeof window.confirm !== "function"
+        ? true
+        : window.confirm("¿Eliminar este banner? Podrás recrearlo, pero la eliminación es lógica.");
+    if (!confirmed) return;
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      await deleteWebsiteBanner(id, revision);
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              banners: {
+                ...previous.banners,
+                banners: previous.banners.banners.filter((banner) => banner.id !== id),
+              },
+            }
+          : previous,
+      );
+      setFeedback("Banner eliminado.");
+    } catch (cause) {
+      setError(
+        cause instanceof WebsiteApiError && cause.status === 409
+          ? "El banner cambió antes de eliminarse. Actualiza y vuelve a intentarlo."
+          : mutationErrorMessage(cause, "No se pudo eliminar el banner."),
+      );
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
+  const reorderBanners = useCallback(async (ids: readonly string[]) => {
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      const next = await reorderWebsiteBanners({ banner_ids: ids });
+      setData((previous) =>
+        previous
+          ? { ...previous, banners: { ...previous.banners, banners: next.banners } }
+          : previous,
+      );
+      setFeedback("Orden de banners actualizado.");
+    } catch (cause) {
+      setError(mutationErrorMessage(cause, "No se pudo reordenar los banners."));
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
+  return (
+    <WebPageView
+      status={status}
+      data={data}
+      savingRate={savingRate}
+      savingPublication={savingPublication}
+      savingBanners={savingBanners}
+      error={error}
+      feedback={feedback}
+      onRetry={() => void load()}
+      onSaveRate={(value, source) => void saveRate(value, source)}
+      onToggleAutomaticPublish={(checked) => void toggleAutomaticPublish(checked)}
+      onCreateBanner={(input) => void createBanner(input)}
+      onUpdateBanner={(id, input, revision) => void updateBanner(id, input, revision)}
+      onDeleteBanner={(id, revision) => void deleteBanner(id, revision)}
+      onReorderBanners={(ids) => void reorderBanners(ids)}
+    />
   );
 }

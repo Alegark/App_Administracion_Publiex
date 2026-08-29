@@ -42,6 +42,29 @@ export interface PaymentListResponse {
   readonly request_id: string;
 }
 
+export type PaymentListItem = Payment & {
+  readonly order_document_number: string;
+  readonly customer_name_snapshot: string;
+};
+
+export interface PaymentListQuery {
+  readonly customer_id?: string;
+  readonly currency?: PaymentCurrency;
+  readonly method_code?: string;
+  readonly date_from?: string;
+  readonly date_to?: string;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+export interface PaymentPageResponse {
+  readonly payments: readonly PaymentListItem[];
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+  readonly request_id: string;
+}
+
 export interface PaymentResponse {
   readonly payment: Payment;
   readonly request_id: string;
@@ -243,6 +266,121 @@ export function isPaymentListResponse(value: unknown): value is PaymentListRespo
   );
 }
 
+export function isPaymentListItem(value: unknown): value is PaymentListItem {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(candidate, [
+      "id",
+      "order_id",
+      "order_document_number",
+      "customer_name_snapshot",
+      "currency",
+      "amount_minor",
+      "payment_method_code",
+      "method_label_snapshot",
+      "reference",
+      "note",
+      "exchange_rate_minor_per_usd",
+      "received_at",
+      "received_by",
+      "revision",
+      "idempotency_key",
+      "created_at",
+      "updated_at",
+    ]) ||
+    !isBoundedNonEmptyString(candidate.order_document_number, 200) ||
+    !isBoundedNonEmptyString(candidate.customer_name_snapshot, 300)
+  ) {
+    return false;
+  }
+  const payment = { ...candidate };
+  delete payment.order_document_number;
+  delete payment.customer_name_snapshot;
+  return isPayment(payment);
+}
+
+export function isPaymentPageResponse(value: unknown): value is PaymentPageResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["payments", "total", "limit", "offset", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.payments) &&
+    candidate.payments.every(isPaymentListItem) &&
+    isNonNegativeSafeInteger(candidate.total) &&
+    isPositiveSafeInteger(candidate.limit) &&
+    Number(candidate.limit) <= 100 &&
+    isNonNegativeSafeInteger(candidate.offset)
+  );
+}
+
+export function parsePaymentListQuery(params: URLSearchParams): PaymentListQuery | undefined {
+  const allowed = new Set([
+    "customer_id",
+    "currency",
+    "method_code",
+    "date_from",
+    "date_to",
+    "limit",
+    "offset",
+  ]);
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.has(key) || seen.has(key)) return undefined;
+    seen.add(key);
+  }
+
+  const rawCustomerId = params.get("customer_id");
+  const customerId =
+    rawCustomerId === null || rawCustomerId.trim() === "" ? undefined : rawCustomerId.trim();
+  if (params.has("customer_id") && customerId === undefined) return undefined;
+  if (customerId !== undefined && (customerId.length > 120 || customerId.includes("\u0000"))) {
+    return undefined;
+  }
+
+  const rawCurrency = params.get("currency");
+  const currency = rawCurrency === null || rawCurrency === "" ? undefined : rawCurrency;
+  if (currency !== undefined && !isPaymentCurrency(currency)) return undefined;
+
+  const rawMethod = params.get("method_code");
+  const methodCode = rawMethod === null || rawMethod.trim() === "" ? undefined : rawMethod.trim();
+  if (
+    methodCode !== undefined &&
+    !isBoundedNonEmptyString(methodCode, PAYMENT_STRING_LIMITS.method_code)
+  ) {
+    return undefined;
+  }
+
+  const rawDateFrom = params.get("date_from");
+  const dateFrom = rawDateFrom === null || rawDateFrom === "" ? undefined : rawDateFrom;
+  const rawDateTo = params.get("date_to");
+  const dateTo = rawDateTo === null || rawDateTo === "" ? undefined : rawDateTo;
+  if (
+    (dateFrom !== undefined && !isIsoCalendarDate(dateFrom)) ||
+    (dateTo !== undefined && !isIsoCalendarDate(dateTo)) ||
+    (dateFrom !== undefined && dateTo !== undefined && dateFrom > dateTo)
+  ) {
+    return undefined;
+  }
+
+  const limit = parsePaymentIntegerParam(params.get("limit"), 25);
+  const offset = parsePaymentIntegerParam(params.get("offset"), 0);
+  if (limit === undefined || limit < 1 || limit > 100 || offset === undefined || offset < 0) {
+    return undefined;
+  }
+
+  const query = {
+    currency,
+    method_code: methodCode,
+    date_from: dateFrom,
+    date_to: dateTo,
+    limit,
+    offset,
+  };
+  return customerId === undefined ? query : { customer_id: customerId, ...query };
+}
+
 export function isPaymentResponse(value: unknown): value is PaymentResponse {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
@@ -292,4 +430,30 @@ function isBoundedNonEmptyString(value: unknown, limit: number): value is string
 
 function hasOnlyKeys(candidate: Record<string, unknown>, allowed: readonly string[]): boolean {
   return Object.keys(candidate).every((key) => allowed.includes(key));
+}
+
+function isNonNegativeSafeInteger(value: unknown): boolean {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+function isPositiveSafeInteger(value: unknown): boolean {
+  return Number.isSafeInteger(value) && Number(value) >= 1;
+}
+
+function parsePaymentIntegerParam(value: string | null, fallback: number): number | undefined {
+  if (value === null) return fallback;
+  if (!/^\d+$/.test(value)) return undefined;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function isIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, day ?? 0));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === (month ?? 0) - 1 &&
+    date.getUTCDate() === day
+  );
 }

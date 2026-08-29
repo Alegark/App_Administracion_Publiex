@@ -5,77 +5,150 @@ import {
   FileText,
   Package,
   PackagePlus,
+  RefreshCw,
   Truck,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type {
+  DashboardActivity,
+  DashboardAttentionItem,
+  DashboardResponse,
+} from "@publiex/api-contract";
 import { Badge, Button } from "@publiex/ui";
 
-import { MoneyText } from "../../app/currency";
 import { useCurrency } from "../../app/currency-utils";
-import {
-  attentionItems,
-  dailySales,
-  opportunity,
-  pendingOrders,
-  recentActivity,
-} from "./dashboard-data";
+import { useDashboard } from "./dashboard-state";
 import "./dashboard.css";
 
 interface DashboardProps {
   onNavigate: (module: string) => void;
 }
 
-const MONTH = "Agosto";
-const CHART_LABELS = [1, 5, 10, 15, 20, 25, 31];
+interface DashboardViewProps extends DashboardProps {
+  dashboard: DashboardResponse;
+}
 
-const ATTENTION_ICONS: Record<string, LucideIcon> = {
-  package: Package,
-  users: Users,
-  file: FileText,
-  clock: Clock,
+const ATTENTION_ICONS: Record<DashboardAttentionItem["key"], LucideIcon> = {
+  "done-undelivered": Package,
+  "outstanding-balances": Users,
+  "stale-quotes": FileText,
+  "inactive-customers": Clock,
 };
 
-const ACTIVITY_ICONS: Record<string, LucideIcon> = {
-  "package-plus": PackagePlus,
-  card: CreditCard,
-  "file-check": FileCheck2,
-  truck: Truck,
+const ACTIVITY_ICONS: Record<DashboardActivity["kind"], LucideIcon> = {
+  order_created: PackagePlus,
+  order_status_changed: Truck,
+  payment_recorded: CreditCard,
+  quote_converted: FileCheck2,
 };
 
-function paidPercent(order: (typeof pendingOrders)[number]): number {
-  const total = Number.parseFloat(order.total.replace(/[^0-9.-]/g, ""));
-  const paid = Number.parseFloat(order.paid.replace(/[^0-9.-]/g, ""));
-  if (!Number.isFinite(total) || total <= 0) {
-    return 100;
+const ATTENTION_TEXT: Record<DashboardAttentionItem["key"], (count: number) => string> = {
+  "done-undelivered": (count) =>
+    `${count} ${count === 1 ? "pedido hecho lleva" : "pedidos hechos llevan"} varios días sin entregar`,
+  "outstanding-balances": (count) =>
+    `${count} ${count === 1 ? "cliente tiene" : "clientes tienen"} saldo pendiente`,
+  "stale-quotes": (count) =>
+    `${count} ${count === 1 ? "cotización lleva" : "cotizaciones llevan"} +3 días abiertas`,
+  "inactive-customers": (count) =>
+    `${count} ${count === 1 ? "cliente lleva" : "clientes llevan"} +6 meses sin comprar`,
+};
+
+function documentLabel(documentNumber: string): string {
+  return documentNumber.startsWith("#") ? documentNumber : `#${documentNumber}`;
+}
+
+function paidPercent(totalMinor: number, paidMinor: number): number {
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0) return 100;
+  return Math.min(100, Math.max(0, (paidMinor / totalMinor) * 100));
+}
+
+function activityText(activity: DashboardActivity, formatMinor: (value: number) => string): string {
+  switch (activity.kind) {
+    case "payment_recorded":
+      return `Pago de ${formatMinor(activity.amount_minor ?? 0)} registrado`;
+    case "quote_converted":
+      return `Cotización ${documentLabel(activity.document_number)} convertida`;
+    case "order_status_changed":
+      return `Pedido ${documentLabel(activity.document_number)} actualizado`;
+    case "order_created":
+      return `Pedido ${documentLabel(activity.document_number)} creado`;
   }
-  return Math.min(100, Math.max(0, (paid / total) * 100));
+}
+
+function activityTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("es-VE", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function formatMinorWithCurrency(formatMoney: (value: number) => string, value: number): string {
+  return formatMoney(value / 100);
 }
 
 export function Dashboard({ onNavigate }: DashboardProps) {
-  const max = Math.max(...dailySales);
-  const { format } = useCurrency();
+  const state = useDashboard();
+
+  if (state.status === "loading") {
+    return (
+      <div className="dashboard">
+        <p className="dashboard-state" role="status" aria-live="polite">
+          <RefreshCw size={16} aria-hidden="true" /> Cargando resumen…
+        </p>
+      </div>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <div className="dashboard">
+        <div className="dashboard-state dashboard-state--error" role="alert">
+          <p>No se pudo cargar el resumen.</p>
+          <Button size="sm" variant="secondary" onClick={state.retry}>
+            <RefreshCw size={15} aria-hidden="true" /> Reintentar
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return <DashboardView dashboard={state.data} onNavigate={onNavigate} />;
+}
+
+export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
+  const { formatMoney } = useCurrency();
+  const formatMinor = (value: number) => formatMinorWithCurrency(formatMoney, value);
+  const max = dashboard.daily_sales.reduce(
+    (highest, entry) => Math.max(highest, entry.sales_minor),
+    0,
+  );
+  const chartLabels = [1, 5, 10, 15, 20, 25, dashboard.period.days];
 
   return (
     <div className="dashboard">
       <section className="metrics" aria-label="Resumen del mes">
         <div className="metrics__main">
           <span className="metrics__label">Ventas del mes</span>
-          <strong className="metrics__value">{format(4860)}</strong>
-          <span className="metrics__hint">Agosto 2026</span>
+          <strong className="metrics__value">{formatMinor(dashboard.metrics.sales_minor)}</strong>
+          <span className="metrics__hint">{dashboard.period.label}</span>
         </div>
         <div className="metrics__secondary">
           <div>
             <span>Por cobrar</span>
-            <strong>{format(430)}</strong>
+            <strong>{formatMinor(dashboard.metrics.receivable_minor)}</strong>
           </div>
           <div>
             <span>Pedidos pendientes</span>
-            <strong>7</strong>
+            <strong>{dashboard.metrics.pending_orders}</strong>
           </div>
           <div>
             <span>Hechos por entregar</span>
-            <strong>3</strong>
+            <strong>{dashboard.metrics.ready_orders}</strong>
           </div>
         </div>
       </section>
@@ -90,21 +163,27 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       <div className="dashboard__grid">
         <section className="panel">
           <div className="panel__header">
-            <h2>Ventas diarias · {MONTH}</h2>
+            <h2>Ventas diarias · {dashboard.period.label}</h2>
           </div>
-          <div className="chart" role="img" aria-label={`Ventas diarias de ${MONTH} 2026`}>
-            {dailySales.map((value, index) => (
-              <div key={index} className="chart__col">
+          <div
+            className="chart"
+            role="img"
+            aria-label={`Ventas diarias de ${dashboard.period.label}`}
+          >
+            {dashboard.daily_sales.map((entry) => (
+              <div key={entry.day} className="chart__col">
                 <div
-                  className={`chart__bar ${value === max ? "chart__bar--max" : ""}`.trim()}
-                  style={{ height: `${value === 0 ? 2 : Math.max(4, (value / max) * 100)}%` }}
-                  title={`${index + 1} de ${MONTH}: ${format(value)}`}
+                  className={`chart__bar ${entry.sales_minor === max && max > 0 ? "chart__bar--max" : ""}`.trim()}
+                  style={{
+                    height: `${entry.sales_minor === 0 || max === 0 ? 2 : Math.max(4, (entry.sales_minor / max) * 100)}%`,
+                  }}
+                  title={`${entry.day} de ${dashboard.period.label}: ${formatMinor(entry.sales_minor)}`}
                 />
               </div>
             ))}
           </div>
           <div className="chart__labels" aria-hidden="true">
-            {CHART_LABELS.map((label) => (
+            {chartLabels.map((label) => (
               <span key={label}>{label}</span>
             ))}
           </div>
@@ -114,22 +193,26 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           <div className="panel__header">
             <h2>Necesita atención</h2>
           </div>
-          <ul className="attention-list">
-            {attentionItems.map((item) => {
-              const Icon = ATTENTION_ICONS[item.icon];
-              return (
-                <li key={item.text} className="attention-list__row">
-                  <span className="attention-list__text">
-                    {Icon ? <Icon size={16} aria-hidden="true" /> : null}
-                    {item.text}
-                  </span>
-                  <Button size="sm" variant="secondary" onClick={() => onNavigate(item.target)}>
-                    {item.action}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          {dashboard.attention.length === 0 ? (
+            <p className="dashboard-state dashboard-state--inline">No hay alertas pendientes.</p>
+          ) : (
+            <ul className="attention-list">
+              {dashboard.attention.map((item) => {
+                const Icon = ATTENTION_ICONS[item.key];
+                return (
+                  <li key={item.key} className="attention-list__row">
+                    <span className="attention-list__text">
+                      <Icon size={16} aria-hidden="true" />
+                      {ATTENTION_TEXT[item.key](item.count)}
+                    </span>
+                    <Button size="sm" variant="secondary" onClick={() => onNavigate(item.target)}>
+                      {item.action}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
 
         <section className="panel">
@@ -139,63 +222,82 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               Ver todos
             </Button>
           </div>
-          <ul className="order-list">
-            {pendingOrders.map((order) => (
-              <li key={order.id} className="order-list__row">
-                <div className="order-list__main">
-                  <strong>
-                    {order.id} · {order.customer}
-                  </strong>
-                  <span>
-                    {order.items} {order.items === 1 ? "producto" : "productos"} ·{" "}
-                    <MoneyText value={order.total} />
-                  </span>
-                  <span className="order-list__payment">
-                    Pagado <MoneyText value={order.paid} /> · Pendiente{" "}
-                    <MoneyText value={order.balance} />
-                  </span>
-                  <span className="order-list__progress" aria-hidden="true">
-                    <span style={{ width: `${paidPercent(order)}%` }} />
-                  </span>
-                </div>
-                <div className="order-list__actions">
-                  {order.cut ? <Badge tone="warning">Corte solicitado</Badge> : null}
-                  <Button size="sm" variant="secondary">
-                    Marcar hecho
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {dashboard.pending_orders.length === 0 ? (
+            <p className="dashboard-state dashboard-state--inline">No hay pedidos pendientes.</p>
+          ) : (
+            <ul className="order-list">
+              {dashboard.pending_orders.map((order) => (
+                <li key={order.document_number} className="order-list__row">
+                  <div className="order-list__main">
+                    <strong>
+                      {documentLabel(order.document_number)} · {order.customer_name}
+                    </strong>
+                    <span>
+                      {order.item_count} {order.item_count === 1 ? "producto" : "productos"} ·{" "}
+                      {formatMinor(order.total_minor)}
+                    </span>
+                    <span className="order-list__payment">
+                      Pagado {formatMinor(order.paid_minor)} · Pendiente{" "}
+                      {formatMinor(order.balance_minor)}
+                    </span>
+                    <span className="order-list__progress" aria-hidden="true">
+                      <span
+                        style={{ width: `${paidPercent(order.total_minor, order.paid_minor)}%` }}
+                      />
+                    </span>
+                  </div>
+                  <div className="order-list__actions">
+                    {order.cut_requested ? <Badge tone="warning">Corte solicitado</Badge> : null}
+                    <Button size="sm" variant="secondary" onClick={() => onNavigate("Pedidos")}>
+                      Marcar hecho
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="panel">
           <div className="panel__header">
             <h2>Actividad reciente</h2>
           </div>
-          <ul className="activity-list">
-            {recentActivity.map((item) => {
-              const Icon = ACTIVITY_ICONS[item.icon];
-              return (
-                <li key={item.text} className="activity-list__row">
-                  <span className="activity-list__icon" aria-hidden="true">
-                    {Icon ? <Icon size={15} /> : null}
-                  </span>
-                  <span className="activity-list__text">{item.text}</span>
-                  <time>{item.time}</time>
-                </li>
-              );
-            })}
-          </ul>
+          {dashboard.activity.length === 0 ? (
+            <p className="dashboard-state dashboard-state--inline">No hay actividad reciente.</p>
+          ) : (
+            <ul className="activity-list">
+              {dashboard.activity.map((item, index) => {
+                const Icon = ACTIVITY_ICONS[item.kind];
+                return (
+                  <li
+                    key={`${item.kind}-${item.document_number}-${index}`}
+                    className="activity-list__row"
+                  >
+                    <span className="activity-list__icon" aria-hidden="true">
+                      <Icon size={15} />
+                    </span>
+                    <span className="activity-list__text">{activityText(item, formatMinor)}</span>
+                    <time dateTime={item.occurred_at}>{activityTime(item.occurred_at)}</time>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       </div>
 
-      <section className="opportunity">
-        <span>{opportunity}</span>
-        <Button size="sm" variant="secondary" onClick={() => onNavigate("Clientes")}>
-          Ver clientes
-        </Button>
-      </section>
+      {dashboard.opportunities.map((opportunity) => (
+        <section className="opportunity" key={opportunity.key}>
+          <span>
+            {opportunity.count}{" "}
+            {opportunity.count === 1 ? "cliente valioso lleva" : "clientes valiosos llevan"} +6
+            meses sin comprar
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => onNavigate(opportunity.target)}>
+            Ver clientes
+          </Button>
+        </section>
+      ))}
     </div>
   );
 }

@@ -319,6 +319,15 @@ id, name, account_label, account_last4 NULLABLE, is_active, sort_order
 
 No guardar claves, contraseñas ni tokens en estas tablas.
 
+Implementación V1 del corte SET-A3 (local): `payment_methods` es la tabla
+existente de `0015_payments.sql` y conserva `code`, `label`, `currency`,
+`is_active` y `display_order`. `payment_method_settings` contiene la revisión y
+auditoría de edición sin cambiar la moneda ni el código histórico. Las
+referencias visibles que conceptualmente cubrían `banks` se implementan como
+`payment_method_accounts` con `method_code`, etiqueta, detalle, activo y orden;
+no guardan credenciales, tokens ni claves y una cuenta persistida se desactiva
+en lugar de eliminarse. La tabla conceptual `banks` no se crea en este corte.
+
 ### 7.2 `payments`
 
 ```text
@@ -376,6 +385,19 @@ crea otro registro y relaciona `supersedes_receipt_id`.
 Usar una fila identificada (`id='default'`) por tabla. Evitar un JSON genérico
 para reglas que necesitan constraints o consultas.
 
+Implementación V1 del corte SET-A4 (local): `export_settings` conserva una
+preferencia de texto (`default_folder`) con revisión optimista, auditoría y
+límite de 512 caracteres. El valor es solo una sugerencia; el navegador decide
+la ubicación final de cada descarga y el Worker no accede al sistema de
+archivos. No se guardan rutas como credenciales ni contenido Base64.
+
+Implementación local del corte WEB-A1: `website_settings` conserva una fila
+`default` con estado, métricas derivadas, errores, revisión y preferencia de
+publicación automática. `exchange_rates` conserva una única tasa vigente y su
+historial en centésimas de BsF por USD (`10050` = `100.50 BsF`). El Worker
+expone estos datos mediante endpoints privados y audita las escrituras; la
+publicación real, analíticas, banners y archivos R2 siguen fuera de este corte.
+
 ### 8.2 Secretos
 
 Credenciales de email, Turso, OAuth Drive y tokens LAN viven en el almacén
@@ -392,6 +414,13 @@ estado, timestamps y metadatos no sensibles.
 - `sessions`: hash del token, usuario, expiración, revocación, último uso.
 - `authorized_devices`: nombre, fingerprint público, hash de credencial,
   fecha de pairing, expiración, último uso y revocación.
+
+Para V1 online, las sesiones y dispositivos no se implementan como tablas
+operativas del administrativo. Cloudflare Access es la autoridad de identidad,
+expiración, revocación y recuperación; el Worker valida su identidad y la usa
+para autorización y auditoría. La vista de Configuración solo muestra la
+sesión actual y enlaza al cierre same-origin de Access. Véase
+`docs/decisions/0003-access-session-boundary.md`.
 
 Reglas:
 
@@ -561,7 +590,7 @@ POST            /orders/{id}/request-cut|cancel-cut
 POST            /orders/{id}/mark-done|mark-delivered|reopen
 GET/POST         /orders/{id}/payments
 POST             /payments/{id}/void
-POST             /orders/{id}/receipts
+GET/POST         /orders/{id}/receipts
 GET/POST/PATCH  /marketing/campaigns
 POST             /marketing/campaigns/{id}/materialize-recipients
 POST             /marketing/campaigns/{id}/send|cancel

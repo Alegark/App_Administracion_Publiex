@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { applyMigrations } from "./migrate";
 import {
   DuplicateMediaKeyError,
+  ProductMediaAltTextError,
   ProductMediaOrderConflictError,
   ProductMediaRepository,
   ProductMediaValidationError,
@@ -283,6 +284,40 @@ describe("ProductMediaRepository", () => {
     const remaining = await repo.list("product-1");
     expect(remaining.map((item) => item.sort_order)).toEqual([0, 1]);
     expect(remaining.find((item) => item.is_cover)?.media_id).toBe(first.media_id);
+  });
+
+  it("updates and clears alternative text without changing media order", async () => {
+    const { repository: repo } = await repository();
+    const first = await repo.attach(input("products/product-1/alt.webp"), "owner", "req-alt-1");
+
+    const updated = await repo.updateAltText(
+      "product-1",
+      first.media_id,
+      { alt_text: "  Vista frontal  " },
+      "owner",
+      "req-alt-2",
+    );
+    expect(updated.alt_text).toBe("Vista frontal");
+    expect(updated.sort_order).toBe(0);
+    expect(updated.is_cover).toBe(true);
+
+    const cleared = await repo.updateAlt(
+      "product-1",
+      first.media_id,
+      { alt_text: null },
+      "owner",
+      "req-alt-3",
+    );
+    expect(cleared.alt_text).toBeNull();
+    await expect(
+      repo.updateAltText(
+        "product-1",
+        first.media_id,
+        { alt_text: "x".repeat(1001) },
+        "owner",
+        "req-alt-4",
+      ),
+    ).rejects.toBeInstanceOf(ProductMediaAltTextError);
   });
 
   it("preserves the existing cover when deleting a non-cover image", async () => {

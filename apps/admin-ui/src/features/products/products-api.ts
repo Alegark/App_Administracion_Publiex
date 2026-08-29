@@ -11,6 +11,7 @@ import type {
   ProductListQuery,
   ProductSummary,
 } from "@publiex/api-contract";
+import { fetchMutation } from "../../app/mutation-guard";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -84,7 +85,7 @@ export async function getProduct(id: string): Promise<Product> {
 }
 
 export async function createProduct(input: CreateProductRequest): Promise<Product> {
-  const response = await fetch(PRODUCTS_ENDPOINT, {
+  const response = await fetchMutation(PRODUCTS_ENDPOINT, {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -105,7 +106,7 @@ export async function updateProduct(
   revision: number,
   patch: PatchProductRequest,
 ): Promise<Product> {
-  const response = await fetch(productEndpoint(id), {
+  const response = await fetchMutation(productEndpoint(id), {
     method: "PATCH",
     headers: {
       accept: "application/json",

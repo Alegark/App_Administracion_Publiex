@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, useToast } from "@publiex/ui";
-import { ArrowLeft, CheckCircle2, Pencil, RefreshCw, Scissors } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, Pencil, RefreshCw, Scissors } from "lucide-react";
 import type {
   CreatePaymentRequest,
   Order,
   OrderBalanceSnapshot,
   OrderStatus,
   Payment,
+  Receipt,
 } from "@publiex/api-contract";
 
-import { getOrder, OrderMutationError, setOrderCutRequested, setOrderStatus } from "./orders-api";
+import { mutationErrorMessage } from "../../app/mutation-guard";
+import {
+  createOrderReceipt,
+  getOrder,
+  OrderMutationError,
+  setOrderCutRequested,
+  setOrderStatus,
+} from "./orders-api";
 import {
   createPayment,
   getOrderPaymentBalance,
@@ -19,6 +27,7 @@ import {
 } from "../payments/payments-api";
 import { OrderPaymentModal } from "../payments/OrderPaymentModal";
 import { OrderPaymentsSection, type OrderPaymentsState } from "../payments/OrderPaymentsSection";
+import { ReceiptPreview } from "./ReceiptPreview";
 import {
   formatOrderMoney,
   formatOrderPrice,
@@ -37,6 +46,8 @@ interface OrderDetailContentProps {
   readonly paymentState?: OrderPaymentsState;
   readonly onPaymentRetry?: () => void;
   readonly onOpenPayment?: () => void;
+  readonly onReceipt?: () => void;
+  readonly receiptLoading?: boolean;
 }
 
 export function OrderDetailContent({
@@ -49,6 +60,8 @@ export function OrderDetailContent({
   paymentState,
   onPaymentRetry,
   onOpenPayment,
+  onReceipt,
+  receiptLoading = false,
 }: OrderDetailContentProps) {
   const paymentBalanceMinor = paymentState?.balance?.balance_minor ?? order.balance_minor;
   const paymentPaidMinor = paymentState?.balance?.paid_minor ?? order.paid_minor;
@@ -190,6 +203,12 @@ export function OrderDetailContent({
                   {order.cut_requested ? "Quitar corte solicitado" : "Solicitar corte"}
                 </Button>
               ) : null}
+              {onReceipt ? (
+                <Button variant="secondary" onClick={onReceipt} disabled={saving || receiptLoading}>
+                  <FileText size={15} aria-hidden="true" />
+                  {receiptLoading ? "Preparando recibo…" : "Recibo"}
+                </Button>
+              ) : null}
             </div>
           </section>
           <section className="page__panel order-detail__summary">
@@ -272,6 +291,9 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
   const [order, setOrder] = useState<Order | null>(null);
   const [paymentState, setPaymentState] = useState<OrderPaymentsState>(EMPTY_PAYMENT_STATE);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [receiptLoading, setReceiptLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -335,13 +357,15 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
     setSaving(true);
     try {
       setOrder(await action());
+      setReceipt(null);
+      setReceiptModalOpen(false);
       toast(message, "success");
       onChanged();
     } catch (value) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
           ? "El pedido cambió. Recarga la versión vigente e inténtalo de nuevo."
-          : "No se pudo actualizar el pedido.",
+          : mutationErrorMessage(value, "No se pudo actualizar el pedido."),
         "warning",
       );
       await load();
@@ -352,10 +376,25 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
 
   const handlePaymentSubmit = async (input: CreatePaymentRequest): Promise<Payment> => {
     const payment = await createPayment(input);
+    setReceipt(null);
     setPaymentModalOpen(false);
     await Promise.all([load(), loadPayments()]);
     onChanged();
     return payment;
+  };
+
+  const handleReceipt = async () => {
+    if (!order) return;
+    setReceiptLoading(true);
+    try {
+      const generated = await createOrderReceipt(order.id);
+      setReceipt(generated);
+      setReceiptModalOpen(true);
+    } catch (value) {
+      toast(mutationErrorMessage(value, "No se pudo preparar el recibo."), "warning");
+    } finally {
+      setReceiptLoading(false);
+    }
   };
 
   if (loading) {
@@ -411,6 +450,8 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         paymentState={paymentState}
         onPaymentRetry={() => void loadPayments()}
         onOpenPayment={() => setPaymentModalOpen(true)}
+        onReceipt={() => void handleReceipt()}
+        receiptLoading={receiptLoading}
       />
       <OrderPaymentModal
         open={paymentModalOpen}
@@ -420,6 +461,13 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         methods={paymentState.methods}
         onSubmit={handlePaymentSubmit}
       />
+      {receipt ? (
+        <ReceiptPreview
+          open={receiptModalOpen}
+          onClose={() => setReceiptModalOpen(false)}
+          receipt={receipt}
+        />
+      ) : null}
     </>
   );
 }

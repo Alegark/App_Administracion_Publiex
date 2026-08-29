@@ -1,5 +1,6 @@
 import type { Product, ProductSummary } from "@publiex/api-contract";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { ProductUpdateError } from "./products-api";
 
 export function availabilityLabel(quantity: number | null): string {
@@ -67,7 +68,10 @@ export async function toggleProductWebVisibility(
       );
       await deps.reload();
     } else {
-      deps.notify(`No se pudo actualizar la visibilidad de “${product.name}”.`, "danger");
+      deps.notify(
+        mutationErrorMessage(error, `No se pudo actualizar la visibilidad de “${product.name}”.`),
+        "danger",
+      );
     }
   }
 }

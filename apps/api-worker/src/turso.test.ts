@@ -4,7 +4,13 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { applyMigrations, splitMigrationStatements, type Migration } from "./migrate";
+import {
+  applyMigrations,
+  MigrationDriftError,
+  planMigrations,
+  splitMigrationStatements,
+  type Migration,
+} from "./migrate";
 import {
   inTransaction,
   RevisionConflictError,
@@ -77,6 +83,53 @@ describe("applyMigrations", () => {
       "CREATE TABLE a (id TEXT)",
       "CREATE INDEX i ON a(id)",
     ]);
+  });
+
+  it("rechaza drift antes de ejecutar migraciones pendientes", async () => {
+    const executor = sqliteExecutor();
+    const migrations = [
+      { version: "0001", sql: "CREATE TABLE first (id TEXT);" },
+      { version: "0002", sql: "CREATE TABLE second (id TEXT);" },
+    ];
+    await applyMigrations(executor, migrations.slice(0, 1));
+    await executor.execute("UPDATE schema_migrations SET checksum = ? WHERE version = ?", [
+      "tampered",
+      "0001",
+    ]);
+
+    await expect(applyMigrations(executor, migrations)).rejects.toBeInstanceOf(MigrationDriftError);
+    await expect(
+      executor.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'second'"),
+    ).resolves.toMatchObject({ rows: [] });
+  });
+
+  it("genera un plan de solo lectura para una base nueva", async () => {
+    const executor = sqliteExecutor();
+    const plan = await planMigrations(executor, [
+      { version: "0001", sql: "CREATE TABLE first (id TEXT);" },
+    ]);
+    expect(plan).toEqual({ applied: [], pending: ["0001"] });
+    await expect(
+      executor.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+      ),
+    ).resolves.toMatchObject({ rows: [] });
+  });
+
+  it("planifica todas las migraciones locales sin escribir en una base nueva", async () => {
+    const executor = sqliteExecutor();
+    const migrations = loadMigrations();
+    const plan = await planMigrations(executor, migrations);
+
+    expect(plan.applied).toEqual([]);
+    expect(plan.pending).toHaveLength(26);
+    expect(plan.pending[0]).toBe("0001");
+    expect(plan.pending.at(-1)).toBe("0026");
+    await expect(
+      executor.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+      ),
+    ).resolves.toMatchObject({ rows: [] });
   });
 
   it("aplica las migraciones reales una sola vez y las omite al repetir", async () => {

@@ -1,6 +1,8 @@
 import {
   isAttachProductMediaRequest,
+  isUpdateProductMediaRequest,
   type AttachProductMediaRequest,
+  type UpdateProductMediaRequest,
   type MediaObject,
   type ProductMedia,
   type ProductMediaStatus,
@@ -34,6 +36,13 @@ export class ProductMediaSetError extends Error {
   constructor() {
     super("El reordenamiento debe incluir el conjunto activo completo.");
     this.name = "ProductMediaSetError";
+  }
+}
+
+export class ProductMediaAltTextError extends Error {
+  constructor() {
+    super("El texto alternativo de la imagen no es valido.");
+    this.name = "ProductMediaAltTextError";
   }
 }
 
@@ -87,6 +96,12 @@ function validateAttach(input: AttachProductMediaRequest): void {
   }
 }
 
+function validateAltText(input: UpdateProductMediaRequest): void {
+  if (!isUpdateProductMediaRequest(input)) {
+    throw new ProductMediaAltTextError();
+  }
+}
+
 const MEDIA_SELECT = `
   SELECT pm.product_id, pm.media_id, pm.sort_order, pm.is_cover, pm.alt_text,
          mo.id AS media_id, mo.r2_key, mo.bucket_scope, mo.mime_type,
@@ -106,9 +121,24 @@ export class ProductMediaRepository {
     input: AttachProductMediaRequest,
     actor: string,
     requestId: string,
+    mediaId?: string,
   ): Promise<ProductMedia> {
     validateAttach(input);
-    return inTransaction(this.executor, async (transaction) => {
+    return inTransaction(this.executor, (transaction) =>
+      this.attachInTransaction(transaction, input, actor, requestId, mediaId),
+    );
+  }
+
+  /** Persists metadata inside a transaction owned by a caller such as an upload/idempotency flow. */
+  async attachInTransaction(
+    transaction: TursoExecutor,
+    input: AttachProductMediaRequest,
+    actor: string,
+    requestId: string,
+    mediaId = this.clock.uuid(),
+  ): Promise<ProductMedia> {
+    validateAttach(input);
+    return (async () => {
       await this.assertProduct(transaction, input.product_id.trim());
       const duplicate = await transaction.execute("SELECT id FROM media_objects WHERE r2_key = ?", [
         input.r2_key.trim(),
@@ -124,7 +154,6 @@ export class ProductMediaRepository {
       const sortOrder = Number(order.rows[0]?.next_order ?? 0);
       const first = sortOrder === 0;
       const now = this.clock.nowIso();
-      const mediaId = this.clock.uuid();
       let mediaInsert;
       try {
         mediaInsert = await transaction.execute(
@@ -173,7 +202,7 @@ export class ProductMediaRepository {
       const result = await this.getActiveById(transaction, input.product_id.trim(), mediaId);
       if (!result) throw new TursoUnavailableError();
       return result;
-    });
+    })();
   }
 
   async attachMetadata(
@@ -276,6 +305,40 @@ export class ProductMediaRepository {
     requestId: string,
   ): Promise<ProductMedia> {
     return this.setCover(productId, mediaId, actor, requestId);
+  }
+
+  async updateAltText(
+    productId: string,
+    mediaId: string,
+    input: UpdateProductMediaRequest,
+    actor: string,
+    requestId: string,
+  ): Promise<ProductMedia> {
+    validateAltText(input);
+    return inTransaction(this.executor, async (transaction) => {
+      const target = await this.getActiveById(transaction, productId, mediaId);
+      if (!target) throw new RecordNotFoundError();
+      const now = this.clock.nowIso();
+      const updated = await transaction.execute(
+        "UPDATE product_media SET alt_text = ? WHERE product_id = ? AND media_id = ?",
+        [input.alt_text === null ? null : input.alt_text.trim(), productId, mediaId],
+      );
+      if (updated.rowsAffected !== 1) throw new TursoUnavailableError();
+      await this.audit(actor, mediaId, "update", requestId, now, transaction);
+      const result = await this.getActiveById(transaction, productId, mediaId);
+      if (!result) throw new TursoUnavailableError();
+      return result;
+    });
+  }
+
+  async updateAlt(
+    productId: string,
+    mediaId: string,
+    input: UpdateProductMediaRequest,
+    actor: string,
+    requestId: string,
+  ): Promise<ProductMedia> {
+    return this.updateAltText(productId, mediaId, input, actor, requestId);
   }
 
   async softDelete(

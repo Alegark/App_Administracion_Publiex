@@ -5,6 +5,7 @@ import {
   getOrderPaymentBalance,
   listPaymentMethods,
   listPaymentsByOrder,
+  listPayments,
   PaymentApiError,
 } from "./payments-api";
 
@@ -54,6 +55,60 @@ afterEach(() => {
 });
 
 describe("payments-api", () => {
+  it("carga el listado global con filtros y paginacion tipados", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        payments: [
+          {
+            ...payment,
+            order_document_number: "PED-00001",
+            customer_name_snapshot: "Cliente de prueba",
+          },
+        ],
+        total: 1,
+        limit: 25,
+        offset: 0,
+        request_id: "req-page",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      listPayments({
+        currency: "USD",
+        method_code: "CASH_USD",
+        date_from: "2026-08-01",
+        date_to: "2026-08-26",
+        limit: 25,
+        offset: 0,
+      }),
+    ).resolves.toMatchObject({
+      total: 1,
+      payments: [expect.objectContaining({ order_id: "order-1" })],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/payments?currency=USD&method_code=CASH_USD&date_from=2026-08-01&date_to=2026-08-26&limit=25&offset=0",
+      expect.objectContaining({ headers: { accept: "application/json" } }),
+    );
+  });
+
+  it("incluye el filtro de cliente en el listado comercial", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        response({ payments: [], total: 0, limit: 100, offset: 0, request_id: "req-customer" }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      listPayments({ customer_id: "customer / 1", limit: 100, offset: 0 }),
+    ).resolves.toMatchObject({ total: 0, payments: [] });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/payments?customer_id=customer+%2F+1&limit=100&offset=0",
+      expect.objectContaining({ headers: { accept: "application/json" } }),
+    );
+  });
+
   it("carga métodos, pagos por pedido y saldo con rutas codificadas", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock

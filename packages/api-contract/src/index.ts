@@ -1,5 +1,23 @@
 import { normalizeCustomerPhone } from "./customer-phone";
 import { normalizeCategorySlug, normalizeProductSlug } from "./category-slug";
+import {
+  isMarketingAudienceFilter,
+  type MarketingAudienceFilter,
+} from "./marketing-audience-validators";
+
+export {
+  API_ERROR_CODES,
+  API_ERROR_LIMITS,
+  API_VALIDATION_RULES,
+  isApiErrorBody,
+  isApiErrorCode,
+  isApiValidationIssue,
+  type ApiError,
+  type ApiErrorBody,
+  type ApiErrorCode,
+  type ApiValidationIssue,
+  type ApiValidationRule,
+} from "./api-errors";
 
 export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
@@ -12,6 +30,9 @@ export {
   isPaymentCurrency,
   isCreatePaymentRequest,
   isPaymentListResponse,
+  isPaymentListItem,
+  isPaymentPageResponse,
+  parsePaymentListQuery,
   isPaymentResponse,
   isPaymentMethodListResponse,
   isOrderBalanceResponse,
@@ -20,25 +41,261 @@ export {
   type PaymentCurrency,
   type CreatePaymentRequest,
   type PaymentListResponse,
+  type PaymentListItem,
+  type PaymentListQuery,
+  type PaymentPageResponse,
   type PaymentResponse,
   type PaymentMethodListResponse,
   type OrderBalanceSnapshot,
   type OrderBalanceResponse,
 } from "./payment-validators";
 
+export {
+  isCreateReceiptRequest,
+  isReceipt,
+  isReceiptItem,
+  isReceiptResponse,
+  type CreateReceiptRequest,
+  type Receipt,
+  type ReceiptItem,
+  type ReceiptResponse,
+} from "./receipt-validators";
+
+export {
+  COMPANY_PROFILE_ENDPOINT,
+  DOCUMENT_SETTINGS_ENDPOINT,
+  COMPANY_PROFILE_LIMITS,
+  DOCUMENT_SETTINGS_LIMITS,
+  isCompanyProfileResponse,
+  isDocumentSettingsResponse,
+  isUpdateCompanyProfileRequest,
+  isUpdateDocumentSettingsRequest,
+  validateCompanyProfileRequest,
+  validateDocumentSettingsRequest,
+  type CompanyProfile,
+  type CompanyProfileResponse,
+  type UpdateCompanyProfileRequest,
+  type DocumentType,
+  type DocumentSequence,
+  type DocumentSequenceInput,
+  type DocumentSettings,
+  type DocumentSettingsResponse,
+  type UpdateDocumentSettingsRequest,
+} from "./settings-validators";
+
+export {
+  PAYMENT_METHOD_SETTINGS_LIMITS,
+  REMINDER_SETTINGS_LIMITS,
+  isPaymentMethodSettingsResponse,
+  isReminderSettingsResponse,
+  isUpdatePaymentMethodSettingsRequest,
+  isUpdateReminderSettingsRequest,
+  validatePaymentMethodSettingsRequest,
+  validateReminderSettingsRequest,
+  type PaymentMethodAccount,
+  type PaymentMethodAdmin,
+  type PaymentMethodSettings,
+  type PaymentMethodSettingsResponse,
+  type ReminderSettings,
+  type ReminderSettingsResponse,
+  type UpdatePaymentMethodAccountRequest,
+  type UpdatePaymentMethodRequest,
+  type UpdatePaymentMethodSettingsRequest,
+  type UpdateReminderSettingsRequest,
+} from "./payment-settings-validators";
+
+export {
+  EXPORT_SETTINGS_LIMITS,
+  isExportSettingsResponse,
+  isUpdateExportSettingsRequest,
+  validateExportSettingsRequest,
+  type ExportSettings,
+  type ExportSettingsResponse,
+  type UpdateExportSettingsRequest,
+} from "./export-settings-validators";
+
+export {
+  WEBSITE_ENDPOINT,
+  WEBSITE_RATE_ENDPOINT,
+  WEBSITE_PUBLICATION_ENDPOINT,
+  WEBSITE_STRING_LIMITS,
+  isUpdateWebsitePublicationRequest,
+  isUpdateWebsiteRateRequest,
+  isWebsiteOverviewResponse,
+  isWebsitePublicationResponse,
+  isWebsiteRateResponse,
+  validateWebsiteRateRequest,
+  type UpdateWebsitePublicationRequest,
+  type UpdateWebsiteRateRequest,
+  type WebsiteOverviewResponse,
+  type WebsitePublication,
+  type WebsitePublicationResponse,
+  type WebsitePublicationStatus,
+  type WebsiteRate,
+  type WebsiteRateHistoryEntry,
+  type WebsiteRateResponse,
+} from "./website-validators";
+
+export {
+  WEBSITE_BANNERS_ENDPOINT,
+  WEBSITE_BANNERS_ORDER_ENDPOINT,
+  WEBSITE_BANNER_LIMITS,
+  isCreateWebsiteBannerRequest,
+  isPatchWebsiteBannerRequest,
+  isReorderWebsiteBannersRequest,
+  isWebsiteBannerListResponse,
+  isWebsiteBannerOrderResponse,
+  isWebsiteBannerResponse,
+  type CreateWebsiteBannerRequest,
+  type PatchWebsiteBannerRequest,
+  type ReorderWebsiteBannersRequest,
+  type WebsiteBanner,
+  type WebsiteBannerListResponse,
+  type WebsiteBannerOrderResponse,
+  type WebsiteBannerResponse,
+} from "./banner-validators";
+
+export {
+  CATALOG_ENDPOINT,
+  CATALOG_CATEGORIES_ENDPOINT,
+  CATALOG_PRODUCTS_ENDPOINT,
+  CATALOG_EXCHANGE_RATE_ENDPOINT,
+  CATALOG_LIMITS,
+  isCatalogCategoryListResponse,
+  isCatalogExchangeRateResponse,
+  isCatalogProductListResponse,
+  isCatalogProductResponse,
+  parseCatalogProductListQuery,
+  type CatalogCategory,
+  type CatalogCategoryListResponse,
+  type CatalogExchangeRate,
+  type CatalogExchangeRateResponse,
+  type CatalogLeadTimeBasis,
+  type CatalogProductDetail,
+  type CatalogProductImage,
+  type CatalogProductListQuery,
+  type CatalogProductListResponse,
+  type CatalogProductResponse,
+  type CatalogProductSummary,
+  type CatalogProductVariant,
+  type CatalogQuantityDiscount,
+} from "./catalog-validators";
+
+export {
+  isDashboardResponse,
+  parseDashboardQuery,
+  type DashboardActivity,
+  type DashboardActivityKind,
+  type DashboardAttentionAction,
+  type DashboardAttentionItem,
+  type DashboardAttentionKey,
+  type DashboardAttentionTarget,
+  type DashboardDailySale,
+  type DashboardMetrics,
+  type DashboardOpportunity,
+  type DashboardPendingOrder,
+  type DashboardPeriod,
+  type DashboardQuery,
+  type DashboardResponse,
+} from "./dashboard-validators";
+
+export {
+  REPORTS_ENDPOINT,
+  isReportResponse,
+  parseReportQuery,
+  type CustomersReportKpis,
+  type CustomersReportResponse,
+  type CustomersReportRow,
+  type PaymentsReportKpis,
+  type PaymentsReportResponse,
+  type PaymentsReportRow,
+  type ProductsReportKpis,
+  type ProductsReportResponse,
+  type ProductsReportRow,
+  type ReportFilters,
+  type ReportKind,
+  type ReportPaymentCurrency,
+  type ReportPeriod,
+  type ReportQuery,
+  type ReportResponse,
+  type SalesReportComparison,
+  type SalesReportKpis,
+  type SalesReportResponse,
+  type SalesReportRow,
+  type SalesReportSeriesPoint,
+} from "./report-validators";
+
+export {
+  MARKETING_AUDIENCE_LIMITS,
+  isMarketingAudienceResponse,
+  isMarketingAudienceFilter,
+  marketingAudienceFilterFromQuery,
+  parseMarketingAudienceQuery,
+  type MarketingAudienceCustomer,
+  type MarketingAudienceFilter,
+  type MarketingAudienceQuery,
+  type MarketingAudienceResponse,
+  type MarketingAudienceSegment,
+} from "./marketing-audience-validators";
+
+export {
+  isMarketingEmailConsent,
+  isMarketingEmailConsentListResponse,
+  isMarketingEmailConsentResponse,
+  isMarketingEmailConsentStatus,
+  isMarketingCampaignResults,
+  isMarketingCampaignResultsResponse,
+  isMarketingEmailPrepareResponse,
+  isUpdateMarketingEmailConsentRequest,
+  parseMarketingEmailConsentQuery,
+  MARKETING_EMAIL_LIMITS,
+  type MarketingEmailConsent,
+  type MarketingEmailConsentListResponse,
+  type MarketingEmailConsentResponse,
+  type MarketingEmailConsentStatus,
+  type MarketingEmailConsentQuery,
+  type MarketingEmailPrepareResponse,
+  type MarketingCampaignResults,
+  type MarketingCampaignResultsResponse,
+  type UpdateMarketingEmailConsentRequest,
+} from "./marketing-email-validators";
+
+export {
+  MARKETING_TEMPLATES_ENDPOINT,
+  MARKETING_TEMPLATE_LIMITS,
+  isCreateMarketingTemplateRequest,
+  isMarketingTemplate,
+  isMarketingTemplateListResponse,
+  isMarketingTemplateResponse,
+  isPatchMarketingTemplateRequest,
+  marketingTemplateEndpoint,
+  type CreateMarketingTemplateRequest,
+  type MarketingTemplate,
+  type MarketingTemplateListResponse,
+  type MarketingTemplateResponse,
+  type PatchMarketingTemplateRequest,
+} from "./marketing-template-validators";
+
 export const API_V1_PREFIX = "/api/v1" as const;
 export const HEALTH_ENDPOINT = `${API_V1_PREFIX}/health` as const;
 export const SESSION_ENDPOINT = `${API_V1_PREFIX}/session` as const;
 export const CONTROL_ENDPOINT = `${API_V1_PREFIX}/control` as const;
 export const CONTROL_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/settings` as const;
+export const REMINDER_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/reminders` as const;
+export const PAYMENT_METHOD_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/payment-methods` as const;
+export const EXPORT_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/exports` as const;
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
+export const MARKETING_AUDIENCE_ENDPOINT = `${API_V1_PREFIX}/marketing/audience` as const;
+export const MARKETING_EMAIL_CONSENTS_ENDPOINT =
+  `${API_V1_PREFIX}/marketing/email-consents` as const;
 export const QUOTES_ENDPOINT = `${API_V1_PREFIX}/quotes` as const;
 export const ORDERS_ENDPOINT = `${API_V1_PREFIX}/orders` as const;
 export const PAYMENTS_ENDPOINT = `${API_V1_PREFIX}/payments` as const;
 export const PAYMENT_METHODS_ENDPOINT = `${PAYMENTS_ENDPOINT}/methods` as const;
+export const DASHBOARD_ENDPOINT = `${API_V1_PREFIX}/dashboard` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -62,8 +319,36 @@ export function productEndpoint(id: string): string {
   return `${PRODUCTS_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
+export function productMediaEndpoint(productId: string): string {
+  return `${productEndpoint(productId)}/media`;
+}
+
+export function productMediaOrderEndpoint(productId: string): string {
+  return `${productMediaEndpoint(productId)}/order`;
+}
+
+export function productMediaItemEndpoint(productId: string, mediaId: string): string {
+  return `${productMediaEndpoint(productId)}/${encodeURIComponent(mediaId)}`;
+}
+
+export function productMediaCoverEndpoint(productId: string, mediaId: string): string {
+  return `${productMediaItemEndpoint(productId, mediaId)}/cover`;
+}
+
 export function marketingCampaignEndpoint(id: string): string {
   return `${MARKETING_CAMPAIGNS_ENDPOINT}/${encodeURIComponent(id)}`;
+}
+
+export function marketingEmailConsentEndpoint(customerId: string): string {
+  return `${MARKETING_EMAIL_CONSENTS_ENDPOINT}/${encodeURIComponent(customerId)}`;
+}
+
+export function marketingEmailPrepareEndpoint(campaignId: string): string {
+  return `${marketingCampaignEndpoint(campaignId)}/prepare-email`;
+}
+
+export function marketingCampaignResultsEndpoint(campaignId: string): string {
+  return `${marketingCampaignEndpoint(campaignId)}/results`;
 }
 
 export type QuoteAction = "close" | "reopen";
@@ -84,6 +369,10 @@ export type OrderAction = "status" | "cut-requested";
 
 export function orderActionEndpoint(id: string, action: OrderAction): string {
   return `${orderEndpoint(id)}/${action}`;
+}
+
+export function orderReceiptEndpoint(id: string): string {
+  return `${orderEndpoint(id)}/receipts`;
 }
 
 export function orderFromQuoteEndpoint(quoteId: string): string {
@@ -481,6 +770,8 @@ export const PRODUCT_MEDIA_STRING_LIMITS = {
   alt_text: 1000,
 } as const;
 
+export const PRODUCT_MEDIA_MAX_ITEMS = 50 as const;
+
 export interface MediaObject {
   readonly id: string;
   readonly r2_key: string;
@@ -533,9 +824,17 @@ export interface ProductMediaResponse {
   readonly request_id: string;
 }
 
+export interface ReorderProductMediaRequest {
+  readonly media_ids: readonly string[];
+}
+
+export interface UpdateProductMediaRequest {
+  readonly alt_text: string | null;
+}
+
 export type MarketingCampaignChannel = "email";
 export type MarketingCampaignStatus = "draft";
-export type MarketingCampaignSelection = "all" | "manual";
+export type MarketingCampaignSelection = "all" | "segment" | "manual";
 
 export const MARKETING_CAMPAIGN_STRING_LIMITS = {
   name: 160,
@@ -570,6 +869,8 @@ export interface MarketingCampaignSummary {
 export interface MarketingCampaign extends MarketingCampaignSummary {
   readonly message: string;
   readonly recipients: readonly MarketingCampaignRecipient[];
+  /** Filtros congelados cuando `selection` es `segment`. */
+  readonly audience_filter?: MarketingAudienceFilter | null;
 }
 
 export interface CreateMarketingCampaignRequest {
@@ -578,6 +879,7 @@ export interface CreateMarketingCampaignRequest {
   readonly message: string;
   readonly selection: MarketingCampaignSelection;
   readonly customer_ids?: readonly string[];
+  readonly audience_filter?: MarketingAudienceFilter | null;
 }
 
 export interface PatchMarketingCampaignRequest {
@@ -586,6 +888,7 @@ export interface PatchMarketingCampaignRequest {
   readonly message?: string;
   readonly selection?: MarketingCampaignSelection;
   readonly customer_ids?: readonly string[];
+  readonly audience_filter?: MarketingAudienceFilter | null;
 }
 
 export interface MarketingCampaignListResponse {
@@ -720,6 +1023,11 @@ export interface QuoteListResponse {
   readonly request_id: string;
 }
 
+export interface QuoteListQuery {
+  readonly customer_id?: string;
+  readonly q?: string;
+}
+
 export interface QuoteResponse {
   readonly quote: Quote;
   readonly request_id: string;
@@ -787,6 +1095,11 @@ export interface OrderListResponse {
   readonly request_id: string;
 }
 
+export interface OrderListQuery {
+  readonly customer_id?: string;
+  readonly q?: string;
+}
+
 export interface OrderResponse {
   readonly order: Order;
   readonly request_id: string;
@@ -798,28 +1111,6 @@ export interface SetOrderStatusRequest {
 
 export interface SetOrderCutRequestedRequest {
   readonly requested: boolean;
-}
-
-export type ApiErrorCode =
-  | "NOT_FOUND"
-  | "METHOD_NOT_ALLOWED"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "VALIDATION_ERROR"
-  | "PRECONDITION_REQUIRED"
-  | "IDEMPOTENCY_CONFLICT"
-  | "REVISION_CONFLICT"
-  | "INVALID_TRANSITION"
-  | "PAYMENT_EXCEEDS_BALANCE"
-  | "SERVICE_UNAVAILABLE"
-  | "INTERNAL";
-
-export interface ApiErrorBody {
-  readonly error: {
-    readonly code: ApiErrorCode;
-    readonly message: string;
-    readonly request_id: string;
-  };
 }
 
 export function isHealthResponse(value: unknown): value is HealthResponse {
@@ -1008,8 +1299,33 @@ export function isProductMediaListResponse(value: unknown): value is ProductMedi
   );
 }
 
+export function isReorderProductMediaRequest(value: unknown): value is ReorderProductMediaRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (!hasOnlyKeys(candidate, ["media_ids"]) || !Array.isArray(candidate.media_ids)) {
+    return false;
+  }
+  const ids = candidate.media_ids;
+  return (
+    ids.length <= PRODUCT_MEDIA_MAX_ITEMS &&
+    ids.every((id) => typeof id === "string" && id.trim().length > 0) &&
+    new Set(ids.map((id) => (id as string).trim())).size === ids.length
+  );
+}
+
+export function isUpdateProductMediaRequest(value: unknown): value is UpdateProductMediaRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["alt_text"]) &&
+    (candidate.alt_text === null ||
+      (typeof candidate.alt_text === "string" &&
+        candidate.alt_text.length <= PRODUCT_MEDIA_STRING_LIMITS.alt_text))
+  );
+}
+
 export function isMarketingCampaignSelection(value: unknown): value is MarketingCampaignSelection {
-  return value === "all" || value === "manual";
+  return value === "all" || value === "segment" || value === "manual";
 }
 
 function isMarketingCampaignText(value: unknown, limit: number): value is string {
@@ -1032,7 +1348,14 @@ export function isCreateMarketingCampaignRequest(
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
   if (
-    !hasOnlyKeys(candidate, ["name", "subject", "message", "selection", "customer_ids"]) ||
+    !hasOnlyKeys(candidate, [
+      "name",
+      "subject",
+      "message",
+      "selection",
+      "customer_ids",
+      "audience_filter",
+    ]) ||
     !isMarketingCampaignText(candidate.name, MARKETING_CAMPAIGN_STRING_LIMITS.name) ||
     !isMarketingCampaignText(candidate.subject, MARKETING_CAMPAIGN_STRING_LIMITS.subject) ||
     !isMarketingCampaignText(candidate.message, MARKETING_CAMPAIGN_STRING_LIMITS.message) ||
@@ -1040,8 +1363,29 @@ export function isCreateMarketingCampaignRequest(
   ) {
     return false;
   }
+  const audienceFilterValid =
+    candidate.audience_filter === undefined ||
+    candidate.audience_filter === null ||
+    isMarketingAudienceFilter(candidate.audience_filter);
+  if (!audienceFilterValid) return false;
   if (
-    candidate.selection === "all" &&
+    candidate.selection === "segment" &&
+    (!isMarketingAudienceFilter(candidate.audience_filter) ||
+      (candidate.audience_filter.segment === "all" &&
+        candidate.audience_filter.min_spend_minor === 0 &&
+        candidate.audience_filter.min_orders === 0))
+  ) {
+    return false;
+  }
+  if (
+    candidate.selection !== "segment" &&
+    candidate.audience_filter !== undefined &&
+    candidate.audience_filter !== null
+  ) {
+    return false;
+  }
+  if (
+    candidate.selection !== "manual" &&
     candidate.customer_ids !== undefined &&
     (!Array.isArray(candidate.customer_ids) || candidate.customer_ids.length > 0)
   ) {
@@ -1058,7 +1402,14 @@ export function isPatchMarketingCampaignRequest(
   const keys = Object.keys(candidate);
   if (
     keys.length === 0 ||
-    !hasOnlyKeys(candidate, ["name", "subject", "message", "selection", "customer_ids"])
+    !hasOnlyKeys(candidate, [
+      "name",
+      "subject",
+      "message",
+      "selection",
+      "customer_ids",
+      "audience_filter",
+    ])
   ) {
     return false;
   }
@@ -1070,6 +1421,30 @@ export function isPatchMarketingCampaignRequest(
     (candidate.message !== undefined &&
       !isMarketingCampaignText(candidate.message, MARKETING_CAMPAIGN_STRING_LIMITS.message)) ||
     (candidate.selection !== undefined && !isMarketingCampaignSelection(candidate.selection))
+  ) {
+    return false;
+  }
+  if (
+    candidate.audience_filter !== undefined &&
+    candidate.audience_filter !== null &&
+    !isMarketingAudienceFilter(candidate.audience_filter)
+  ) {
+    return false;
+  }
+  if (
+    candidate.selection === "segment" &&
+    (!isMarketingAudienceFilter(candidate.audience_filter) ||
+      (candidate.audience_filter.segment === "all" &&
+        candidate.audience_filter.min_spend_minor === 0 &&
+        candidate.audience_filter.min_orders === 0))
+  ) {
+    return false;
+  }
+  if (
+    candidate.selection !== undefined &&
+    candidate.selection !== "segment" &&
+    candidate.audience_filter !== undefined &&
+    candidate.audience_filter !== null
   ) {
     return false;
   }
@@ -1162,9 +1537,14 @@ export function isMarketingCampaign(value: unknown): value is MarketingCampaign 
       "updated_at",
       "message",
       "recipients",
+      "audience_filter",
     ]) &&
     isMarketingCampaignSummary(summary) &&
     isMarketingCampaignText(message, MARKETING_CAMPAIGN_STRING_LIMITS.message) &&
+    (candidate.audience_filter === undefined ||
+      candidate.audience_filter === null ||
+      isMarketingAudienceFilter(candidate.audience_filter)) &&
+    (candidate.selection !== "segment" || isMarketingAudienceFilter(candidate.audience_filter)) &&
     Array.isArray(recipients) &&
     recipients.every(isMarketingCampaignRecipient) &&
     candidate.recipient_count === recipients.length
@@ -2281,6 +2661,19 @@ export function isControlSettingsWriteRequest(
   return typeof candidate.key === "string" && typeof candidate.value === "string";
 }
 
+export function isControlSettingsResponse(value: unknown): value is ControlSettingsResponse {
+  if (!value || typeof value !== "object") return false;
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["key", "value", "revision", "request_id"]) &&
+    typeof candidate.key === "string" &&
+    typeof candidate.value === "string" &&
+    isNonNullableInteger(candidate.revision, 1) &&
+    typeof candidate.request_id === "string"
+  );
+}
+
 export function isCustomerType(value: unknown): value is CustomerType {
   return value === "persona" || value === "empresa";
 }
@@ -2432,6 +2825,45 @@ export function parseCustomerListQuery(params: URLSearchParams): CustomerListQue
   }
 
   return { q: q || undefined, type: type as CustomerType | undefined, limit, offset };
+}
+
+interface ScopedDocumentListQuery {
+  readonly customer_id?: string;
+  readonly q?: string;
+}
+
+function parseScopedDocumentListQuery(
+  params: URLSearchParams,
+): ScopedDocumentListQuery | undefined {
+  const keys = [...params.keys()];
+  const allowed = new Set(["customer_id", "q"]);
+  const counts = new Map<string, number>();
+  for (const key of keys) {
+    if (!allowed.has(key)) return undefined;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  if ([...counts.values()].some((count) => count > 1)) return undefined;
+
+  const raw = params.get("customer_id");
+  const customerId = raw === null ? undefined : raw.trim();
+  if (customerId !== undefined && !isQuoteText(customerId, 120)) return undefined;
+
+  const rawQ = params.get("q");
+  const q = rawQ === null ? undefined : rawQ.trim();
+  if (q !== undefined && q.length > 100) return undefined;
+
+  const result: { customer_id?: string; q?: string } = {};
+  if (customerId) result.customer_id = customerId;
+  if (q) result.q = q;
+  return result;
+}
+
+export function parseOrderListQuery(params: URLSearchParams): OrderListQuery | undefined {
+  return parseScopedDocumentListQuery(params);
+}
+
+export function parseQuoteListQuery(params: URLSearchParams): QuoteListQuery | undefined {
+  return parseScopedDocumentListQuery(params);
 }
 
 export function parseProductListQuery(params: URLSearchParams): ProductListQuery | undefined {

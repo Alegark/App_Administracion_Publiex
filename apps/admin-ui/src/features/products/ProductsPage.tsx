@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 
-import type { ProductSummary } from "@publiex/api-contract";
+import type { Product, ProductSummary } from "@publiex/api-contract";
 import { Badge, Button, SearchInput, Switch, Tabs, useToast } from "@publiex/ui";
 import { Boxes, Plus } from "lucide-react";
 
 import { CategoriesPanel } from "./CategoriesPanel";
 import { MoneyText } from "../../app/currency";
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { availabilityLabel, toggleProductWebVisibility, toProductSummary } from "./product-publish";
-import { updateProduct } from "./products-api";
+import { getProduct, updateProduct } from "./products-api";
 import { ProductEditor, type ProductEditorMode } from "./ProductEditor";
 import type { ProductNavigationIntent } from "./product-navigation";
 import { useProducts, PRODUCT_SEARCH_MAX_LENGTH, type ProductListFilter } from "./useProducts";
@@ -17,6 +18,7 @@ type CatalogSection = "products" | "categories";
 
 export interface ProductsPageProps {
   readonly initialIntent?: ProductNavigationIntent | null;
+  readonly initialProductId?: string | null;
   readonly onIntentConsumed?: () => void;
 }
 
@@ -32,13 +34,17 @@ const FILTERS = [
   { id: "encargo", label: "Por encargo" },
 ] as const;
 
-export function ProductsPage({ initialIntent = null, onIntentConsumed }: ProductsPageProps = {}) {
+export function ProductsPage({
+  initialIntent = null,
+  initialProductId = null,
+  onIntentConsumed,
+}: ProductsPageProps = {}) {
   const [section, setSection] = useState<CatalogSection>("products");
   const [publishingIds, setPublishingIds] = useState<Record<string, boolean>>({});
   const [activeIds, setActiveIds] = useState<Record<string, boolean>>({});
   const [editor, setEditor] = useState<{
     mode: ProductEditorMode;
-    product: ProductSummary | null;
+    product: ProductSummary | Product | null;
   } | null>(null);
   const { toast } = useToast();
   const {
@@ -66,6 +72,22 @@ export function ProductsPage({ initialIntent = null, onIntentConsumed }: Product
     setEditor({ mode: "create", product: null });
     onIntentConsumed?.();
   }, [initialIntent, onIntentConsumed]);
+
+  useEffect(() => {
+    if (!initialProductId) return;
+    let cancelled = false;
+    setSection("products");
+    void getProduct(initialProductId)
+      .then((product) => {
+        if (!cancelled) setEditor({ mode: "edit", product });
+      })
+      .catch(() => {
+        if (!cancelled) toast("No se pudo cargar el producto solicitado.", "warning");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialProductId, toast]);
 
   async function toggleWeb(product: ProductSummary, checked: boolean) {
     setPublishingIds((current) => ({ ...current, [product.id]: true }));
@@ -99,7 +121,10 @@ export function ProductsPage({ initialIntent = null, onIntentConsumed }: Product
         toast(`“${product.name}” cambió en el servidor. Se recargó la lista.`, "warning");
         await retry();
       } else {
-        toast(`No se pudo actualizar el estado de “${product.name}”.`, "danger");
+        toast(
+          mutationErrorMessage(error, `No se pudo actualizar el estado de “${product.name}”.`),
+          "danger",
+        );
       }
     } finally {
       setActiveIds((current) => {

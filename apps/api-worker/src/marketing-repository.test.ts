@@ -6,12 +6,17 @@ import { describe, expect, it } from "vitest";
 
 import { applyMigrations } from "./migrate";
 import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
+import {
+  MarketingTemplateRepository,
+  MarketingTemplateValidationError,
+} from "./marketing-template-repository";
 import type { TursoExecutor } from "./turso";
 
 function sqliteExecutor(): TursoExecutor {
   const db = new DatabaseSync(":memory:");
   const execute = async (sql: string, args: readonly unknown[] = []) => {
-    if (sql.trimStart().toUpperCase().startsWith("SELECT")) {
+    const normalized = sql.trimStart().toUpperCase();
+    if (normalized.startsWith("SELECT") || normalized.startsWith("WITH")) {
       const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
         string,
         unknown
@@ -212,6 +217,51 @@ describe("MarketingCampaignRepository", () => {
     ).rejects.toThrow("modificado");
   });
 
+  it("persiste un segmento y congela sus destinatarios válidos", async () => {
+    const { repository: repo } = await repository();
+    const filter = {
+      segment: "inactive_6m" as const,
+      inactive_days: null,
+      min_spend_minor: 0,
+      min_orders: 0,
+    };
+    const created = await repo.create(
+      { ...allCampaign, selection: "segment", audience_filter: filter },
+      "owner",
+      "req-segment-1",
+    );
+
+    expect(created.selection).toBe("segment");
+    expect(created.audience_filter).toEqual(filter);
+    expect(created.recipients.map((recipient) => recipient.customer_id)).toEqual([
+      "customer-active",
+      "customer-company",
+    ]);
+
+    const updated = await repo.update(
+      created.id,
+      {
+        selection: "segment",
+        audience_filter: {
+          segment: "inactive_custom",
+          inactive_days: 90,
+          min_spend_minor: 0,
+          min_orders: 0,
+        },
+      },
+      1,
+      "owner",
+      "req-segment-2",
+    );
+    expect(updated.revision).toBe(2);
+    expect(updated.selection).toBe("segment");
+    expect(updated.audience_filter).toMatchObject({
+      segment: "inactive_custom",
+      inactive_days: 90,
+    });
+    expect((await repo.list())[0]).toMatchObject({ selection: "segment" });
+  });
+
   it("returns summaries without recipient PII and get returns full recipients", async () => {
     const { repository: repo } = await repository();
     const created = await repo.create(allCampaign, "owner", "req-12");
@@ -276,5 +326,89 @@ describe("MarketingCampaignRepository", () => {
       failedUpdate.update(created.id, { subject: "No guardar" }, 1, "owner", "req-15"),
     ).rejects.toThrow("audit failed");
     expect((await normal.repository.get(created.id)).subject).toBe("Novedades");
+  });
+
+  it("creates, edits, lists and archives email templates with optimistic revision", async () => {
+    const { executor } = await repository();
+    let counter = 0;
+    const repo = new MarketingTemplateRepository(executor, {
+      nowIso: () => "2026-08-28T12:00:00.000Z",
+      uuid: () => `template-${++counter}`,
+    });
+    const created = await repo.create(
+      {
+        name: "  Reactivación  ",
+        subject_template: "Hola {{nombre}}",
+        body_template: "Primera línea\nSegunda línea",
+      },
+      "owner",
+      "template-create",
+    );
+    expect(created).toMatchObject({
+      id: "template-1",
+      name: "Reactivación",
+      is_active: true,
+      revision: 1,
+      archived_at: null,
+    });
+    expect((await repo.list()).map((item) => item.id)).toEqual(["template-1"]);
+
+    const updated = await repo.update(
+      created.id,
+      { body_template: "Actualizado", is_active: false },
+      1,
+      "owner",
+      "template-update",
+    );
+    expect(updated).toMatchObject({ body_template: "Actualizado", is_active: false, revision: 2 });
+    await expect(
+      repo.update(created.id, { name: "Obsoleto" }, 1, "owner", "template-stale"),
+    ).rejects.toThrow("modificado");
+
+    const archived = await repo.archive(created.id, 2, "owner", "template-archive");
+    expect(archived).toMatchObject({ is_active: false, revision: 3 });
+    expect(archived.archived_at).toBe("2026-08-28T12:00:00.000Z");
+    expect(await repo.list()).toEqual([]);
+    await expect(repo.get(created.id)).rejects.toThrow("no existe");
+  });
+
+  it("rechaza plantillas inválidas y revierte si falla la auditoría", async () => {
+    const invalid = await repository();
+    const repo = new MarketingTemplateRepository(invalid.executor);
+    await expect(
+      repo.create(
+        { name: "", subject_template: "Asunto", body_template: "Mensaje" },
+        "owner",
+        "template-invalid",
+      ),
+    ).rejects.toBeInstanceOf(MarketingTemplateValidationError);
+
+    const normal = await repository();
+    const failingExecutor: TursoExecutor = {
+      ...normal.executor,
+      async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+        return normal.executor.transaction!(async (transaction) =>
+          callback({
+            ...transaction,
+            async execute(sql, args) {
+              if (sql.includes("INSERT INTO audit_log")) throw new Error("audit failed");
+              return transaction.execute(sql, args);
+            },
+          }),
+        );
+      },
+    };
+    const failingRepo = new MarketingTemplateRepository(failingExecutor, {
+      nowIso: () => "2026-08-28T12:00:00.000Z",
+      uuid: () => "template-failed",
+    });
+    await expect(
+      failingRepo.create(
+        { name: "Plantilla", subject_template: "Asunto", body_template: "Mensaje" },
+        "owner",
+        "template-audit",
+      ),
+    ).rejects.toThrow("audit failed");
+    expect(await failingRepo.list()).toEqual([]);
   });
 });

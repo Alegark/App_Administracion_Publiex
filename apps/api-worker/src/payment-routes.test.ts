@@ -128,6 +128,22 @@ async function seedOrder(
   );
 }
 
+async function seedOrderItem(executor: TursoExecutor, orderId = "order-1") {
+  await executor.execute(
+    `INSERT INTO order_items (
+       id, order_id, sort_order, product_id, product_variant_id,
+       category_name_snapshot, product_name_snapshot, variant_name_snapshot,
+       description_snapshot, quantity, listed_unit_price_minor,
+       applied_unit_price_minor, quantity_discount_per_unit_minor,
+       manual_line_discount_minor, gross_minor, quantity_discount_total_minor,
+       manual_line_discount_total_minor, allocated_general_discount_minor,
+       taxable_minor, tax_minor, line_total_minor, is_custom, created_at
+     ) VALUES (?, ?, 0, NULL, NULL, ?, ?, NULL, NULL, 1, 1000, 1000, 0, 0,
+       1000, 0, 0, 0, 1000, 0, 1000, 0, ?)`,
+    [`${orderId}-item-1`, orderId, "Carteleras", "Producto de prueba", "2026-08-26T00:00:00.000Z"],
+  );
+}
+
 function paymentInput(orderId = "order-1", overrides: Partial<CreatePaymentRequest> = {}) {
   return {
     order_id: orderId,
@@ -251,6 +267,45 @@ describe("payment routes", () => {
     });
   });
 
+  it("expone el listado global paginado y rechaza filtros desconocidos", async () => {
+    const { handler, token } = await setup();
+    const key = "55555555-5555-4555-8555-555555555555";
+    const created = await handler(
+      authorizedRequest("/api/v1/payments", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify(paymentInput()),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+
+    const listed = await handler(
+      authorizedRequest("/api/v1/payments?currency=USD&limit=10&offset=0", token),
+      authorizedEnv(),
+    );
+    expect(listed.status).toBe(200);
+    expect(await readBody(listed)).toMatchObject({
+      total: 1,
+      limit: 10,
+      offset: 0,
+      payments: [
+        expect.objectContaining({
+          order_id: "order-1",
+          order_document_number: "order-order-1",
+          customer_name_snapshot: "Cliente de prueba",
+        }),
+      ],
+    });
+
+    const invalid = await handler(
+      authorizedRequest("/api/v1/payments?unknown=x", token),
+      authorizedEnv(),
+    );
+    expect(invalid.status).toBe(400);
+    expect(await readBody(invalid)).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+
   it("registra pagos con idempotencia y devuelve ETag", async () => {
     const { handler, token } = await setup();
     const key = "22222222-2222-4222-8222-222222222222";
@@ -342,5 +397,68 @@ describe("payment routes", () => {
       authorizedEnv(),
     );
     expect(unknownAction.status).toBe(404);
+  });
+
+  it("emite, repite y consulta el recibo privado desde el snapshot del pedido", async () => {
+    const { executor, handler, token } = await setup();
+    await seedOrderItem(executor);
+
+    const before = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token),
+      authorizedEnv(),
+    );
+    expect(before.status).toBe(404);
+
+    const key = "66666666-6666-4666-8666-666666666666";
+    const init: RequestInit = {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({}),
+    };
+    const first = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token, init),
+      authorizedEnv(),
+    );
+    const firstBody = (await readBody(first)) as {
+      receipt: { id: string; document_number: string; items: Array<{ quantity: number }> };
+    };
+    expect(first.status).toBe(201);
+    expect(first.headers.get("etag")).toBe('"00001"');
+    expect(firstBody.receipt).toMatchObject({
+      document_number: "00001",
+      order_id: "order-1",
+      items: [{ quantity: 1, product_name_snapshot: "Producto de prueba" }],
+    });
+
+    const replay = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token, init),
+      authorizedEnv(),
+    );
+    const replayBody = (await readBody(replay)) as { receipt: unknown };
+    expect(replay.status).toBe(201);
+    expect(replayBody.receipt).toEqual(firstBody.receipt);
+
+    const conflict = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token, {
+        ...init,
+        body: JSON.stringify({ generated_for_payment_id: "payment-other" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(conflict.status).toBe(409);
+    expect(await readBody(conflict)).toMatchObject({ error: { code: "IDEMPOTENCY_CONFLICT" } });
+
+    const latest = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token),
+      authorizedEnv(),
+    );
+    expect(latest.status).toBe(200);
+    expect(await readBody(latest)).toMatchObject({ receipt: firstBody.receipt });
+
+    const unsupported = await handler(
+      authorizedRequest("/api/v1/orders/order-1/receipts", token, { method: "PUT" }),
+      authorizedEnv(),
+    );
+    expect(unsupported.status).toBe(405);
   });
 });

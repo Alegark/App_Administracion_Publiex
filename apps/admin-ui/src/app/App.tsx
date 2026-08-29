@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Drawer, SearchInput, ServiceStatusIndicator } from "@publiex/ui";
+import { Drawer, ServiceStatusIndicator } from "@publiex/ui";
 
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { CustomersPage } from "../features/customers/CustomersPage";
@@ -33,8 +33,11 @@ import { QuoteEditorPage } from "../features/quotes/QuoteEditorPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
+import { PublicCatalogApp } from "../features/public-catalog/PublicCatalogApp";
 import { ModulePlaceholder } from "./ModulePlaceholder";
 import { QuickMenu } from "./QuickMenu";
+import { GlobalSearch } from "./GlobalSearch";
+import type { SearchModule } from "./global-search-state";
 import { useCurrency } from "./currency-utils";
 import { useSession, type SessionStatus } from "./useSession";
 import { useServiceHealth } from "./useServiceHealth";
@@ -88,9 +91,21 @@ const MOBILE_PRIMARY = [
   { id: "Clientes", label: "Clientes", icon: Users },
 ] as const;
 
-export function App() {
+type RecordNavigationIntent = { readonly module: SearchModule; readonly id: string };
+
+function isSearchModule(module: string): module is SearchModule {
+  return (
+    module === "Clientes" ||
+    module === "Pedidos" ||
+    module === "Cotizaciones" ||
+    module === "Productos"
+  );
+}
+
+function AdminApp() {
   const [active, setActive] = useState("Dashboard");
   const [productIntent, setProductIntent] = useState<ProductNavigationIntent | null>(null);
+  const [recordIntent, setRecordIntent] = useState<RecordNavigationIntent | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const { currency, setCurrency } = useCurrency();
   const session = useSession();
@@ -100,6 +115,15 @@ export function App() {
     const target = resolveProductNavigation(module);
     setActive(target.module);
     setProductIntent(target.intent);
+    setRecordIntent(null);
+    setMoreOpen(false);
+  };
+
+  const navigateToRecord = (module: SearchModule, id: string) => {
+    const target = resolveProductNavigation(module);
+    setActive(target.module);
+    setProductIntent(target.intent);
+    setRecordIntent(isSearchModule(target.module) ? { module: target.module, id } : null);
     setMoreOpen(false);
   };
 
@@ -151,11 +175,7 @@ export function App() {
               <SessionStatusIndicator status={session.status} />
             </div>
           </div>
-          <SearchInput
-            className="topbar__search"
-            placeholder="Buscar cliente, pedido, teléfono, RIF..."
-            aria-label="Búsqueda global"
-          />
+          <GlobalSearch enabled={session.status === "authorized"} onNavigate={navigateToRecord} />
           <div className="topbar__actions">
             <ServiceStatusIndicator status={serviceStatus} className="topbar__sync-desktop" />
             <SessionStatusIndicator status={session.status} />
@@ -197,15 +217,28 @@ export function App() {
               onSaved={() => navigate("Cotizaciones")}
             />
           ) : active === "Pedidos" ? (
-            <OrdersPage onNavigate={navigate} />
+            <OrdersPage
+              onNavigate={navigate}
+              initialOrderId={recordIntent?.module === "Pedidos" ? recordIntent.id : null}
+            />
           ) : active === "Cotizaciones" ? (
-            <QuotesPage onNavigate={navigate} />
+            <QuotesPage
+              onNavigate={navigate}
+              initialQuoteId={recordIntent?.module === "Cotizaciones" ? recordIntent.id : null}
+            />
           ) : active === "Clientes" ? (
-            <CustomersPage onNavigate={navigate} />
+            <CustomersPage
+              onNavigate={navigate}
+              initialCustomerId={recordIntent?.module === "Clientes" ? recordIntent.id : null}
+            />
           ) : active === "Productos" ? (
-            <ProductsPage initialIntent={productIntent} onIntentConsumed={consumeProductIntent} />
+            <ProductsPage
+              initialIntent={productIntent}
+              initialProductId={recordIntent?.module === "Productos" ? recordIntent.id : null}
+              onIntentConsumed={consumeProductIntent}
+            />
           ) : active === "Pagos" ? (
-            <PaymentsPage />
+            <PaymentsPage onNavigate={navigate} />
           ) : active === "Marketing" ? (
             <MarketingPage />
           ) : active === "Página web" ? (
@@ -213,7 +246,7 @@ export function App() {
           ) : active === "Informes" ? (
             <ReportsPage />
           ) : active === "Configuración" ? (
-            <SettingsPage />
+            <SettingsPage session={session} />
           ) : (
             <ModulePlaceholder module={active} onBack={() => navigate("Dashboard")} />
           )}
@@ -267,4 +300,18 @@ export function App() {
       </Drawer>
     </div>
   );
+}
+
+function isPublicCatalogPath(pathname: string): boolean {
+  return (
+    pathname === "/catalog" ||
+    pathname.startsWith("/catalog/") ||
+    pathname.startsWith("/producto/") ||
+    pathname.startsWith("/product/")
+  );
+}
+
+export function App() {
+  const pathname = typeof window === "undefined" ? "" : window.location.pathname;
+  return isPublicCatalogPath(pathname) ? <PublicCatalogApp /> : <AdminApp />;
 }

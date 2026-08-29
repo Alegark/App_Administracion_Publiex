@@ -1,4 +1,4 @@
-import type { TursoExecutor } from "./turso";
+import type { SqlRow, TursoExecutor } from "./turso";
 
 export interface Migration {
   readonly version: string;
@@ -8,6 +8,29 @@ export interface Migration {
 export interface MigrationResult {
   readonly applied: readonly string[];
   readonly skipped: readonly string[];
+}
+
+export interface MigrationPlan {
+  readonly applied: readonly string[];
+  readonly pending: readonly string[];
+}
+
+export class MigrationDriftError extends Error {
+  readonly version: string;
+  readonly expectedChecksum: string;
+  readonly actualChecksum: string;
+
+  constructor(version: string, expectedChecksum: string, actualChecksum: string) {
+    super(
+      actualChecksum
+        ? `Migracion ${version} tiene un checksum distinto al esperado.`
+        : `La base contiene una migracion desconocida: ${version}.`,
+    );
+    this.name = "MigrationDriftError";
+    this.version = version;
+    this.expectedChecksum = expectedChecksum;
+    this.actualChecksum = actualChecksum;
+  }
 }
 
 const TRACKING_TABLE_SQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -91,6 +114,59 @@ export function splitMigrationStatements(sql: string): string[] {
   return statements;
 }
 
+function validateMigrationSet(migrations: readonly Migration[]): void {
+  const versions = new Set<string>();
+  for (const migration of migrations) {
+    if (!/^\d{4}$/.test(migration.version) || versions.has(migration.version)) {
+      throw new Error(`Conjunto de migraciones invalido: ${migration.version}`);
+    }
+    versions.add(migration.version);
+  }
+}
+
+async function expectedChecksums(migrations: readonly Migration[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  for (const migration of migrations) result.set(migration.version, await checksum(migration.sql));
+  return result;
+}
+
+async function readExistingMigrations(executor: TursoExecutor): Promise<SqlRow[]> {
+  const table = await executor.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations' LIMIT 1",
+  );
+  if (table.rows.length === 0) return [];
+  const existing = await executor.execute("SELECT version, checksum FROM schema_migrations");
+  return [...existing.rows];
+}
+
+export async function planMigrations(
+  executor: TursoExecutor,
+  migrations: readonly Migration[],
+): Promise<MigrationPlan> {
+  validateMigrationSet(migrations);
+  const checksums = await expectedChecksums(migrations);
+  const rows = await readExistingMigrations(executor);
+  const applied = new Set<string>();
+  for (const row of rows) {
+    const version = String(row.version ?? "");
+    const actual = String(row.checksum ?? "");
+    const expected = checksums.get(version);
+    // Se permiten conjuntos parciales en pruebas/backfills; el migrador de
+    // staging siempre carga el conjunto completo y valida todas sus versiones.
+    if (!expected) continue;
+    if (actual !== expected) throw new MigrationDriftError(version, expected, actual);
+    applied.add(version);
+  }
+  return {
+    applied: migrations
+      .filter((migration) => applied.has(migration.version))
+      .map((migration) => migration.version),
+    pending: migrations
+      .filter((migration) => !applied.has(migration.version))
+      .map((migration) => migration.version),
+  };
+}
+
 export async function applyMigrations(
   executor: TursoExecutor,
   migrations: readonly Migration[],
@@ -98,8 +174,8 @@ export async function applyMigrations(
 ): Promise<MigrationResult> {
   await executor.execute(TRACKING_TABLE_SQL);
 
-  const existing = await executor.execute("SELECT version FROM schema_migrations");
-  const appliedVersions = new Set(existing.rows.map((row) => String(row.version)));
+  const plan = await planMigrations(executor, migrations);
+  const appliedVersions = new Set(plan.applied);
 
   const applied: string[] = [];
   const skipped: string[] = [];

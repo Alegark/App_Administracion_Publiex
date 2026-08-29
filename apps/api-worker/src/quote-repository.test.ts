@@ -294,6 +294,25 @@ describe("QuoteRepository", () => {
     ).rejects.toThrow(/variante/);
   });
 
+  it("filtra cotizaciones por cliente sin exponer cotizaciones sin cliente", async () => {
+    const { repository } = await createRepository();
+    const customerQuote = await repository.create(base, "owner", "quote-customer-filter");
+    await repository.create(
+      {
+        ...base,
+        customer_id: null,
+        customer_name_snapshot: "Cotizacion sin cliente",
+      },
+      "owner",
+      "quote-no-customer-filter",
+    );
+
+    expect(await repository.list({ customer_id: "customer-1" })).toEqual([
+      expect.objectContaining({ id: customerQuote.id }),
+    ]);
+    expect(await repository.list({ customer_id: "customer-missing" })).toEqual([]);
+  });
+
   it("actualiza open con revision, revierte items si falla y bloquea revision obsoleta", async () => {
     const failing = await createRepository(
       (sql, args) => sql.includes("INSERT INTO quote_events") && args.includes("edited"),
@@ -442,5 +461,28 @@ describe("QuoteRepository", () => {
     const list = await repository.list();
     expect(list[0]).toMatchObject({ id: created.id, document_number: "00001", status: "open" });
     expect(list[0]).not.toHaveProperty("customer_name_snapshot");
+  });
+
+  it("busca cotizaciones por documento, cliente y contacto", async () => {
+    const { repository } = await createRepository();
+    const quote = await repository.create(
+      {
+        ...base,
+        customer_id: null,
+        customer_name_snapshot: "Ana Torres",
+        contact_phone_snapshot: "+584121234567",
+        contact_email_snapshot: "ana@example.com",
+        document_snapshot: "J-98765432",
+      },
+      "owner",
+      "quote-search",
+    );
+
+    expect(await repository.list({ q: "ana" })).toEqual([
+      expect.objectContaining({ id: quote.id, document_number: "00001" }),
+    ]);
+    expect(await repository.list({ q: "example.com" })).toHaveLength(1);
+    expect(await repository.list({ q: "J-9876" })).toHaveLength(1);
+    expect(await repository.list({ q: "missing" })).toEqual([]);
   });
 });

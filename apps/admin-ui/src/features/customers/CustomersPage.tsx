@@ -21,6 +21,7 @@ type CustomerFilter = "todos" | "saldo" | "inactivos";
 
 interface CustomersPageProps {
   onNavigate: (module: string) => void;
+  readonly initialCustomerId?: string | null;
 }
 
 const FILTERS = [
@@ -114,7 +115,7 @@ export function CustomersListPanel({
   );
 }
 
-export function CustomersPage({ onNavigate }: CustomersPageProps) {
+export function CustomersPage({ onNavigate, initialCustomerId = null }: CustomersPageProps) {
   const [filter, setFilter] = useState<CustomerFilter>("todos");
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -136,6 +137,12 @@ export function CustomersPage({ onNavigate }: CustomersPageProps) {
       searchController.current?.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    if (!initialCustomerId) return;
+    setSelectedId(initialCustomerId);
+    void detailCoordinator.current?.load(initialCustomerId, setDetailState).catch(() => undefined);
+  }, [initialCustomerId]);
 
   // El saldo y la inactividad se calculan desde pedidos/pagos, aún sin datos.
   const withBalance = customers.filter(() => false);

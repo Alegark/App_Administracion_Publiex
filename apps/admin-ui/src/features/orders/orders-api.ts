@@ -1,18 +1,23 @@
 import {
   isOrderListResponse,
   isOrderResponse,
+  isReceiptResponse,
   orderActionEndpoint,
   orderEndpoint,
   orderFromQuoteEndpoint,
+  orderReceiptEndpoint,
   ORDERS_ENDPOINT,
 } from "@publiex/api-contract";
 import type {
   CreateOrderRequest,
+  CreateReceiptRequest,
   Order,
   OrderSummary,
   OrderStatus,
   PatchOrderRequest,
+  Receipt,
 } from "@publiex/api-contract";
+import { fetchMutation } from "../../app/mutation-guard";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -42,8 +47,15 @@ export class OrderMutationError extends Error {
   }
 }
 
-export async function listOrders(): Promise<OrderSummary[]> {
-  const response = await fetch(ORDERS_ENDPOINT, { headers: { accept: "application/json" } });
+export async function listOrders(query?: {
+  customerId?: string;
+  q?: string;
+}): Promise<OrderSummary[]> {
+  const params = new URLSearchParams();
+  if (query?.customerId) params.set("customer_id", query.customerId);
+  if (query?.q) params.set("q", query.q);
+  const endpoint = params.toString() ? `${ORDERS_ENDPOINT}?${params.toString()}` : ORDERS_ENDPOINT;
+  const response = await fetch(endpoint, { headers: { accept: "application/json" } });
   const body = await readJson(response);
   if (!response.ok || !isOrderListResponse(body)) {
     throw new Error("No se pudieron cargar los pedidos.");
@@ -77,7 +89,7 @@ async function readMutation(response: Response): Promise<Order> {
 }
 
 export async function createOrder(input: CreateOrderRequest): Promise<Order> {
-  const response = await fetch(ORDERS_ENDPOINT, {
+  const response = await fetchMutation(ORDERS_ENDPOINT, {
     method: "POST",
     headers: mutationHeaders(),
     body: JSON.stringify(input),
@@ -90,7 +102,7 @@ export async function updateOrder(
   revision: number,
   input: PatchOrderRequest,
 ): Promise<Order> {
-  const response = await fetch(orderEndpoint(id), {
+  const response = await fetchMutation(orderEndpoint(id), {
     method: "PATCH",
     headers: mutationHeaders(revision),
     body: JSON.stringify(input),
@@ -103,7 +115,7 @@ export async function setOrderStatus(
   revision: number,
   status: OrderStatus,
 ): Promise<Order> {
-  const response = await fetch(orderActionEndpoint(id, "status"), {
+  const response = await fetchMutation(orderActionEndpoint(id, "status"), {
     method: "POST",
     headers: mutationHeaders(revision),
     body: JSON.stringify({ status }),
@@ -116,7 +128,7 @@ export async function setOrderCutRequested(
   revision: number,
   requested: boolean,
 ): Promise<Order> {
-  const response = await fetch(orderActionEndpoint(id, "cut-requested"), {
+  const response = await fetchMutation(orderActionEndpoint(id, "cut-requested"), {
     method: "POST",
     headers: mutationHeaders(revision),
     body: JSON.stringify({ requested }),
@@ -125,10 +137,37 @@ export async function setOrderCutRequested(
 }
 
 export async function convertQuoteToOrder(quoteId: string): Promise<Order> {
-  const response = await fetch(orderFromQuoteEndpoint(quoteId), {
+  const response = await fetchMutation(orderFromQuoteEndpoint(quoteId), {
     method: "POST",
     headers: mutationHeaders(),
     body: JSON.stringify({}),
   });
   return readMutation(response);
+}
+
+export async function getLatestOrderReceipt(orderId: string): Promise<Receipt> {
+  const response = await fetchMutation(orderReceiptEndpoint(orderId), {
+    headers: { accept: "application/json" },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isReceiptResponse(body)) {
+    throw new Error("No se pudo cargar el recibo.");
+  }
+  return body.receipt;
+}
+
+export async function createOrderReceipt(
+  orderId: string,
+  input: CreateReceiptRequest = {},
+): Promise<Receipt> {
+  const response = await fetchMutation(orderReceiptEndpoint(orderId), {
+    method: "POST",
+    headers: mutationHeaders(),
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isReceiptResponse(body)) {
+    throw new OrderMutationError(response.status, readErrorCode(body));
+  }
+  return body.receipt;
 }

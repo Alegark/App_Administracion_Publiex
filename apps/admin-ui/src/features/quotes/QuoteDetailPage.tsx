@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
 import { ArrowLeft, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { formatMinor, formatPriceMinor } from "./quote-state";
@@ -148,7 +149,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
         value.code === "REVISION_CONFLICT"
           ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
-          : "No se pudo cerrar la cotización.";
+          : mutationErrorMessage(value, "No se pudo cerrar la cotización.");
       toast(message, "warning");
       await load();
     } finally {
@@ -165,7 +166,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
       const message =
         value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT"
           ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
-          : "No se pudo reabrir la cotización.";
+          : mutationErrorMessage(value, "No se pudo reabrir la cotización.");
       toast(message, "warning");
       await load();
     } finally {
@@ -186,7 +187,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
           value.code === "REVISION_CONFLICT"
           ? "La cotización ya cambió o fue convertida. Actualiza la vista."
-          : "No se pudo convertir la cotización.",
+          : mutationErrorMessage(value, "No se pudo convertir la cotización."),
         "warning",
       );
     } finally {

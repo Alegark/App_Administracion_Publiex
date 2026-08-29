@@ -1,15 +1,36 @@
 import {
   CONTROL_ENDPOINT,
   CONTROL_SETTINGS_ENDPOINT,
+  COMPANY_PROFILE_ENDPOINT,
+  DOCUMENT_SETTINGS_ENDPOINT,
+  REMINDER_SETTINGS_ENDPOINT,
+  PAYMENT_METHOD_SETTINGS_ENDPOINT,
+  EXPORT_SETTINGS_ENDPOINT,
+  DASHBOARD_ENDPOINT,
   CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
   MARKETING_CAMPAIGNS_ENDPOINT,
+  MARKETING_AUDIENCE_ENDPOINT,
+  MARKETING_EMAIL_CONSENTS_ENDPOINT,
+  MARKETING_TEMPLATES_ENDPOINT,
   PRODUCTS_ENDPOINT,
+  isReorderProductMediaRequest,
+  isUpdateProductMediaRequest,
   HEALTH_ENDPOINT,
   SESSION_ENDPOINT,
   PAYMENTS_ENDPOINT,
   PAYMENT_METHODS_ENDPOINT,
   isControlSettingsWriteRequest,
+  isUpdateCompanyProfileRequest,
+  isUpdateDocumentSettingsRequest,
+  validateCompanyProfileRequest,
+  validateDocumentSettingsRequest,
+  isUpdateReminderSettingsRequest,
+  isUpdatePaymentMethodSettingsRequest,
+  validateReminderSettingsRequest,
+  validatePaymentMethodSettingsRequest,
+  isUpdateExportSettingsRequest,
+  validateExportSettingsRequest,
   isCreateCategoryRequest,
   isCreateCustomerNoteRequest,
   isCreateCustomerRequest,
@@ -18,8 +39,15 @@ import {
   isPatchCustomerRequest,
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
+  isUpdateMarketingEmailConsentRequest,
+  parseMarketingEmailConsentQuery,
+  isCreateMarketingTemplateRequest,
+  isPatchMarketingTemplateRequest,
   parseCustomerListQuery,
+  parseOrderListQuery,
   parseProductListQuery,
+  parsePaymentListQuery,
+  parseQuoteListQuery,
   isCreateProductRequest,
   isPatchProductRequest,
   QUOTES_ENDPOINT,
@@ -33,6 +61,34 @@ import {
   isSetOrderCutRequestedRequest,
   isCreatePaymentRequest,
   type CreatePaymentRequest,
+  API_ERROR_LIMITS,
+  isApiValidationIssue,
+  type ApiValidationIssue,
+  isCreateReceiptRequest,
+  parseDashboardQuery,
+  parseReportQuery,
+  parseMarketingAudienceQuery,
+  REPORTS_ENDPOINT,
+  WEBSITE_ENDPOINT,
+  WEBSITE_RATE_ENDPOINT,
+  WEBSITE_PUBLICATION_ENDPOINT,
+  WEBSITE_BANNERS_ENDPOINT,
+  WEBSITE_BANNERS_ORDER_ENDPOINT,
+  CATALOG_CATEGORIES_ENDPOINT,
+  CATALOG_EXCHANGE_RATE_ENDPOINT,
+  CATALOG_PRODUCTS_ENDPOINT,
+  isCatalogCategoryListResponse,
+  isCatalogExchangeRateResponse,
+  isCatalogProductListResponse,
+  isCatalogProductResponse,
+  parseCatalogProductListQuery,
+  isCreateWebsiteBannerRequest,
+  isPatchWebsiteBannerRequest,
+  isReorderWebsiteBannersRequest,
+  isUpdateWebsitePublicationRequest,
+  isUpdateWebsiteRateRequest,
+  validateWebsiteRateRequest,
+  type CreateReceiptRequest,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
@@ -45,6 +101,19 @@ import {
 import { CustomerNoteRepository } from "./customer-note-repository";
 import { CustomerRepository } from "./customer-repository";
 import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
+import {
+  MarketingTemplateRepository,
+  MarketingTemplateValidationError,
+} from "./marketing-template-repository";
+import {
+  EmailConsentRepository,
+  EmailOutboxRepository,
+  EmailPolicyValidationError,
+} from "./email-outbox";
+import {
+  MarketingAudienceRepository,
+  MarketingAudienceValidationError,
+} from "./marketing-audience-repository";
 import { QuoteRepository, QuoteTransitionError, QuoteValidationError } from "./quote-repository";
 import {
   OrderConversionConflictError,
@@ -60,6 +129,11 @@ import {
   PaymentValidationError,
   UnsupportedCurrencyError,
 } from "./payment-repository";
+import { ReceiptRepository, ReceiptValidationError } from "./receipt-repository";
+import {
+  ExportSettingsRepository,
+  ExportSettingsValidationError,
+} from "./export-settings-repository";
 import {
   ProductRepository,
   ProductSlugConflictError,
@@ -67,6 +141,13 @@ import {
   DuplicateDiscountSortOrderError,
   DuplicateVariantSortOrderError,
 } from "./product-repository";
+import {
+  ProductMediaAltTextError,
+  ProductMediaOrderConflictError,
+  ProductMediaRepository,
+  ProductMediaSetError,
+  ProductMediaValidationError,
+} from "./product-media-repository";
 import { isUuid, withIdempotency } from "./idempotency";
 import {
   IdempotencyConflictError,
@@ -77,10 +158,39 @@ import {
 } from "./turso";
 import type { TursoClock, TursoExecutor } from "./turso";
 import { createTursoExecutor } from "./turso-executor";
+import { DashboardRepository, DashboardValidationError } from "./dashboard-repository";
+import { ReportValidationError, ReportsRepository } from "./reports-repository";
+import { CompanyProfileRepository, CompanyValidationError } from "./company-settings-repository";
+import {
+  DocumentSettingsRepository,
+  DocumentSettingsValidationError,
+} from "./document-settings-repository";
+import {
+  ReminderSettingsRepository,
+  ReminderSettingsValidationError,
+} from "./reminder-settings-repository";
+import {
+  PaymentMethodSettingsRepository,
+  PaymentMethodSettingsValidationError,
+} from "./payment-method-settings-repository";
+import { WebsiteRepository, WebsiteValidationError } from "./website-repository";
+import { BannerRepository, BannerSetError, BannerValidationError } from "./banner-repository";
+import { CatalogRepository, CatalogValidationError } from "./catalog-repository";
+import {
+  MEDIA_UPLOAD_MAX_BYTES,
+  MediaUploadCompensationError,
+  MediaUploadValidationError,
+  prepareMediaUpload,
+  uploadAndPersistMedia,
+  type MediaObjectStore,
+  type MediaUploadInput,
+} from "./media-upload";
+import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-security";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
+  ...API_SECURITY_HEADERS,
 } as const;
 
 const PAYMENTS_BY_ORDER_PREFIX = `${PAYMENTS_ENDPOINT}/by-order/`;
@@ -103,13 +213,59 @@ function errorResponse(
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
     | "UNAUTHORIZED"
+    | "FORBIDDEN"
     | "SERVICE_UNAVAILABLE"
     | "INTERNAL",
   message: string,
   requestId: string,
   status: number,
+  issues?: readonly ApiValidationIssue[],
 ): Response {
-  return json({ error: { code, message, request_id: requestId } }, { status });
+  const safeIssues =
+    code === "VALIDATION_ERROR"
+      ? issues?.filter(isApiValidationIssue).slice(0, API_ERROR_LIMITS.max_issues)
+      : undefined;
+  const safeMessage = message.trim().slice(0, API_ERROR_LIMITS.message) || "Solicitud no válida.";
+  return json(
+    {
+      error: {
+        code,
+        message: safeMessage,
+        request_id: requestId,
+        ...(safeIssues && safeIssues.length > 0 ? { issues: safeIssues } : {}),
+      },
+    },
+    { status },
+  );
+}
+
+function dashboardQueryIssues(params: URLSearchParams): readonly ApiValidationIssue[] {
+  const keys = [...params.keys()];
+  if (keys.some((key) => key !== "month")) {
+    return [
+      {
+        field: "query",
+        rule: "unsupported",
+        message: "Solo se admite el parámetro month.",
+      },
+    ];
+  }
+  if (keys.filter((key) => key === "month").length > 1) {
+    return [
+      {
+        field: "month",
+        rule: "conflict",
+        message: "El parámetro month no puede repetirse.",
+      },
+    ];
+  }
+  return [
+    {
+      field: "month",
+      rule: "format",
+      message: "Usa el formato AAAA-MM, por ejemplo 2026-08.",
+    },
+  ];
 }
 
 function parseIfMatch(value: string | null): number | undefined {
@@ -126,6 +282,77 @@ function decodePathSegment(value: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isFileFormEntry(value: FormDataEntryValue | null): value is File {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    typeof (value as { arrayBuffer?: unknown }).arrayBuffer === "function" &&
+    typeof (value as { name?: unknown }).name === "string" &&
+    typeof (value as { type?: unknown }).type === "string",
+  );
+}
+
+async function parseProductMediaUpload(
+  request: Request,
+  productId: string,
+): Promise<MediaUploadInput> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.startsWith("multipart/form-data;")) {
+    throw new MediaUploadValidationError("La carga debe usar un formulario multipart.");
+  }
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const length = Number(contentLength);
+    if (!Number.isSafeInteger(length) || length > MEDIA_UPLOAD_MAX_BYTES + 256 * 1024) {
+      throw new MediaUploadValidationError("La carga supera el límite permitido de 5 MiB.");
+    }
+  }
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new MediaUploadValidationError("El formulario de imagen no es válido.");
+  }
+  const file = form.get("file");
+  if (!isFileFormEntry(file)) {
+    throw new MediaUploadValidationError("Selecciona un archivo de imagen.");
+  }
+  const altEntry = form.get("alt_text");
+  if (altEntry !== null && typeof altEntry !== "string") {
+    throw new MediaUploadValidationError("El texto alternativo no es válido.");
+  }
+  return {
+    entity: "products",
+    entity_id: productId,
+    original_filename: file.name,
+    mime_type: file.type,
+    body: await file.arrayBuffer(),
+    alt_text: altEntry,
+  };
+}
+
+function publicEmailConsent(consent: {
+  readonly customer_id: string;
+  readonly status: "unknown" | "subscribed" | "unsubscribed";
+  readonly source: string | null;
+  readonly recorded_at: string | null;
+  readonly updated_at: string;
+}): {
+  readonly customer_id: string;
+  readonly status: "unknown" | "subscribed" | "unsubscribed";
+  readonly source: string | null;
+  readonly recorded_at: string | null;
+  readonly updated_at: string;
+} {
+  return {
+    customer_id: consent.customer_id,
+    status: consent.status,
+    source: consent.source,
+    recorded_at: consent.recorded_at,
+    updated_at: consent.updated_at,
+  };
 }
 
 function withPaymentIdempotencyKey(
@@ -189,13 +416,18 @@ export interface WorkerDeps {
     readonly executor?: TursoExecutor;
     readonly clock?: TursoClock;
   };
+  /** Test/local injection point; production will provide the R2 binding explicitly. */
+  readonly mediaStore?: MediaObjectStore;
 }
 
 export interface WorkerEnv {
   readonly ACCESS_TEAM_DOMAIN?: string;
   readonly ACCESS_AUD?: string;
+  readonly APP_ORIGIN?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
+  readonly MEDIA_BUCKET?: MediaObjectStore;
+  readonly MEDIA_BUCKET_SCOPE?: string;
 }
 
 export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
@@ -204,6 +436,15 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
   return async function handleRequest(request: Request, env: WorkerEnv = {}): Promise<Response> {
     const requestId = crypto.randomUUID();
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/api/") && !isMutationOriginAllowed(request, env.APP_ORIGIN)) {
+      return errorResponse(
+        "FORBIDDEN",
+        "El origen de la solicitud no está permitido.",
+        requestId,
+        403,
+      );
+    }
 
     const executor =
       deps.turso?.executor ??
@@ -225,6 +466,130 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         version,
         request_id: requestId,
       });
+    }
+
+    const isCatalogRoute =
+      url.pathname === CATALOG_CATEGORIES_ENDPOINT ||
+      url.pathname === CATALOG_PRODUCTS_ENDPOINT ||
+      url.pathname.startsWith(`${CATALOG_PRODUCTS_ENDPOINT}/`) ||
+      url.pathname === CATALOG_EXCHANGE_RATE_ENDPOINT;
+    if (isCatalogRoute) {
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new CatalogRepository(executor);
+      if (url.pathname === CATALOG_CATEGORIES_ENDPOINT) {
+        if ([...url.searchParams.keys()].length > 0) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de categorías no son validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const body = { categories: await repository.listCategories(), request_id: requestId };
+          if (!isCatalogCategoryListResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar las categorías públicas.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === CATALOG_EXCHANGE_RATE_ENDPOINT) {
+        if ([...url.searchParams.keys()].length > 0) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de la tasa no son validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const body = { rate: await repository.getCurrentRate(), request_id: requestId };
+          if (!isCatalogExchangeRateResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo cargar la tasa pública.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === CATALOG_PRODUCTS_ENDPOINT) {
+        const query = parseCatalogProductListQuery(url.searchParams);
+        if (!query) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros del catálogo no son validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const page = await repository.listProducts(query);
+          const body = { ...page, request_id: requestId };
+          if (!isCatalogProductListResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar los productos públicos.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      const segments = url.pathname.slice(CATALOG_PRODUCTS_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const slug = decodePathSegment(segments[0] ?? "");
+      if (!slug) {
+        return errorResponse("VALIDATION_ERROR", "El slug no es valido.", requestId, 400);
+      }
+      try {
+        const product = await repository.getProductBySlug(slug);
+        if (!product) {
+          return errorResponse("NOT_FOUND", "El producto solicitado no existe.", requestId, 404);
+        }
+        const body = { product, request_id: requestId };
+        if (!isCatalogProductResponse(body)) throw new TursoUnavailableError();
+        return json(body);
+      } catch (error) {
+        if (error instanceof CatalogValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo cargar el producto público.",
+          requestId,
+          503,
+        );
+      }
     }
 
     if (url.pathname === SESSION_ENDPOINT) {
@@ -294,6 +659,913 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       return json({ authorized: true, request_id: requestId });
+    }
+
+    if (url.pathname === DASHBOARD_ENDPOINT) {
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      const query = parseDashboardQuery(url.searchParams);
+      if (!query) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Los parametros del dashboard no son validos.",
+          requestId,
+          400,
+          dashboardQueryIssues(url.searchParams),
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      try {
+        const dashboard = await new DashboardRepository(executor, deps.turso?.clock).get(
+          query.month,
+        );
+        return json({ ...dashboard, request_id: requestId });
+      } catch (error) {
+        if (error instanceof DashboardValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo cargar el dashboard.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (url.pathname === REPORTS_ENDPOINT) {
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      const query = parseReportQuery(url.searchParams);
+      if (!query) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Los parametros del informe no son validos.",
+          requestId,
+          400,
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      try {
+        const report = await new ReportsRepository(executor).get(query);
+        return json({ ...report, request_id: requestId });
+      } catch (error) {
+        if (error instanceof ReportValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo cargar el informe.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (
+      url.pathname === WEBSITE_ENDPOINT ||
+      url.pathname === WEBSITE_RATE_ENDPOINT ||
+      url.pathname === WEBSITE_PUBLICATION_ENDPOINT ||
+      url.pathname === WEBSITE_BANNERS_ENDPOINT ||
+      url.pathname.startsWith(`${WEBSITE_BANNERS_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new WebsiteRepository(executor, deps.turso?.clock);
+
+      if (
+        url.pathname === WEBSITE_BANNERS_ENDPOINT ||
+        url.pathname.startsWith(`${WEBSITE_BANNERS_ENDPOINT}/`)
+      ) {
+        const bannerRepository = new BannerRepository(executor, deps.turso?.clock);
+        const clock =
+          deps.turso?.clock ??
+          ({
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          } satisfies TursoClock);
+
+        if (url.pathname === WEBSITE_BANNERS_ENDPOINT && request.method === "GET") {
+          try {
+            const banners = await bannerRepository.list();
+            return json({ banners, request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron cargar los banners.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (url.pathname === WEBSITE_BANNERS_ENDPOINT && request.method === "POST") {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isCreateWebsiteBannerRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "El banner no es válido.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              clock,
+              "website:banners:create",
+              key,
+              identity.subject,
+              body,
+              (transaction) =>
+                new BannerRepository(
+                  {
+                    execute: transaction.execute.bind(transaction),
+                    transaction: async (callback) => callback(transaction),
+                  },
+                  clock,
+                ).create(body, identity.subject, requestId),
+            );
+            return json(
+              { banner: result.value, request_id: requestId },
+              { status: 201, headers: { ETag: `"${result.value.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof BannerValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse(
+                "NOT_FOUND",
+                "El producto o archivo asociado no existe.",
+                requestId,
+                404,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar el banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (url.pathname === WEBSITE_BANNERS_ORDER_ENDPOINT && request.method === "PUT") {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isReorderWebsiteBannersRequest(body)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El orden de banners no es válido.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              clock,
+              "website:banners:order",
+              key,
+              identity.subject,
+              body,
+              (transaction) =>
+                new BannerRepository(
+                  {
+                    execute: transaction.execute.bind(transaction),
+                    transaction: async (callback) => callback(transaction),
+                  },
+                  clock,
+                ).reorder(body, identity.subject, requestId),
+            );
+            return json({ banners: result.value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof BannerSetError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo reordenar los banners.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        const bannerSegments = url.pathname.slice(WEBSITE_BANNERS_ENDPOINT.length + 1).split("/");
+        if (bannerSegments.length !== 1 || !bannerSegments[0]) {
+          return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+        }
+        const bannerId = decodePathSegment(bannerSegments[0]);
+        if (!bannerId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es válido.",
+            requestId,
+            400,
+          );
+        }
+
+        if (request.method === "GET") {
+          try {
+            const banner = await bannerRepository.get(bannerId);
+            if (!banner) {
+              return errorResponse("NOT_FOUND", "El banner solicitado no existe.", requestId, 404);
+            }
+            return json(
+              { banner, request_id: requestId },
+              { headers: { ETag: `"${banner.revision}"` } },
+            );
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo cargar el banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined) {
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+
+        if (request.method === "PATCH") {
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isPatchWebsiteBannerRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "El banner no es válido.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              clock,
+              `website:banners:${bannerId}:patch`,
+              key,
+              identity.subject,
+              { id: bannerId, revision: expectedRevision, body },
+              (transaction) =>
+                new BannerRepository(
+                  {
+                    execute: transaction.execute.bind(transaction),
+                    transaction: async (callback) => callback(transaction),
+                  },
+                  clock,
+                ).update(bannerId, body, expectedRevision, identity.subject, requestId),
+            );
+            return json(
+              { banner: result.value, request_id: requestId },
+              { headers: { ETag: `"${result.value.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "El banner cambió antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse(
+                "NOT_FOUND",
+                "El banner o archivo asociado no existe.",
+                requestId,
+                404,
+              );
+            }
+            if (error instanceof BannerValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo actualizar el banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (request.method === "DELETE") {
+          try {
+            await withIdempotency(
+              executor,
+              clock,
+              `website:banners:${bannerId}:delete`,
+              key,
+              identity.subject,
+              { id: bannerId, revision: expectedRevision },
+              async (transaction) => {
+                await new BannerRepository(
+                  {
+                    execute: transaction.execute.bind(transaction),
+                    transaction: async (callback) => callback(transaction),
+                  },
+                  clock,
+                ).remove(bannerId, expectedRevision, identity.subject, requestId);
+                return { deleted: true };
+              },
+            );
+            return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "El banner cambió antes de eliminarse.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "El banner solicitado no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo eliminar el banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      if (url.pathname === WEBSITE_ENDPOINT) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        try {
+          const publication = await repository.getPublication();
+          if (!publication) {
+            return errorResponse("NOT_FOUND", "La configuracion web no existe.", requestId, 404);
+          }
+          const rate = await repository.getCurrentRate();
+          return json({ rate: rate ?? null, publication, request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo cargar la configuración web.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === WEBSITE_RATE_ENDPOINT) {
+        if (request.method === "GET") {
+          try {
+            const [current, history] = await Promise.all([
+              repository.getCurrentRate(),
+              repository.getRateHistory(),
+            ]);
+            return json({ current: current ?? null, history, request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer la tasa de cambio.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (request.method === "PUT") {
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          const validationMessage = validateWebsiteRateRequest(body);
+          if (!isUpdateWebsiteRateRequest(body) || validationMessage) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              validationMessage ?? "La tasa de cambio no es válida.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            await repository.updateRate(body, identity.subject, requestId);
+            const [current, history] = await Promise.all([
+              repository.getCurrentRate(),
+              repository.getRateHistory(),
+            ]);
+            return json({ current: current ?? null, history, request_id: requestId });
+          } catch (error) {
+            if (error instanceof WebsiteValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La tasa cambió antes de guardar. Actualiza y vuelve a intentarlo.",
+                requestId,
+                409,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la tasa de cambio.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      if (request.method === "GET") {
+        try {
+          const publication = await repository.getPublication();
+          if (!publication) {
+            return errorResponse("NOT_FOUND", "La configuracion web no existe.", requestId, 404);
+          }
+          return json({ publication, request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer el estado de publicación.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method === "PUT") {
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isUpdateWebsitePublicationRequest(body)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El control de publicación no tiene datos válidos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const publication = await repository.updatePublication(body, identity.subject, requestId);
+          return json({ publication, request_id: requestId });
+        } catch (error) {
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La configuración de publicación cambió antes de guardar.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La configuración web no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar el control de publicación.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
+    }
+
+    if (
+      url.pathname === COMPANY_PROFILE_ENDPOINT ||
+      url.pathname === DOCUMENT_SETTINGS_ENDPOINT ||
+      url.pathname === REMINDER_SETTINGS_ENDPOINT ||
+      url.pathname === PAYMENT_METHOD_SETTINGS_ENDPOINT ||
+      url.pathname === EXPORT_SETTINGS_ENDPOINT
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const isCompany = url.pathname === COMPANY_PROFILE_ENDPOINT;
+      const isDocument = url.pathname === DOCUMENT_SETTINGS_ENDPOINT;
+      const isReminder = url.pathname === REMINDER_SETTINGS_ENDPOINT;
+      const isPaymentMethods = url.pathname === PAYMENT_METHOD_SETTINGS_ENDPOINT;
+      const isExports = url.pathname === EXPORT_SETTINGS_ENDPOINT;
+      const companyRepository = isCompany
+        ? new CompanyProfileRepository(executor, deps.turso?.clock)
+        : undefined;
+      const documentRepository = isDocument
+        ? new DocumentSettingsRepository(executor, deps.turso?.clock)
+        : undefined;
+      const reminderRepository = isReminder
+        ? new ReminderSettingsRepository(executor, deps.turso?.clock)
+        : undefined;
+      const paymentMethodSettingsRepository = isPaymentMethods
+        ? new PaymentMethodSettingsRepository(executor, deps.turso?.clock)
+        : undefined;
+      const exportSettingsRepository = isExports
+        ? new ExportSettingsRepository(executor, deps.turso?.clock)
+        : undefined;
+
+      if (request.method === "GET") {
+        try {
+          const value = isCompany
+            ? await companyRepository?.get()
+            : isDocument
+              ? await documentRepository?.get()
+              : isReminder
+                ? await reminderRepository?.get()
+                : isPaymentMethods
+                  ? await paymentMethodSettingsRepository?.get()
+                  : await exportSettingsRepository?.get();
+          if (!value)
+            return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+          return json({ ...value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer la configuracion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method === "PUT") {
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+
+        if (isCompany) {
+          const validationMessage = validateCompanyProfileRequest(body);
+          if (!isUpdateCompanyProfileRequest(body) || validationMessage) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              validationMessage ?? "El perfil de empresa no tiene datos validos.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const value = await companyRepository!.put(body, identity.subject, requestId);
+            return json({ ...value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof CompanyValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La configuracion cambio antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la configuracion.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (isReminder) {
+          const validationMessage = validateReminderSettingsRequest(body);
+          if (!isUpdateReminderSettingsRequest(body) || validationMessage) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              validationMessage ?? "La configuracion de recordatorios no es valida.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const value = await reminderRepository!.put(body, identity.subject, requestId);
+            return json({ ...value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof ReminderSettingsValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La configuracion cambio antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la configuracion.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (isPaymentMethods) {
+          const validationMessage = validatePaymentMethodSettingsRequest(body);
+          if (!isUpdatePaymentMethodSettingsRequest(body) || validationMessage) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              validationMessage ?? "La configuracion de metodos de pago no es valida.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const value = await paymentMethodSettingsRepository!.put(
+              body,
+              identity.subject,
+              requestId,
+            );
+            return json({ ...value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof PaymentMethodSettingsValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La configuracion cambio antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la configuracion.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (isExports) {
+          const validationMessage = validateExportSettingsRequest(body);
+          if (!isUpdateExportSettingsRequest(body) || validationMessage) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              validationMessage ?? "La configuración de exportes no es válida.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const value = await exportSettingsRepository!.put(body, identity.subject, requestId);
+            return json({ ...value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof ExportSettingsValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "La configuración cambió antes de guardar.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La configuración no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la configuración.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        const validationMessage = validateDocumentSettingsRequest(body);
+        if (!isUpdateDocumentSettingsRequest(body) || validationMessage) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            validationMessage ?? "La configuracion de documentos no tiene datos validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const value = await documentRepository!.put(body, identity.subject, requestId);
+          return json({ ...value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof DocumentSettingsValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La configuracion cambio antes de guardar.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La configuracion no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar la configuracion.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
     }
 
     if (url.pathname === CONTROL_SETTINGS_ENDPOINT) {
@@ -463,6 +1735,400 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       const repository = new ProductRepository(executor, deps.turso?.clock);
+      const mediaSegments = url.pathname
+        .slice(PRODUCTS_ENDPOINT.length + 1)
+        .split("/")
+        .map((segment) => decodePathSegment(segment));
+
+      if (mediaSegments.length >= 2 && mediaSegments[1] === "media") {
+        const productId = mediaSegments[0];
+        if (!productId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador del producto no es valido.",
+            requestId,
+            400,
+          );
+        }
+
+        const mediaRepository = new ProductMediaRepository(executor, deps.turso?.clock);
+        let productExists: boolean;
+        try {
+          productExists = Boolean(await repository.get(productId));
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo comprobar el producto.",
+            requestId,
+            503,
+          );
+        }
+        if (!productExists) {
+          return errorResponse("NOT_FOUND", "El producto solicitado no existe.", requestId, 404);
+        }
+
+        if (mediaSegments.length === 2 && request.method === "POST") {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          if (
+            !(request.headers.get("content-type")?.toLowerCase() ?? "").startsWith(
+              "multipart/form-data;",
+            )
+          ) {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "La carga de archivos requiere un formulario multipart.",
+              requestId,
+              405,
+            );
+          }
+
+          let input: MediaUploadInput;
+          let metadata: Awaited<ReturnType<typeof prepareMediaUpload>>;
+          try {
+            input = await parseProductMediaUpload(request, productId);
+            metadata = await prepareMediaUpload(input);
+          } catch (error) {
+            if (error instanceof MediaUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer la carga de imagen.",
+              requestId,
+              503,
+            );
+          }
+          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+          if (!mediaStore) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La carga de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+
+          const clock =
+            deps.turso?.clock ??
+            ({
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            } satisfies TursoClock);
+          const payload = {
+            product_id: productId,
+            mime_type: metadata.mime_type,
+            size_bytes: metadata.size_bytes,
+            width: metadata.width,
+            height: metadata.height,
+            checksum_sha256: metadata.checksum_sha256,
+            original_filename: metadata.original_filename,
+            alt_text: metadata.alt_text,
+          };
+          try {
+            const result = await withIdempotency(
+              executor,
+              clock,
+              `products:${productId}:media:create`,
+              key,
+              identity.subject,
+              payload,
+              async (transaction) => {
+                await uploadAndPersistMedia(
+                  {
+                    store: mediaStore,
+                    clock,
+                    persist: async (upload) =>
+                      new ProductMediaRepository(transaction, clock).attachInTransaction(
+                        transaction,
+                        {
+                          product_id: productId,
+                          r2_key: upload.r2_key,
+                          bucket_scope: env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+                          mime_type: upload.metadata.mime_type,
+                          size_bytes: upload.metadata.size_bytes,
+                          width: upload.metadata.width,
+                          height: upload.metadata.height,
+                          checksum_sha256: upload.metadata.checksum_sha256,
+                          original_filename: upload.metadata.original_filename,
+                          alt_text: upload.metadata.alt_text,
+                        },
+                        identity.subject,
+                        requestId,
+                        upload.media_id,
+                      ),
+                  },
+                  input,
+                );
+                return [...(await new ProductMediaRepository(transaction, clock).list(productId))];
+              },
+            );
+            return json({ media: result.value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia ya fue usada para otra operacion.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof MediaUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);
+            }
+            if (error instanceof ProductMediaValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof MediaUploadCompensationError) {
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "No se pudo completar la carga de imagen y se requiere revisar su compensacion.",
+                requestId,
+                503,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la imagen del producto.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (mediaSegments.length === 2 && request.method === "GET") {
+          try {
+            const media = await mediaRepository.list(productId);
+            return json({ media, request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron cargar las imagenes del producto.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        const clock =
+          deps.turso?.clock ??
+          ({
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          } satisfies TursoClock);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+
+        const finishMutation = async (
+          scope: string,
+          payload: unknown,
+          mutation: (transaction: TursoExecutor) => Promise<void>,
+        ) =>
+          withIdempotency(
+            executor,
+            clock,
+            scope,
+            key,
+            identity.subject,
+            payload,
+            async (transaction) => {
+              await mutation(transaction);
+              return [...(await new ProductMediaRepository(transaction, clock).list(productId))];
+            },
+          );
+
+        const respondMediaMutation = async (
+          scope: string,
+          payload: unknown,
+          mutation: (transaction: TursoExecutor) => Promise<void>,
+        ): Promise<Response> => {
+          try {
+            const result = await finishMutation(scope, payload, mutation);
+            return json({ media: result.value, request_id: requestId });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia ya fue usada para otra operacion.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);
+            }
+            if (
+              error instanceof ProductMediaValidationError ||
+              error instanceof ProductMediaAltTextError ||
+              error instanceof ProductMediaSetError
+            ) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof ProductMediaOrderConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "Las imagenes cambiaron antes de guardar; vuelve a cargar el producto.",
+                requestId,
+                409,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo actualizar las imagenes del producto.",
+              requestId,
+              503,
+            );
+          }
+        };
+
+        if (mediaSegments.length === 3 && mediaSegments[2] === "order") {
+          if (request.method !== "PUT") {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "Metodo no permitido para ordenar imagenes.",
+              requestId,
+              405,
+            );
+          }
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isReorderProductMediaRequest(body)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El orden de imagenes no es valido.",
+              requestId,
+              400,
+            );
+          }
+          return respondMediaMutation(
+            `products:${productId}:media:order`,
+            { product_id: productId, ...body },
+            async (transaction) => {
+              await new ProductMediaRepository(transaction, clock).reorder(
+                productId,
+                body.media_ids,
+                identity.subject,
+                requestId,
+              );
+            },
+          );
+        }
+
+        if (mediaSegments.length === 4 && mediaSegments[3] === "cover") {
+          const mediaId = mediaSegments[2];
+          if (!mediaId) {
+            return errorResponse("VALIDATION_ERROR", "La imagen no es valida.", requestId, 400);
+          }
+          if (request.method !== "PUT") {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "Metodo no permitido para cambiar la portada.",
+              requestId,
+              405,
+            );
+          }
+          return respondMediaMutation(
+            `products:${productId}:media:${mediaId}:cover`,
+            { product_id: productId, media_id: mediaId },
+            async (transaction) => {
+              await new ProductMediaRepository(transaction, clock).setCover(
+                productId,
+                mediaId,
+                identity.subject,
+                requestId,
+              );
+            },
+          );
+        }
+
+        if (mediaSegments.length === 3) {
+          const mediaId = mediaSegments[2];
+          if (!mediaId) {
+            return errorResponse("VALIDATION_ERROR", "La imagen no es valida.", requestId, 400);
+          }
+          if (request.method === "PATCH") {
+            let body: unknown;
+            try {
+              body = await request.json();
+            } catch {
+              return errorResponse(
+                "VALIDATION_ERROR",
+                "El cuerpo no es JSON valido.",
+                requestId,
+                400,
+              );
+            }
+            if (!isUpdateProductMediaRequest(body)) {
+              return errorResponse(
+                "VALIDATION_ERROR",
+                "El texto alternativo no es valido.",
+                requestId,
+                400,
+              );
+            }
+            return respondMediaMutation(
+              `products:${productId}:media:${mediaId}:alt`,
+              { product_id: productId, media_id: mediaId, ...body },
+              async (transaction) => {
+                await new ProductMediaRepository(transaction, clock).updateAltText(
+                  productId,
+                  mediaId,
+                  body,
+                  identity.subject,
+                  requestId,
+                );
+              },
+            );
+          }
+          if (request.method === "DELETE") {
+            return respondMediaMutation(
+              `products:${productId}:media:${mediaId}:delete`,
+              { product_id: productId, media_id: mediaId },
+              async (transaction) => {
+                await new ProductMediaRepository(transaction, clock).softDelete(
+                  productId,
+                  mediaId,
+                  identity.subject,
+                  requestId,
+                );
+              },
+            );
+          }
+        }
+
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "La carga de archivos se habilitara al conectar R2; por ahora solo se gestionan metadatos existentes.",
+          requestId,
+          405,
+        );
+      }
 
       if (url.pathname === PRODUCTS_ENDPOINT && request.method === "GET") {
         const query = parseProductListQuery(url.searchParams);
@@ -684,6 +2350,482 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (
+      url.pathname === MARKETING_EMAIL_CONSENTS_ENDPOINT ||
+      url.pathname.startsWith(`${MARKETING_EMAIL_CONSENTS_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new EmailConsentRepository(executor, deps.turso?.clock);
+      if (url.pathname === MARKETING_EMAIL_CONSENTS_ENDPOINT) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const query = parseMarketingEmailConsentQuery(url.searchParams);
+        if (!query) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La lista de clientes no es valida.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const consents = await repository.list(query.customer_ids);
+          return json({
+            consents: consents.map(publicEmailConsent),
+            request_id: requestId,
+          });
+        } catch (error) {
+          if (error instanceof EmailPolicyValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer el consentimiento de correo.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      const segments = url.pathname.slice(MARKETING_EMAIL_CONSENTS_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const customerId = decodePathSegment(segments[0] ?? "");
+      if (!customerId) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+      if (request.method !== "PUT") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      const key = request.headers.get("Idempotency-Key");
+      if (!isUuid(key)) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Falta una clave de idempotencia UUID.",
+          requestId,
+          400,
+        );
+      }
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+      }
+      if (!isUpdateMarketingEmailConsentRequest(body)) {
+        return errorResponse("VALIDATION_ERROR", "El consentimiento no es valido.", requestId, 400);
+      }
+      const clock = deps.turso?.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      };
+      try {
+        const result = await withIdempotency(
+          executor,
+          clock,
+          `marketing:email-consents:${customerId}:put`,
+          key,
+          identity.subject,
+          { customer_id: customerId, body },
+          (transaction) =>
+            new EmailConsentRepository(transaction, clock).set(
+              customerId,
+              body.status,
+              body.source ?? null,
+              identity.subject,
+              requestId,
+            ),
+        );
+        return json({ consent: publicEmailConsent(result.value), request_id: requestId });
+      } catch (error) {
+        if (error instanceof IdempotencyConflictError) {
+          return errorResponse(
+            "IDEMPOTENCY_CONFLICT",
+            "La clave de idempotencia no coincide.",
+            requestId,
+            409,
+          );
+        }
+        if (error instanceof RecordNotFoundError) {
+          return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+        }
+        if (error instanceof EmailPolicyValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo guardar el consentimiento de correo.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (
+      url.pathname === MARKETING_TEMPLATES_ENDPOINT ||
+      url.pathname.startsWith(`${MARKETING_TEMPLATES_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const repository = new MarketingTemplateRepository(executor, deps.turso?.clock);
+      if (url.pathname === MARKETING_TEMPLATES_ENDPOINT) {
+        if (request.method === "GET") {
+          try {
+            return json({ templates: await repository.list(), request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudieron listar las plantillas.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (request.method === "POST") {
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          let body: unknown;
+          try {
+            body = await request.json();
+          } catch {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El cuerpo no es JSON valido.",
+              requestId,
+              400,
+            );
+          }
+          if (!isCreateMarketingTemplateRequest(body)) {
+            return errorResponse("VALIDATION_ERROR", "La plantilla no es valida.", requestId, 400);
+          }
+          try {
+            const result = await withIdempotency(
+              executor,
+              deps.turso?.clock ?? {
+                nowIso: () => new Date().toISOString(),
+                uuid: () => crypto.randomUUID(),
+              },
+              "marketing:templates:create",
+              key,
+              identity.subject,
+              body,
+              (transaction) =>
+                new MarketingTemplateRepository(transaction, deps.turso?.clock).create(
+                  body,
+                  identity.subject,
+                  requestId,
+                ),
+            );
+            return json(
+              { template: result.value, request_id: requestId },
+              { status: 201, headers: { ETag: `"${result.value.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof MarketingTemplateValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la plantilla.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const segments = url.pathname.slice(MARKETING_TEMPLATES_ENDPOINT.length + 1).split("/");
+      if (segments.length !== 1) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const id = decodePathSegment(segments[0] ?? "");
+      if (!id) {
+        return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      }
+
+      if (request.method === "GET") {
+        try {
+          const template = await repository.get(id);
+          return json(
+            { template, request_id: requestId },
+            { headers: { ETag: `"${template.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La plantilla solicitada no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer la plantilla.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method === "PATCH") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined) {
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isPatchMarketingTemplateRequest(body)) {
+          return errorResponse("VALIDATION_ERROR", "La plantilla no es valida.", requestId, 400);
+        }
+        try {
+          const result = await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            },
+            `marketing:templates:${id}:patch`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision, body },
+            (transaction) =>
+              new MarketingTemplateRepository(transaction, deps.turso?.clock).update(
+                id,
+                body,
+                expectedRevision,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json(
+            { template: result.value, request_id: requestId },
+            { headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La plantilla cambio antes de guardar.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La plantilla solicitada no existe.", requestId, 404);
+          }
+          if (error instanceof MarketingTemplateValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo actualizar la plantilla.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method === "DELETE") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined) {
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const result = await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            },
+            `marketing:templates:${id}:archive`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision },
+            (transaction) =>
+              new MarketingTemplateRepository(transaction, deps.turso?.clock).archive(
+                id,
+                expectedRevision,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json(
+            { template: result.value, request_id: requestId },
+            { headers: { ETag: `"${result.value.revision}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La plantilla cambio antes de archivar.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La plantilla solicitada no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo archivar la plantilla.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
+    }
+
+    if (url.pathname === MARKETING_AUDIENCE_ENDPOINT) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+
+      const query = parseMarketingAudienceQuery(url.searchParams);
+      if (!query) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Los filtros de audiencia no son validos.",
+          requestId,
+          400,
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      try {
+        const audience = await new MarketingAudienceRepository(executor, deps.turso?.clock).preview(
+          query,
+          requestId,
+        );
+        return json(audience);
+      } catch (error) {
+        if (error instanceof MarketingAudienceValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo calcular la audiencia.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (
       url.pathname === MARKETING_CAMPAIGNS_ENDPOINT ||
       url.pathname.startsWith(`${MARKETING_CAMPAIGNS_ENDPOINT}/`)
     ) {
@@ -702,6 +2844,117 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       const repository = new MarketingCampaignRepository(executor, deps.turso?.clock);
+      const campaignPathSegments = url.pathname
+        .slice(MARKETING_CAMPAIGNS_ENDPOINT.length + 1)
+        .split("/");
+
+      if (campaignPathSegments.length === 2 && campaignPathSegments[1] === "results") {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const campaignId = decodePathSegment(campaignPathSegments[0] ?? "");
+        if (!campaignId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es valido.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const results = await new EmailOutboxRepository(
+            executor,
+            deps.turso?.clock,
+          ).getCampaignResults(campaignId);
+          return json({ results, request_id: requestId });
+        } catch (error) {
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron leer los resultados de la campaña.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (campaignPathSegments.length === 2 && campaignPathSegments[1] === "prepare-email") {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const campaignId = decodePathSegment(campaignPathSegments[0] ?? "");
+        if (!campaignId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es valido.",
+            requestId,
+            400,
+          );
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        const clock = deps.turso?.clock ?? {
+          nowIso: () => new Date().toISOString(),
+          uuid: () => crypto.randomUUID(),
+        };
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `marketing:campaigns:${campaignId}:prepare-email`,
+            key,
+            identity.subject,
+            { campaign_id: campaignId },
+            (transaction) =>
+              new EmailOutboxRepository(transaction, clock).enqueueCampaign(
+                campaignId,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json({ ...result.value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+          }
+          if (error instanceof EmailPolicyValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo preparar el correo de la campaña.",
+            requestId,
+            503,
+          );
+        }
+      }
 
       if (url.pathname === MARKETING_CAMPAIGNS_ENDPOINT && request.method === "GET") {
         try {
@@ -967,8 +3220,16 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       if (url.pathname === ORDERS_ENDPOINT) {
         if (request.method === "GET") {
+          const query = parseOrderListQuery(url.searchParams);
+          if (!query)
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de consulta no son validos.",
+              requestId,
+              400,
+            );
           try {
-            return json({ orders: await repository.list(), request_id: requestId });
+            return json({ orders: await repository.list(query), request_id: requestId });
           } catch {
             return errorResponse(
               "SERVICE_UNAVAILABLE",
@@ -1063,6 +3324,96 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!id)
         return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
       const action = segments.length === 2 ? segments[1] : undefined;
+      if (action === "receipts") {
+        if (segments.length !== 2) {
+          return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+        }
+        const receiptRepository = new ReceiptRepository(executor, clock);
+        if (request.method === "GET") {
+          try {
+            const receipt = await receiptRepository.getLatest(id);
+            if (!receipt) {
+              return errorResponse("NOT_FOUND", "El recibo solicitado no existe.", requestId, 404);
+            }
+            return json({ receipt, request_id: requestId });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer el recibo.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isCreateReceiptRequest(body)) {
+          return errorResponse("VALIDATION_ERROR", "El recibo no es valido.", requestId, 400);
+        }
+        try {
+          const receipt = await receiptRepository.create(
+            id,
+            body as CreateReceiptRequest,
+            identity.subject,
+            requestId,
+            key,
+          );
+          return json(
+            { receipt, request_id: requestId },
+            { status: 201, headers: { ETag: `"${receipt.document_number}"` } },
+          );
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "El pedido solicitado no existe.", requestId, 404);
+          }
+          if (error instanceof ReceiptValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "El recibo cambio antes de guardarse.",
+              requestId,
+              409,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo emitir el recibo.",
+            requestId,
+            503,
+          );
+        }
+      }
       if (action !== undefined && action !== "status" && action !== "cut-requested")
         return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
       if (action === undefined && request.method === "GET") {
@@ -1229,6 +3580,28 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       if (url.pathname === PAYMENTS_ENDPOINT) {
+        if (request.method === "GET") {
+          const query = parsePaymentListQuery(url.searchParams);
+          if (!query) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los filtros de pagos no son validos.",
+              requestId,
+              400,
+            );
+          }
+          try {
+            const page = await repository.list(query);
+            return json({
+              ...page,
+              limit: query.limit,
+              offset: query.offset,
+              request_id: requestId,
+            });
+          } catch (error) {
+            return paymentErrorResponse(error, requestId);
+          }
+        }
         if (request.method !== "POST") {
           return errorResponse(
             "METHOD_NOT_ALLOWED",
@@ -1326,8 +3699,17 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       if (url.pathname === QUOTES_ENDPOINT) {
         if (request.method === "GET") {
+          const query = parseQuoteListQuery(url.searchParams);
+          if (!query) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de consulta no son validos.",
+              requestId,
+              400,
+            );
+          }
           try {
-            return json({ quotes: await repository.list(), request_id: requestId });
+            return json({ quotes: await repository.list(query), request_id: requestId });
           } catch {
             return errorResponse(
               "SERVICE_UNAVAILABLE",

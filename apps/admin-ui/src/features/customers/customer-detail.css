@@ -136,6 +136,7 @@
 
 .customer-detail__tab [aria-label="Resumen del cliente"],
 .customer-detail__tab [aria-label="Pedidos del cliente"],
+.customer-detail__tab [aria-label="Cotizaciones del cliente"],
 .customer-detail__tab [aria-label="Pagos del cliente"] {
   max-width: 920px;
 }
@@ -152,6 +153,75 @@
 .data-list__head.customer-payments__row > span:nth-child(3),
 .customer-payments__row > .data-row__cell:nth-child(3) {
   text-align: right;
+}
+
+.customer-commercial {
+  min-width: 0;
+}
+
+.customer-commercial__head {
+  align-items: flex-start;
+}
+
+.customer-commercial__head > div {
+  min-width: 0;
+}
+
+.customer-commercial__head .page__secondary {
+  margin: var(--space-1) 0 0;
+  font-size: 0.82rem;
+}
+
+.customer-commercial__row {
+  grid-template-columns: minmax(150px, 1.1fr) minmax(220px, 1.5fr) 130px;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.customer-commercial__row--orders {
+  grid-template-columns: minmax(130px, 1fr) minmax(180px, 1.2fr) 120px 96px;
+}
+
+.customer-commercial__row--quotes {
+  grid-template-columns: minmax(140px, 1.2fr) minmax(110px, 0.8fr) 120px 96px;
+}
+
+.customer-commercial__row--payments {
+  grid-template-columns: minmax(130px, 1.1fr) 120px 130px minmax(140px, 1fr);
+}
+
+.customer-commercial__row > .data-row__cell[data-label="Total"],
+.customer-commercial__row > .customer-commercial__money,
+.customer-commercial__row--orders > .data-row__main:nth-child(2) {
+  text-align: right;
+}
+
+.customer-commercial__row--orders > .data-row__main:nth-child(2) {
+  justify-items: end;
+}
+
+.customer-commercial__row--orders > .data-row__main:nth-child(2) .data-row__hint {
+  white-space: nowrap;
+}
+
+.customer-commercial__money strong {
+  color: var(--brand-blue);
+  font-size: 1.05rem;
+}
+
+.customer-commercial__state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.customer-commercial__state p {
+  margin: 0;
 }
 
 .customer-detail__data {
@@ -346,6 +416,66 @@
 
   .customer-notes__item {
     padding: var(--space-3);
+  }
+
+  .customer-commercial__row {
+    grid-template-columns: 1fr !important;
+    gap: var(--space-2);
+    padding: var(--space-3) 0;
+  }
+
+  .customer-commercial__row.data-list__head {
+    display: none;
+  }
+
+  .customer-commercial__row > .data-row__main,
+  .customer-commercial__row > .data-row__cell,
+  .customer-commercial__row > .data-row__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+    text-align: left;
+  }
+
+  .customer-commercial__row > .data-row__main::before,
+  .customer-commercial__row > .data-row__cell::before,
+  .customer-commercial__row > .data-row__actions::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .customer-commercial__row > .data-row__main:nth-child(2),
+  .customer-commercial__row > .customer-commercial__money {
+    justify-items: initial;
+    text-align: left;
+  }
+
+  .customer-commercial__row > .data-row__actions {
+    align-items: stretch;
+    flex-wrap: wrap;
+    justify-content: stretch;
+    padding-top: var(--space-2);
+  }
+
+  .customer-commercial__row > .data-row__actions::before {
+    width: 100%;
+  }
+
+  .customer-commercial__row > .data-row__actions .publiex-button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .customer-commercial__state {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 

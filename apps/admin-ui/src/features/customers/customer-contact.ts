@@ -2,6 +2,18 @@ import type { Customer } from "@publiex/api-contract";
 
 export type WhatsAppAction = { kind: "open"; url: string } | { kind: "message"; message: string };
 
+/**
+ * Builds a mailto URL only for an email that satisfies the same basic shape
+ * accepted by the customer contract. Keeping this guard at the UI boundary
+ * avoids rendering a visible action that cannot perform anything useful when
+ * stale or incomplete customer data is present.
+ */
+export function resolveCustomerEmailHref(email: string | null | undefined): string | null {
+  const normalized = email?.trim() ?? "";
+  if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalized)) return null;
+  return `mailto:${normalized}`;
+}
+
 export type CustomerDetailState =
   | { status: "idle" }
   | { status: "loading" }

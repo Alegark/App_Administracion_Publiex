@@ -13,6 +13,7 @@ import { Button, Input, Modal, Textarea, useToast } from "@publiex/ui";
 import { Check, ChevronDown } from "lucide-react";
 
 import { EXCHANGE_RATE } from "../../app/currency-utils";
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { PaymentApiError } from "./payments-api";
 import "./register-payment.css";
 
@@ -79,7 +80,10 @@ function errorMessage(error: unknown): string {
       return "Revisa el monto, la moneda, el método y la tasa indicada.";
     }
   }
-  return "No se pudo registrar el pago. No se aplicaron cambios; inténtalo nuevamente.";
+  return mutationErrorMessage(
+    error,
+    "No se pudo registrar el pago. No se aplicaron cambios; inténtalo nuevamente.",
+  );
 }
 
 export function OrderPaymentModal({

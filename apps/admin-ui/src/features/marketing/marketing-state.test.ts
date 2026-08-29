@@ -69,6 +69,7 @@ describe("marketing state helpers", () => {
       message: "",
       selection: "all",
       customer_ids: [],
+      audience_filter: null,
     });
     expect(marketingCampaignToDraft(campaign)).toEqual({
       name: "Reactivación",
@@ -76,6 +77,7 @@ describe("marketing state helpers", () => {
       message: "Hola",
       selection: "manual",
       customer_ids: ["customer-1"],
+      audience_filter: null,
     });
   });
 
@@ -100,6 +102,33 @@ describe("marketing state helpers", () => {
       customer_ids: ["customer-2", "customer-1"],
     });
     expect(draftToPatchInput(manual)).toEqual(draftToCreateInput(manual));
+  });
+
+  it("serializa el filtro de un segmento y no mezcla IDs manuales", () => {
+    const segment = {
+      ...createEmptyMarketingDraft(),
+      name: "Inactivos",
+      subject: "Novedades",
+      message: "Hola",
+      selection: "segment" as const,
+      audience_filter: {
+        segment: "inactive_custom" as const,
+        inactive_days: 90,
+        min_spend_minor: 1000,
+        min_orders: 1,
+      },
+    };
+    expect(draftToCreateInput(segment)).toEqual({
+      name: "Inactivos",
+      subject: "Novedades",
+      message: "Hola",
+      selection: "segment",
+      audience_filter: segment.audience_filter,
+    });
+    expect(getMarketingDraftError(segment)).toBeUndefined();
+    expect(getMarketingDraftError({ ...segment, audience_filter: null })).toContain(
+      "filtros de audiencia",
+    );
   });
 
   it("filtra clientes por email válido y búsqueda sin alterar selección", () => {

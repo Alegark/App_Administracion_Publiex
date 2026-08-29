@@ -17,6 +17,7 @@ import type {
   PatchCustomerNoteRequest,
   PatchCustomerRequest,
 } from "@publiex/api-contract";
+import { fetchMutation } from "../../app/mutation-guard";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -51,7 +52,7 @@ export async function getCustomer(id: string): Promise<Customer> {
 }
 
 export async function createCustomer(input: CreateCustomerRequest): Promise<Customer> {
-  const response = await fetch(CUSTOMERS_ENDPOINT, {
+  const response = await fetchMutation(CUSTOMERS_ENDPOINT, {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -73,7 +74,7 @@ export async function updateCustomer(
   revision: number,
   patch: PatchCustomerRequest,
 ): Promise<Customer> {
-  const response = await fetch(customerEndpoint(id), {
+  const response = await fetchMutation(customerEndpoint(id), {
     method: "PATCH",
     headers: {
       accept: "application/json",
@@ -92,7 +93,7 @@ export async function updateCustomer(
 }
 
 export async function archiveCustomer(id: string, revision: number): Promise<void> {
-  const response = await fetch(customerEndpoint(id), {
+  const response = await fetchMutation(customerEndpoint(id), {
     method: "DELETE",
     headers: {
       accept: "application/json",
@@ -106,7 +107,7 @@ export async function archiveCustomer(id: string, revision: number): Promise<voi
 }
 
 export async function listCustomerNotes(customerId: string): Promise<CustomerNote[]> {
-  const response = await fetch(customerNotesEndpoint(customerId), {
+  const response = await fetchMutation(customerNotesEndpoint(customerId), {
     headers: { accept: "application/json" },
   });
   const body = await readJson(response);
@@ -121,7 +122,7 @@ export async function createCustomerNote(
   customerId: string,
   input: CreateCustomerNoteRequest,
 ): Promise<CustomerNote> {
-  const response = await fetch(customerNotesEndpoint(customerId), {
+  const response = await fetchMutation(customerNotesEndpoint(customerId), {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -144,7 +145,7 @@ export async function updateCustomerNote(
   revision: number,
   patch: PatchCustomerNoteRequest,
 ): Promise<CustomerNote> {
-  const response = await fetch(customerNoteEndpoint(customerId, noteId), {
+  const response = await fetchMutation(customerNoteEndpoint(customerId, noteId), {
     method: "PATCH",
     headers: {
       accept: "application/json",

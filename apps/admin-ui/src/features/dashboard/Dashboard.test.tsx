@@ -1,0 +1,76 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { DashboardResponse } from "@publiex/api-contract";
+
+import { CurrencyProvider } from "../../app/currency";
+import { DashboardView } from "./Dashboard";
+
+const dashboard: DashboardResponse = {
+  period: { key: "2026-08", label: "Agosto 2026", days: 31 },
+  metrics: { sales_minor: 12300, receivable_minor: 4500, pending_orders: 1, ready_orders: 2 },
+  daily_sales: Array.from({ length: 31 }, (_, index) => ({
+    day: index + 1,
+    sales_minor: index === 0 ? 12300 : 0,
+    order_count: index === 0 ? 1 : 0,
+  })),
+  pending_orders: [
+    {
+      document_number: "00001",
+      customer_name: "Cliente",
+      item_count: 2,
+      total_minor: 12300,
+      paid_minor: 7800,
+      balance_minor: 4500,
+      cut_requested: true,
+      status: "pending",
+    },
+  ],
+  attention: [{ key: "stale-quotes", count: 3, action: "Revisar", target: "Cotizaciones" }],
+  activity: [
+    {
+      kind: "payment_recorded",
+      document_number: "00001",
+      amount_minor: 7800,
+      occurred_at: "2026-08-26T11:00:00.000Z",
+    },
+  ],
+  opportunities: [{ key: "inactive-customers", count: 4, target: "Clientes" }],
+  request_id: "request-1",
+};
+
+describe("DashboardView", () => {
+  it("renderiza métricas monetarias, atención y pedidos desde el contrato", () => {
+    const html = renderToStaticMarkup(
+      <CurrencyProvider>
+        <DashboardView dashboard={dashboard} onNavigate={() => undefined} />
+      </CurrencyProvider>,
+    );
+
+    expect(html).toContain("Ventas del mes");
+    expect(html).toContain("$123.00");
+    expect(html).toContain("3 cotizaciones llevan +3 días abiertas");
+    expect(html).toContain("#00001 · Cliente");
+    expect(html).toContain("$45.00");
+    expect(html).toContain("Pago de $78.00 registrado");
+  });
+
+  it("muestra estados vacíos sin fabricar filas", () => {
+    const empty = {
+      ...dashboard,
+      pending_orders: [],
+      attention: [],
+      activity: [],
+      opportunities: [],
+    };
+    const html = renderToStaticMarkup(
+      <CurrencyProvider>
+        <DashboardView dashboard={empty} onNavigate={() => undefined} />
+      </CurrencyProvider>,
+    );
+
+    expect(html).toContain("No hay alertas pendientes");
+    expect(html).toContain("No hay pedidos pendientes");
+    expect(html).toContain("No hay actividad reciente");
+  });
+});

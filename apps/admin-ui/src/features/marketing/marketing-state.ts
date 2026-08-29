@@ -2,6 +2,7 @@ import type {
   CreateMarketingCampaignRequest,
   Customer,
   CustomerSummary,
+  MarketingAudienceFilter,
   MarketingCampaign,
   MarketingCampaignRecipient,
   MarketingCampaignSelection,
@@ -17,6 +18,7 @@ export interface MarketingCampaignDraft {
   message: string;
   selection: MarketingCampaignSelection;
   customer_ids: string[];
+  audience_filter: MarketingAudienceFilter | null;
 }
 
 export type MarketingListStatus = "loading" | "error" | "ready";
@@ -30,7 +32,14 @@ export interface MarketingCustomerSearchState {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createEmptyMarketingDraft(): MarketingCampaignDraft {
-  return { name: "", subject: "", message: "", selection: "all", customer_ids: [] };
+  return {
+    name: "",
+    subject: "",
+    message: "",
+    selection: "all",
+    customer_ids: [],
+    audience_filter: null,
+  };
 }
 
 export function marketingCampaignToDraft(campaign: MarketingCampaign): MarketingCampaignDraft {
@@ -43,6 +52,7 @@ export function marketingCampaignToDraft(campaign: MarketingCampaign): Marketing
       campaign.selection === "manual"
         ? campaign.recipients.map((recipient) => recipient.customer_id)
         : [],
+    audience_filter: campaign.audience_filter ?? null,
   };
 }
 
@@ -78,7 +88,11 @@ export function draftToCreateInput(draft: MarketingCampaignDraft): CreateMarketi
     message: normalizedText(draft.message),
     selection: draft.selection,
   } as const;
-  return draft.selection === "manual" ? { ...base, customer_ids: [...draft.customer_ids] } : base;
+  if (draft.selection === "manual") return { ...base, customer_ids: [...draft.customer_ids] };
+  if (draft.selection === "segment") {
+    return { ...base, audience_filter: draft.audience_filter };
+  }
+  return base;
 }
 
 export function draftToPatchInput(draft: MarketingCampaignDraft): PatchMarketingCampaignRequest {
@@ -122,6 +136,15 @@ export function getMarketingDraftError(draft: MarketingCampaignDraft): string | 
   }
   if (draft.selection === "manual" && draft.customer_ids.length === 0) {
     return "Selecciona al menos un cliente con correo.";
+  }
+  if (
+    draft.selection === "segment" &&
+    (!draft.audience_filter ||
+      (draft.audience_filter.segment === "all" &&
+        draft.audience_filter.min_spend_minor === 0 &&
+        draft.audience_filter.min_orders === 0))
+  ) {
+    return "Selecciona filtros de audiencia antes de guardar.";
   }
   return undefined;
 }

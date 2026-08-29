@@ -5,6 +5,7 @@ import { Badge, Button, Input, Modal, Switch, Textarea } from "@publiex/ui";
 import type { Customer, CustomerType } from "@publiex/api-contract";
 import { normalizeCustomerPhone } from "@publiex/api-contract";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { createCustomer, updateCustomer } from "./customers-api";
 import { getCustomerFormInitialValues, submitCustomerForm } from "./customer-form";
 
@@ -115,8 +116,8 @@ export function CustomerFormModal(props: CustomerFormModalProps) {
         onSaved,
       });
       onClose();
-    } catch {
-      setError("No se pudo guardar el cliente. Reintenta.");
+    } catch (error) {
+      setError(mutationErrorMessage(error, "No se pudo guardar el cliente. Reintenta."));
     } finally {
       setSaving(false);
     }

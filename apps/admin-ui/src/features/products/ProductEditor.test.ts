@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 
 import type { Product } from "@publiex/api-contract";
+import { ToastProvider } from "@publiex/ui";
 import { renderToString } from "react-dom/server";
 
 import {
@@ -191,12 +192,16 @@ describe("ProductEditor request mapping", () => {
 describe("ProductEditor modes", () => {
   it("opens the create flow with a save action and a cancellation action", () => {
     const html = renderToString(
-      createElement(ProductEditor, {
-        open: true,
-        mode: "create",
-        onClose: () => undefined,
-        onSaved: () => undefined,
-      }),
+      createElement(
+        ToastProvider,
+        null,
+        createElement(ProductEditor, {
+          open: true,
+          mode: "create",
+          onClose: () => undefined,
+          onSaved: () => undefined,
+        }),
+      ),
     );
 
     expect(html).toContain('aria-label="Nuevo producto"');
@@ -206,22 +211,30 @@ describe("ProductEditor modes", () => {
 
   it("opens edit with the same save contract and detail as read-only", () => {
     const editHtml = renderToString(
-      createElement(ProductEditor, {
-        open: true,
-        mode: "edit",
-        product,
-        onClose: () => undefined,
-        onSaved: () => undefined,
-      }),
+      createElement(
+        ToastProvider,
+        null,
+        createElement(ProductEditor, {
+          open: true,
+          mode: "edit",
+          product,
+          onClose: () => undefined,
+          onSaved: () => undefined,
+        }),
+      ),
     );
     const detailHtml = renderToString(
-      createElement(ProductEditor, {
-        open: true,
-        mode: "detail",
-        product,
-        onClose: () => undefined,
-        onSaved: () => undefined,
-      }),
+      createElement(
+        ToastProvider,
+        null,
+        createElement(ProductEditor, {
+          open: true,
+          mode: "detail",
+          product,
+          onClose: () => undefined,
+          onSaved: () => undefined,
+        }),
+      ),
     );
 
     expect(editHtml).toContain('aria-label="Editar producto"');

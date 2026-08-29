@@ -911,6 +911,7 @@ Resumen
 Analíticas
 Tasa de cambio
 Publicación
+Banners
 ```
 
 ## Resumen
@@ -955,6 +956,24 @@ Estados:
 
 No mostrar stack traces.
 
+En WEB-A1, Analíticas y Publicación real se muestran como estados explicativos.
+WEB-A2a conecta Banners con una lista de tarjetas y un editor responsive para
+metadatos, estado y orden. La imagen debe mostrar `Imagen pendiente` hasta que
+R2 entregue una miniatura real; no usar recuadros rotos ni datos de demostración
+para aparentar carga o publicación.
+
+### Banners — reglas responsive WEB-A2a
+
+- Escritorio: tarjeta en tres zonas estables (placeholder de imagen, contenido,
+  acciones); título/subtítulo no empujan los botones fuera del panel.
+- Tablet: la tarjeta puede apilar acciones debajo del contenido sin scroll
+  horizontal.
+- Móvil (393 px): imagen arriba, contenido debajo y acciones en una cuadrícula
+  de botones de ancho uniforme; el editor usa una sola columna y conserva los
+  campos etiquetados.
+- El orden se comunica con botones `Subir banner`/`Bajar banner` accesibles;
+  activar/ocultar y eliminar mantienen el mismo eje visual.
+
 ---
 
 # 37. Marketing
@@ -989,6 +1008,23 @@ Producto frecuente: Portateléfonos
 [Ver] [WhatsApp] [Correo]
 ```
 
+La vista previa server-side de audiencia puede mostrarse como un bloque previo
+con el título `Vista previa de audiencia`. Sus filtros se presentan como chips
+combinables (inactividad, gasto y pedidos), nunca como un `<select>` nativo. Las
+filas deben mantener cuatro ejes compactos en escritorio (cliente/correo,
+última compra, gasto histórico y pedidos) y pasar a tarjetas de dos columnas en
+móvil, con paginación visible y sin scroll horizontal.
+
+Cuando la vista previa se use para una campaña, el editor muestra tres opciones
+visibles y equivalentes: `Todos`, `Segmento` y `Selección manual`. `Segmento`
+debe mostrar el resumen de filtros elegido y el número de destinatarios
+congelados en el borrador; no debe mostrar un selector nativo ni permitir que el
+navegador edite la lista de destinatarios resuelta por el servidor. El botón
+`Usar en campaña` conserva únicamente el filtro (sin paginación) y abre el
+editor con ese segmento seleccionado. En móvil, las opciones ocupan el ancho
+disponible en una sola columna, el resumen se apila y el conteo permanece
+legible sin desbordamiento.
+
 ## Campaña
 
 ```text
@@ -1008,6 +1044,53 @@ Mensaje
 ```
 
 Siempre mostrar número de destinatarios antes de envío masivo.
+
+## Plantillas reutilizables
+
+El panel de `Plantillas` usa una colección de tarjetas compactas dentro del
+contenedor de Marketing. Cada tarjeta mantiene el mismo eje para nombre,
+estado, fecha de actualización y acciones; `Usar en campaña`, `Editar`,
+`Activar`/`Desactivar` y `Archivar` son botones de tamaño consistente y nunca
+se sustituyen por controles nativos del navegador.
+
+- El estado de carga, error y vacío ocupa el mismo ancho del panel y ofrece un
+  único reintento visible cuando corresponde.
+- `Nueva plantilla` y `Editar` abren un modal con nombre interno, asunto,
+  cuerpo multilínea y switch de activación. Los campos tienen etiquetas,
+  mensajes de validación y foco inicial; el cuerpo envuelve palabras largas y
+  conserva saltos de línea sin desbordar.
+- `Archivar` requiere confirmación explícita y explica que la plantilla dejará
+  de aparecer en la lista. Las acciones destructivas usan el estilo de peligro
+  compacto, alineado con las demás acciones del sistema.
+- En escritorio, la tarjeta muestra detalles y acciones en una cuadrícula
+  estable. En tablet y 393 px, los detalles pasan a una columna y las acciones
+  se apilan o se distribuyen a ancho uniforme sin scroll horizontal; el modal
+  respeta los márgenes del viewport y mantiene el pie de acciones visible.
+- `Usar en campaña` solo precarga el editor; la UI no interpola marcadores ni
+  promete envío. Los avisos de éxito/error usan el toast global y no desplazan
+  el contenido.
+
+## Resultados de campañas
+
+Cada campaña puede abrir un panel/modal de `Resultados` sin abandonar el centro
+de Marketing. El resumen debe separar visualmente:
+
+- total de destinatarios;
+- en cola, en proceso, enviados, con error y no preparados;
+- eventos aceptados, fallos temporales y fallos permanentes;
+- fecha y hora de la última actividad.
+
+El panel usa una cuadrícula de tarjetas compactas con etiquetas explícitas,
+alineación uniforme y números legibles. En escritorio se permiten tres
+columnas; en tablet se reducen a dos y en 393 px se apilan a una columna. Los
+eventos secundarios se presentan como una lista de pares etiqueta/valor, con
+los valores alineados a la derecha y sin desbordamiento horizontal.
+
+Durante la consulta se muestra un estado de carga accesible; ante un fallo se
+muestra un mensaje breve y `Reintentar` en el mismo panel. El pie conserva
+`Cerrar` visible y el modal respeta márgenes del viewport. El texto aclara que
+son resultados del procesamiento local del outbox y no métricas de apertura,
+respuesta o compra atribuida.
 
 ---
 
@@ -1350,6 +1433,21 @@ Acciones:
 Página referencial opcional.
 
 PDF final en formato de impresión/A4 según plantilla.
+
+## Exportación local de recibos
+
+- El preview ofrece `Guardar PDF`, `Imprimir / PDF` y `Cerrar` en una barra
+  flexible; los controles pueden envolver sin desbordar el modal.
+- `Guardar PDF` comunica el estado `Generando PDF…`, se desactiva durante la
+  operación y muestra un mensaje de error accesible si el navegador no puede
+  iniciar la descarga.
+- En móvil la barra pasa a varias filas y el recibo conserva scroll horizontal
+  únicamente dentro de la tabla cuando las seis columnas A4 no caben; el resto
+  del modal no crea overflow de página.
+- La plantilla mantiene ejes consistentes para cantidad, precio, descuento y
+  total, usa cifras tabulares y conserva la jerarquía de marca del recibo.
+- La exportación local puede usar el logo de la interfaz o el fallback
+  vectorial; no mostrar recuadros de imagen rotos ni contenido de demostración.
 
 ---
 

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "wrangler deploy --dry-run --outdir dist",
     "dev": "wrangler dev --local",
+    "migrate:staging": "node --experimental-strip-types scripts/migrate-staging.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types"

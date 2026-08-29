@@ -13,6 +13,7 @@ import {
   TursoUnavailableError,
 } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+import type { QuoteListQuery } from "@publiex/api-contract";
 import { OrderRepository, type Order } from "./order-repository";
 
 export interface QuoteItemInput {
@@ -333,14 +334,37 @@ export class QuoteRepository {
     return this.getWithin(this.executor, id);
   }
 
-  async list(): Promise<QuoteSummary[]> {
+  async list(query: QuoteListQuery = {}): Promise<QuoteSummary[]> {
+    const customerId = query.customer_id?.trim();
+    if (query.customer_id !== undefined && !customerId) return [];
+    const searchTerm = query.q?.trim().toLowerCase();
+    const predicates: string[] = [];
+    const args: unknown[] = [];
+    if (customerId) {
+      predicates.push("q.customer_id = ?");
+      args.push(customerId);
+    }
+    if (searchTerm) {
+      const pattern = `%${searchTerm}%`;
+      predicates.push(
+        `(lower(q.id) LIKE ? OR lower(q.document_number) LIKE ?
+          OR lower(q.customer_name_snapshot) LIKE ?
+          OR lower(COALESCE(q.contact_phone_snapshot, '')) LIKE ?
+          OR lower(COALESCE(q.contact_email_snapshot, '')) LIKE ?
+          OR lower(COALESCE(q.document_snapshot, '')) LIKE ?)`,
+      );
+      args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    }
+    const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(
       `SELECT q.id, q.document_number, q.status, q.currency, q.business_date,
               q.items_subtotal_minor, q.general_discount_minor, q.tax_minor, q.total_minor,
               q.revision, q.created_by, q.updated_by, q.created_at, q.updated_at,
               COUNT(i.id) AS item_count
        FROM quotes q LEFT JOIN quote_items i ON i.quote_id = q.id
+       ${where}
        GROUP BY q.id ORDER BY q.updated_at DESC, q.id ASC`,
+      args,
     );
     return result.rows.map((row) => ({
       id: String(row.id),

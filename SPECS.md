@@ -1,7 +1,7 @@
 # SPECS.md — Publiex Administrativo
 
 > **Estado:** Baseline técnica/funcional V1 online  
-> **Última revisión:** 2026-08-17
+> **Última revisión:** 2026-08-28
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
 > **Documento visual complementario:** `STYLE.md`.
 
@@ -139,6 +139,36 @@ conflictos offline. Si la conectividad falla:
 - conservar los campos del formulario durante la sesión cuando sea seguro;
 - permitir reintento explícito e idempotente;
 - mantener accesible contenido estático cacheado sin confundirlo con datos vigentes.
+
+## 3.4 Contrato uniforme de errores
+
+Toda respuesta de error JSON del Worker conserva la forma:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Los parametros no son validos.",
+    "request_id": "...",
+    "issues": [
+      { "field": "month", "rule": "format", "message": "Usa AAAA-MM." }
+    ]
+  }
+}
+```
+
+- `code` pertenece a la allowlist de `ApiErrorCode`.
+- `message` es seguro para mostrar al administrador y está limitado a 240
+  caracteres; nunca incluye SQL, tokens, cabeceras ni PII innecesaria.
+- `request_id` permite correlacionar el fallo con logs sin enviar el cuerpo de
+  la solicitud.
+- `issues` es opcional y solo aparece en `VALIDATION_ERROR`; cada incidencia
+  identifica un `field`, una `rule` (`required`, `format`, `range`, `length`,
+  `unsupported` o `conflict`) y un mensaje accionable. Se limita a 20 entradas.
+- Los consumidores deben tolerar que `issues` no exista y no deben inferir un
+  guardado exitoso a partir de una respuesta de error.
+- El Worker filtra y acota las incidencias antes de serializarlas; las rutas no
+  exponen detalles internos del repositorio.
 
 # 4. Escritorio, tablet y móvil por web
 
@@ -841,6 +871,21 @@ Debe incluir:
 
 Plantilla final de recibo: `TODO/DECISION` si no existe referencia definitiva.
 
+## Implementación local vigente
+
+El preview de recibo cuenta con un exportador local determinista que consume
+únicamente el snapshot inmutable del recibo. Genera un PDF 1.4 en formato A4
+con encabezado Publiex, columnas numéricas alineadas, totales, pie y
+paginación; la descarga usa un nombre sanitizado y no confirma ninguna
+escritura en servicios remotos. El navegador puede aportar el logo de la
+interfaz; si no está disponible se usa un fallback vectorial para que el
+documento siga siendo válido.
+
+Este exportador no guarda Base64 ni binarios en Turso, no sube objetos a R2 y
+no cambia la secuencia ni el snapshot del recibo. La persistencia del PDF, la
+selección de portada/imagen desde R2 y el envío por correo o WhatsApp quedan
+para un corte online aprobado con el Worker como intermediario.
+
 ---
 
 # 17. Numeración
@@ -954,6 +999,28 @@ Credenciales y secretos nunca se persisten en Turso ni se envían al navegador.
 Usar secretos del entorno de Cloudflare Worker y referencias no sensibles cuando
 una entidad de configuración deba indicar qué integración está activa.
 
+`MKT-A4` local queda definido con una política explícita: solo el estado de
+consentimiento `subscribed` permite encolar; `unknown` y `unsubscribed` se
+excluyen y se vuelven a comprobar antes de llamar al proveedor. Los eventos de
+entrega se conservan 90 días. Hay tres intentos totales, con espera de 5 minutos
+antes del segundo y 30 minutos antes del tercero. El primer adaptador es
+`test`, determinista y sin red.
+
+El subcorte MKT-A4a dejó los contratos internos del Worker para esa frontera:
+`EmailProvider`, mensaje normalizado, resultado aceptado/rechazado,
+consentimiento explícito y metadatos de outbox. MKT-A4b añade localmente la
+migración `0024_email_outbox.sql`, repositorios de consentimiento/outbox,
+transiciones persistidas, retención y el adaptador `test`. Estos componentes no
+exponen secretos, no realizan solicitudes externas y no habilitan envíos reales.
+MKT-A4c añade localmente endpoints privados para listar/actualizar el
+consentimiento y preparar una campaña desde sus snapshots, además del cliente y
+una UI que muestra estados de carga/error/vacío, opciones `unknown`/`subscribed`/
+`unsubscribed` y el resultado de preparación. Preparar solo inserta filas
+`queued` elegibles en el outbox; no llama a un proveedor ni envía correo. La
+UI/API de envío, el proveedor real, la recuperación de filas `sending`, la
+atribución y el smoke online siguen siendo trabajo posterior y requieren
+aprobación separada.
+
 ---
 
 # 22. Marketing
@@ -1007,6 +1074,87 @@ Guardar:
 Permitir todos / segmento / selección manual.
 
 Dashboard puede mostrar pocas oportunidades con acción a Marketing.
+
+## Vista previa de audiencia (MKT-A2)
+
+Antes de guardar o enviar una campaña, el administrativo puede consultar una
+audiencia calculada por el backend. La consulta acepta `todos`, inactividad de
+3/6/12 meses calendario o días personalizados, gasto histórico mínimo y
+cantidad mínima de pedidos; los filtros se pueden combinar y paginar. El
+servidor usa la fecha UTC propia, excluye clientes archivados y exige un correo
+utilizable para la lista de destinatarios potenciales.
+
+Esta vista previa es de solo lectura: no persiste el segmento, no crea
+destinatarios, no envía mensajes y no atribuye respuestas o compras. La
+confirmación, snapshots, consentimiento, proveedor y outbox se implementan en
+cortes posteriores.
+
+## Persistencia de segmentos y snapshots (MKT-A3)
+
+Una campaña en borrador puede seleccionar `all`, `segment` o `manual`:
+
+- `all` resuelve todos los clientes activos que tengan un correo utilizable;
+- `manual` conserva los clientes escogidos explícitamente;
+- `segment` conserva un filtro normalizado con segmento de inactividad, gasto
+  mínimo y pedidos mínimos. La paginación de la vista previa nunca se guarda.
+
+Al crear o actualizar una campaña segmentada, el Worker vuelve a resolver el
+  filtro completo con la fecha UTC del servidor y congela en
+  `campaign_recipients` los clientes activos con correo válido, junto con su
+  nombre y correo de ese momento. Los cambios posteriores del cliente no
+  alteran el snapshot existente; una actualización explícita de la campaña
+  vuelve a resolverlo y reemplaza sus destinatarios dentro de la misma
+  transacción. El navegador no calcula destinatarios ni accede directamente a
+  Turso.
+
+Este corte no incluye proveedor de correo, outbox, consentimiento, envío,
+resultados de entrega, atribución comercial, infraestructura R2, staging ni
+producción.
+
+## Plantillas reutilizables (MKT-A5 local)
+
+Las plantillas son contenido reutilizable para campañas en borrador. El Worker
+mantiene la tabla `email_templates` y expone una superficie privada para listar,
+crear, editar, activar/desactivar y archivar lógicamente plantillas. Cada fila
+conserva `name`, `subject_template`, `body_template`, `is_active`, `revision`,
+`created_at`, `updated_at` y `archived_at`; las respuestas nunca incluyen
+secretos ni credenciales.
+
+- Las altas y cambios exigen validación server-side, `Idempotency-Key` UUID y
+  auditoría; las ediciones y el archivo exigen `ETag`/`If-Match` para evitar
+  sobrescribir cambios concurrentes.
+- Solo se listan plantillas no archivadas. Archivar es reversible únicamente
+  mediante una decisión posterior; no se destruyen filas ni se borran datos en
+  cascada.
+- El asunto y el cuerpo pueden contener texto multilínea y marcadores literales
+  para una futura interpolación, pero MKT-A5 no los evalúa, no ejecuta HTML ni
+  realiza sustitución de variables. El contenido se presenta como texto y se
+  conserva su salto de línea.
+- `Usar en campaña` copia asunto y cuerpo al borrador del navegador; no crea
+  destinatarios, no cambia snapshots y no envía mensajes. La campaña sigue
+  siendo la autoridad de sus destinatarios y estados.
+- El corte es local y sin red externa: no incluye proveedor, credenciales,
+  envío, resultados, atribución, R2, staging ni producción.
+
+## Resultados de campañas (MKT-A6 local)
+
+El Worker expone un resumen privado por campaña a partir de las tablas
+`campaign_recipients`, `email_outbox` y `email_delivery_events`. La respuesta
+incluye el total de destinatarios y la partición consistente entre `queued`,
+`sending`, `sent`, `error` y `not_queued`, además de los eventos aceptados,
+fallos temporales, fallos permanentes y la última actividad registrada.
+
+- La consulta exige una campaña existente, identidad de Access y una respuesta
+  allowlisted; el navegador nunca recibe credenciales ni accede directamente a
+  Turso.
+- `not_queued` representa destinatarios del snapshot que todavía no tienen una
+  fila de outbox, por ejemplo por consentimiento no elegible o porque la
+  preparación aún no se ejecutó.
+- Marketing muestra los contadores en un panel responsive con estados de carga,
+  error/reintento y sin prometer envío externo.
+- El corte es local: no incorpora proveedor real, aperturas, clics, respuestas,
+  compras atribuidas, R2, staging ni producción. Los eventos de entrega siguen
+  sujetos a la retención definida por MKT-A4.
 
 ---
 
@@ -1113,6 +1261,7 @@ Tabs:
 - Analíticas
 - Tasa de cambio
 - Publicación
+- Banners
 
 ## Resumen
 
@@ -1152,6 +1301,34 @@ Acciones:
 - reintentar.
 
 No mostrar logs técnicos salvo diagnóstico.
+
+## Corte WEB-A1 implementado localmente
+
+La pantalla consume contratos privados del Worker para el resumen, la tasa y
+la preferencia de publicación automática. La tasa se persiste en centésimas de
+BsF por USD (`10050` representa `100.50 BsF`) y cada cambio conserva historial,
+fuente, fecha, revisión optimista y auditoría. El estado y las métricas de
+publicación se derivan server-side desde Turso.
+
+Analíticas y publicación real permanecen como cortes posteriores y sus pestañas
+siguen mostrando un estado explicativo, nunca datos simulados. El corte local
+WEB-A2a conecta la pestaña Banners con el CRUD de metadatos y el reordenamiento;
+la imagen binaria, sus URLs y la publicación pública siguen condicionadas a la
+integración R2.
+
+## Banners — WEB-A2a local
+
+El panel privado administra una lista ordenada de banners no eliminados. Cada
+registro conserva título, subtítulo opcional, producto opcional, enlace seguro,
+posición, visibilidad, revisión y fechas. Las rutas privadas permiten listar,
+crear, editar, activar/ocultar, eliminar lógicamente y reordenar; las mutaciones
+usan `Idempotency-Key`, `If-Match` cuando corresponde y dejan auditoría.
+
+Este corte es local y no guarda binarios. `media_id` solo puede referenciar
+metadatos de medios listos; la carga, el binding/bucket R2, las URLs firmadas,
+las miniaturas reales y la publicación en el sitio público pertenecen al corte
+F4-A2/online. La UI muestra un estado explícito de imagen pendiente para no
+simular una integración inexistente.
 
 ---
 
@@ -1209,6 +1386,32 @@ No contiene el panel principal de administración final.
 
 No exponer credenciales directas de Turso o R2 en navegador. Usar Worker/API y,
 si se aprueba, URLs firmadas limitadas para cargas.
+
+## PUB-A1 — Lectura pública controlada del catálogo (local)
+
+El Worker puede exponer una superficie anónima de solo lectura para que la web
+pública consuma el catálogo sin acceder directamente a Turso:
+
+- `GET /api/v1/catalog/categories` devuelve únicamente categorías activas;
+- `GET /api/v1/catalog/products` devuelve productos activos y
+  `is_web_visible=true`, con búsqueda opcional por nombre/slug/keywords,
+  filtro por categoría y paginación limitada;
+- `GET /api/v1/catalog/products/:slug` devuelve el detalle publicado, variantes
+  y ofertas activas y metadatos de medios activos/listos;
+- `GET /api/v1/catalog/exchange-rate` devuelve la tasa vigente en unidades
+  menores de VES/BsF por USD, sin fuente ni identificadores internos.
+
+Las respuestas usan una allowlist estricta: no incluyen revisiones, auditoría,
+claves R2, keywords, campos de administración, credenciales ni datos privados.
+Los parámetros desconocidos, repetidos o fuera de límite producen un error de
+validación; los slugs inexistentes producen 404 y la ausencia de Turso produce
+503. La ruta pública no usa Cloudflare Access, pero el Worker sigue siendo el
+único que consulta Turso. Las URLs de imágenes se mantienen en `null` hasta
+integrar una política de entrega R2 controlada.
+
+Este corte está verificado solo en local con SQLite en memoria para pruebas. No
+conecta la web pública actual, no crea recursos R2, no despliega a staging o
+producción y no cambia el contrato de carrito o de cutover.
 
 ---
 

@@ -2,10 +2,13 @@ import type {
   CreatePaymentRequest,
   Payment,
   PaymentCurrency,
+  PaymentListItem,
+  PaymentListQuery,
   PaymentMethod,
 } from "@publiex/api-contract";
 
 import { withIdempotency } from "./idempotency";
+import { logPaymentVesRemainder } from "./observability";
 import {
   inTransaction,
   systemClock,
@@ -240,6 +243,14 @@ function rowPayment(row: SqlRow): Payment {
   };
 }
 
+function rowPaymentListItem(row: SqlRow): PaymentListItem {
+  return {
+    ...rowPayment(row),
+    order_document_number: boundedRowText(row, "order_document_number", 200),
+    customer_name_snapshot: boundedRowText(row, "customer_name_snapshot", 300),
+  };
+}
+
 function boundedRowText(row: SqlRow, key: string, maxLength: number): string {
   const value = rowRequiredText(row, key);
   if (value.length > maxLength) throw new TursoUnavailableError();
@@ -364,6 +375,59 @@ export class PaymentRepository {
     return result.rows.map(rowPayment);
   }
 
+  async list(query: PaymentListQuery): Promise<{
+    readonly payments: readonly PaymentListItem[];
+    readonly total: number;
+  }> {
+    const predicates: string[] = [];
+    const filterArgs: unknown[] = [];
+    if (query.currency) {
+      predicates.push("p.currency = ?");
+      filterArgs.push(query.currency);
+    }
+    if (query.method_code) {
+      predicates.push("p.payment_method_code = ?");
+      filterArgs.push(query.method_code);
+    }
+    if (query.customer_id) {
+      predicates.push("o.customer_id = ?");
+      filterArgs.push(query.customer_id);
+    }
+    if (query.date_from) {
+      predicates.push("p.received_at >= ?");
+      filterArgs.push(`${query.date_from}T00:00:00.000Z`);
+    }
+    if (query.date_to) {
+      const nextDate = nextCalendarDate(query.date_to);
+      predicates.push("p.received_at < ?");
+      filterArgs.push(`${nextDate}T00:00:00.000Z`);
+    }
+    const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
+    const count = await this.executor.execute(
+      `SELECT COUNT(*) AS total
+       FROM payments AS p
+       INNER JOIN orders AS o ON o.id = p.order_id
+       ${where}`,
+      filterArgs,
+    );
+    const total = rowSafeInteger(count.rows[0] ?? {}, "total");
+    const result = await this.executor.execute(
+      `SELECT p.id, p.order_id, p.currency, p.amount_minor, p.exchange_rate_minor_per_usd,
+              p.payment_method_code, p.method_label_snapshot, p.reference, p.note,
+              p.received_at, p.received_by, p.revision, p.idempotency_key,
+              p.created_at, p.updated_at,
+              o.document_number AS order_document_number,
+              o.customer_name_snapshot AS customer_name_snapshot
+       FROM payments AS p
+       INNER JOIN orders AS o ON o.id = p.order_id
+       ${where}
+       ORDER BY p.received_at DESC, p.id DESC
+       LIMIT ? OFFSET ?`,
+      [...filterArgs, query.limit, query.offset],
+    );
+    return { payments: result.rows.map(rowPaymentListItem), total };
+  }
+
   async listActiveMethods(): Promise<readonly PaymentMethod[]> {
     const result = await this.executor.execute(
       `SELECT code, label, currency, is_active, display_order
@@ -415,13 +479,11 @@ export class PaymentRepository {
       if (remainder > 0) {
         // Se conserva el residuo en la nota para no perder dinero introducido;
         // el saldo solo aplica unidades USD completas de forma determinista.
-        console.warn(
-          JSON.stringify({
-            event: "payment.ves_remainder",
-            order_id: input.orderId,
-            remainder_minor_ves: remainder,
-          }),
-        );
+        logPaymentVesRemainder({
+          requestId,
+          orderId: input.orderId,
+          remainderMinorVes: remainder,
+        });
       }
     }
     if (!Number.isSafeInteger(equivalentUsdMinor) || equivalentUsdMinor < 0) {
@@ -593,6 +655,14 @@ export class PaymentRepository {
   }
 }
 
+function nextCalendarDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const next = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 1) + 1));
+  return [next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
+}
+
 export function createPayment(
   executor: TursoExecutor,
   clock: TursoClock,
@@ -609,6 +679,14 @@ export function listPaymentsByOrder(
   orderId: string,
 ): Promise<readonly Payment[]> {
   return new PaymentRepository(executor, clock).listByOrder(orderId);
+}
+
+export function listPayments(
+  executor: TursoExecutor,
+  clock: TursoClock,
+  query: PaymentListQuery,
+): Promise<{ readonly payments: readonly PaymentListItem[]; readonly total: number }> {
+  return new PaymentRepository(executor, clock).list(query);
 }
 
 export function listActivePaymentMethods(

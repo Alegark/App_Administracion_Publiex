@@ -4,6 +4,7 @@ import { Badge, Button, Tabs, useToast } from "@publiex/ui";
 import { Pencil, Plus, RefreshCw } from "lucide-react";
 import type { Order, OrderStatus, OrderSummary } from "@publiex/api-contract";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { listOrders, OrderMutationError, setOrderCutRequested, setOrderStatus } from "./orders-api";
 import {
   filterOrderSummaries,
@@ -138,6 +139,7 @@ export function OrderListContent({
 
 interface OrdersPageProps {
   readonly onNavigate: (module: string) => void;
+  readonly initialOrderId?: string | null;
 }
 
 const FILTERS = [
@@ -147,7 +149,7 @@ const FILTERS = [
   { id: "all", label: "Todos" },
 ] as const;
 
-export function OrdersPage({ onNavigate }: OrdersPageProps) {
+export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProps) {
   const { toast } = useToast();
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [filter, setFilter] = useState<OrderFilter>("pending");
@@ -183,6 +185,10 @@ export function OrdersPage({ onNavigate }: OrdersPageProps) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (initialOrderId) setSelectedOrder(initialOrderId);
+  }, [initialOrderId]);
+
   const replaceSummary = (updated: Order) => {
     setOrders((current) =>
       current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
@@ -197,7 +203,7 @@ export function OrdersPage({ onNavigate }: OrdersPageProps) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
           ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
-          : "No se pudo cambiar el estado del pedido.",
+          : mutationErrorMessage(value, "No se pudo cambiar el estado del pedido."),
         "warning",
       );
       await load();
@@ -212,7 +218,7 @@ export function OrdersPage({ onNavigate }: OrdersPageProps) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
           ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
-          : "No se pudo actualizar el corte.",
+          : mutationErrorMessage(value, "No se pudo actualizar el corte."),
         "warning",
       );
       await load();

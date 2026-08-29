@@ -1,13 +1,20 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Customer, MarketingCampaignSummary } from "@publiex/api-contract";
+import type {
+  Customer,
+  MarketingCampaignSummary,
+  MarketingEmailConsent,
+} from "@publiex/api-contract";
+import { ToastProvider } from "@publiex/ui";
 
 import {
+  MarketingAudiencePreview,
   MarketingCampaignEditor,
   MarketingCampaignList,
   type MarketingCampaignEditorProps,
 } from "./MarketingPage";
+import { MarketingTemplatesPanel } from "./MarketingTemplatesPanel";
 import { createEmptyMarketingDraft } from "./marketing-state";
 
 const summary: MarketingCampaignSummary = {
@@ -53,6 +60,14 @@ const snapshot = {
   error: null,
 };
 
+const snapshotConsent: MarketingEmailConsent = {
+  customer_id: snapshot.customer_id,
+  status: "subscribed",
+  source: "admin",
+  recorded_at: "2026-08-28T12:00:00.000Z",
+  updated_at: "2026-08-28T12:00:00.000Z",
+};
+
 function renderList(
   status: "loading" | "error" | "ready",
   campaigns: MarketingCampaignSummary[] = [],
@@ -96,6 +111,30 @@ function editorProps(
 }
 
 describe("MarketingPage UI", () => {
+  it("expone el apartado de plantillas sin proveedor ni envío y con estado de carga", () => {
+    const html = renderToString(
+      <ToastProvider>
+        <MarketingTemplatesPanel load={vi.fn()} />
+      </ToastProvider>,
+    );
+    expect(html).toContain("Plantillas");
+    expect(html).toContain("Nueva plantilla");
+    expect(html).toContain("Cargando plantillas…");
+    expect(html).toContain("Aquí no se envía ningún correo");
+    expect(html).not.toContain("<select");
+  });
+
+  it("renderiza la vista previa de audiencia con filtros accesibles y sin select nativo", () => {
+    const html = renderToString(<MarketingAudiencePreview load={vi.fn()} />);
+
+    expect(html).toContain("Vista previa de audiencia");
+    expect(html).toContain("Segmento de inactividad");
+    expect(html).toContain("3 meses");
+    expect(html).toContain("Gasto mínimo (USD)");
+    expect(html).toContain("Calculando audiencia…");
+    expect(html).not.toContain("<select");
+  });
+
   it("expone carga, error/reintento, vacío y lista responsive sin métricas mock", () => {
     expect(renderList("loading")).toContain("Cargando campañas…");
     expect(renderList("error")).toContain("Reintentar");
@@ -107,6 +146,30 @@ describe("MarketingPage UI", () => {
     expect(html).not.toContain("Índice de éxito");
     expect(html).not.toContain("Enviada");
     expect(html).not.toContain("En cola");
+
+    const withPrepare = renderToString(
+      <MarketingCampaignList
+        status="ready"
+        campaigns={[summary]}
+        onRetry={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onPrepare={vi.fn()}
+      />,
+    );
+    expect(withPrepare).toContain("Preparar correo");
+
+    const withResults = renderToString(
+      <MarketingCampaignList
+        status="ready"
+        campaigns={[summary]}
+        onRetry={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onResults={vi.fn()}
+      />,
+    );
+    expect(withResults).toContain("Ver resultados");
   });
 
   it("renderiza alta y edición con preview, selector accesible y sin envío", () => {
@@ -141,12 +204,49 @@ describe("MarketingPage UI", () => {
             customer_ids: [snapshot.customer_id],
           },
           snapshots: [snapshot],
+          consents: { [snapshot.customer_id]: snapshotConsent },
+          consentStatus: "ready",
+          onConsentChange: vi.fn(),
+          onPrepare: vi.fn(),
+          prepareMessage: "Preparación local completada: 1 destinatario preparado.",
         })}
       />,
     );
     expect(snapshotHtml).toContain("Cliente archivado");
     expect(snapshotHtml).toContain("archivado@example.com");
     expect(snapshotHtml).toContain("Quitar");
+    expect(snapshotHtml).toContain("Consentimiento de correo");
+    expect(snapshotHtml).toContain("Suscrito");
+    expect(snapshotHtml).toContain("Preparar correo");
+    expect(snapshotHtml).toContain("Preparación local completada");
+    expect(snapshotHtml).toContain('aria-pressed="true"');
+
+    const emptyConsentHtml = renderToString(<MarketingCampaignEditor {...editorProps()} />);
+    expect(emptyConsentHtml).toContain(
+      "Guarda la campaña para congelar destinatarios y gestionar su consentimiento.",
+    );
+
+    const segmentHtml = renderToString(
+      <MarketingCampaignEditor
+        {...editorProps({
+          draft: {
+            ...editorProps().draft,
+            selection: "segment",
+            audience_filter: {
+              segment: "inactive_custom",
+              inactive_days: 90,
+              min_spend_minor: 1000,
+              min_orders: 1,
+            },
+          },
+          snapshots: [snapshot],
+        })}
+      />,
+    );
+    expect(segmentHtml).toContain("Segmento");
+    expect(segmentHtml).toContain("sin comprar 90 días");
+    expect(segmentHtml).toContain("1 destinatario congelado");
+    expect(segmentHtml).not.toContain("<select");
   });
 
   it("mantiene la selección manual y muestra conflicto sin perder el formulario", () => {

@@ -4,6 +4,41 @@
   min-width: 0;
 }
 
+.dashboard-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 120px;
+  margin: 0;
+  padding: var(--space-6);
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.dashboard-state--inline {
+  min-height: 80px;
+  padding: var(--space-4) 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  justify-content: flex-start;
+}
+
+.dashboard-state--error {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--danger, #b42318);
+  background: var(--surface-subtle);
+}
+
+.dashboard-state--error p {
+  margin: 0;
+}
+
 .metrics {
   display: grid;
   grid-template-columns: minmax(220px, 0.9fr) 2fr;
@@ -163,6 +198,10 @@
   padding: var(--space-3) 0;
   border-top: 1px solid var(--border);
   font-size: 0.9rem;
+}
+
+.attention-list__row .publiex-button {
+  flex: none;
 }
 
 .attention-list__text {
@@ -330,6 +369,10 @@
     gap: var(--space-3);
   }
 
+  .attention-list__text {
+    overflow-wrap: anywhere;
+  }
+
   .attention-list__row .publiex-button,
   .order-list__actions .publiex-button {
     flex: none;
@@ -356,6 +399,26 @@
 }
 
 @media (max-width: 480px) {
+  .panel {
+    padding: var(--space-4);
+  }
+
+  .panel__header {
+    gap: var(--space-2);
+  }
+
+  .panel__header h2 {
+    font-size: 1rem;
+  }
+
+  .attention-list__row {
+    align-items: flex-start;
+  }
+
+  .attention-list__row .publiex-button {
+    min-height: 40px;
+  }
+
   .metrics__secondary {
     grid-template-columns: 1fr;
     gap: var(--space-2);

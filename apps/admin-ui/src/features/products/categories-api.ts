@@ -5,6 +5,7 @@ import {
   isCategoryResponse,
 } from "@publiex/api-contract";
 import type { Category, CreateCategoryRequest, PatchCategoryRequest } from "@publiex/api-contract";
+import { fetchMutation } from "../../app/mutation-guard";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -15,7 +16,7 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export async function listCategories(): Promise<Category[]> {
-  const response = await fetch(CATEGORIES_ENDPOINT, {
+  const response = await fetchMutation(CATEGORIES_ENDPOINT, {
     headers: { accept: "application/json" },
   });
   const body = await readJson(response);
@@ -26,7 +27,7 @@ export async function listCategories(): Promise<Category[]> {
 }
 
 export async function createCategory(input: CreateCategoryRequest): Promise<Category> {
-  const response = await fetch(CATEGORIES_ENDPOINT, {
+  const response = await fetchMutation(CATEGORIES_ENDPOINT, {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -47,7 +48,7 @@ export async function updateCategory(
   revision: number,
   patch: PatchCategoryRequest,
 ): Promise<Category> {
-  const response = await fetch(categoryEndpoint(id), {
+  const response = await fetchMutation(categoryEndpoint(id), {
     method: "PATCH",
     headers: {
       accept: "application/json",
