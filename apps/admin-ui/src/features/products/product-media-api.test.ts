@@ -8,6 +8,7 @@ import {
   ProductMediaUpdateError,
   reorderProductMedia,
   setProductMediaCover,
+  uploadProductMedia,
   updateProductMediaAltText,
 } from "./product-media-api";
 
@@ -94,5 +95,28 @@ describe("product media API client", () => {
       code: "VALIDATION_ERROR",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("envía la imagen como multipart con idempotencia y sin fijar content-type", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(response({ media: [media], request_id: "upload-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File([new Uint8Array([1, 2, 3])], "foto.png", { type: "image/png" });
+
+    await expect(uploadProductMedia("product-1", file, "Frontal")).resolves.toEqual([media]);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/v1/products/product-1/media");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(new Headers(init.headers).get("content-type")).toBeNull();
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get("file")).toMatchObject({
+      name: "foto.png",
+      type: "image/png",
+      size: 3,
+    });
+    expect((init.body as FormData).get("alt_text")).toBe("Frontal");
   });
 });

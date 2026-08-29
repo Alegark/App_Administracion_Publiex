@@ -64,6 +64,25 @@ export async function listProductMedia(productId: string): Promise<readonly Prod
   return readMediaList(response);
 }
 
+export async function uploadProductMedia(
+  productId: string,
+  file: File,
+  altText?: string | null,
+): Promise<readonly ProductMedia[]> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  if (altText?.trim()) form.append("alt_text", altText.trim());
+  const response = await fetchMutation(productMediaEndpoint(productId), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: form,
+  });
+  return readMediaList(response);
+}
+
 export async function reorderProductMedia(
   productId: string,
   mediaIds: readonly string[],

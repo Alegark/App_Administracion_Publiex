@@ -1168,9 +1168,12 @@ no activa proveedor ni envía correo. Evidencia:
    outbox ni reintenta automáticamente. Evidencia:
    `docs/verification/2026-08-28-shell-mutation-guard-local.md`.
 - [ ] **F4-A2 — Adaptador y carga R2 online:** el subcorte local de política y
-  store inyectable está cerrado, pero aún requiere aprobación separada para
-  binding, bucket staging, adaptador R2 real, carga de banners/productos,
-  compensación operativa y smoke con un lote pequeño.
+  store inyectable está cerrado. El cliente de Productos ya tiene selector y
+  envío multipart local, pero aún requiere aprovisionar el binding/bucket de
+  staging, conectar R2 real, completar carga de banners, compensación
+  operativa y smoke con un lote pequeño. El aprovisionamiento está bloqueado
+  temporalmente porque la cuenta debe habilitar R2 (error Cloudflare 10042).
+  Evidencia local: `docs/verification/2026-08-29-f4a2-product-upload-ui-local.md`.
 - [x] **MKT-A1a — Contrato, migración y repositorio:** campañas `draft` por
    correo, selección `all`/`manual`, destinatarios concretos con snapshots,
    revisión optimista, auditoría sin PII, resolución atómica y rollback. No

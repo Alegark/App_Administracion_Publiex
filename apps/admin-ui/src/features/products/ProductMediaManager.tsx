@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { ProductMedia } from "@publiex/api-contract";
 import { Badge, Button, Input, useToast } from "@publiex/ui";
-import { ArrowDown, ArrowUp, ImageOff, Save, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageOff, Save, Star, Trash2, Upload } from "lucide-react";
 
 import {
   deleteProductMedia,
@@ -10,6 +10,7 @@ import {
   ProductMediaUpdateError,
   reorderProductMedia,
   setProductMediaCover,
+  uploadProductMedia,
   updateProductMediaAltText,
 } from "./product-media-api";
 
@@ -35,6 +36,7 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
   const [status, setStatus] = useState<MediaStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
@@ -139,6 +141,16 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
     );
   }
 
+  function uploadSelectedFile() {
+    if (!productId || !selectedFile || readOnly || busy) return;
+    void runMutation(
+      "upload",
+      () => uploadProductMedia(productId, selectedFile),
+      "Imagen subida y asociada al producto.",
+    );
+    setSelectedFile(null);
+  }
+
   return (
     <section
       className="product-editor__section product-media"
@@ -147,12 +159,32 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
       <div className="product-editor__section-head">
         <div>
           <h3 id="product-media-title">Imágenes</h3>
-          <p>
-            La portada y el orden se guardan como metadatos. La carga de archivos se habilitará al
-            conectar R2.
-          </p>
+          <p>La portada, el orden y el texto alternativo se guardan junto al archivo en R2.</p>
         </div>
-        <Badge tone="info">R2 pendiente</Badge>
+        {!readOnly && productId ? (
+          <div className="product-media__upload">
+            <label className="publiex-button publiex-button--secondary publiex-button--sm">
+              <Upload size={15} aria-hidden="true" />
+              Elegir imagen
+              <input
+                type="file"
+                accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
+                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                disabled={Boolean(busy)}
+              />
+            </label>
+            {selectedFile ? (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={uploadSelectedFile}
+                disabled={Boolean(busy)}
+              >
+                Subir {selectedFile.name}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {!productId ? (
@@ -169,10 +201,7 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
         <div className="product-media__empty" role="status">
           <ImageOff size={24} aria-hidden="true" />
           <p>Aún no hay imágenes asociadas.</p>
-          <small>
-            La selección de archivos desde el equipo estará disponible cuando se autorice la
-            integración R2.
-          </small>
+          <small>Formatos permitidos: AVIF, GIF, JPEG, PNG y WebP. Tamaño máximo: 5 MiB.</small>
         </div>
       ) : (
         <ol className="product-media__list" aria-label="Imágenes del producto">
