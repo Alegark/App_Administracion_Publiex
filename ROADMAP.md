@@ -924,8 +924,12 @@ Storage de rollback.
    `codex/f3a-clientes-core`).
 5. [x] Cambiar secretos de staging y desplegar Worker + Static Assets mediante
    Wrangler, conservando los valores anteriores para rollback.
-6. Ejecutar smoke autenticado del panel y smoke controlado de `/catalog` en
-   escritorio y móvil, incluyendo API, persistencia, errores y rollback.
+6. [x] Ejecutar smoke autenticado del panel y smoke controlado de `/catalog`
+   en la sesión de staging; la navegación de módulos y los estados vacíos
+   cargaron sin errores de consola. Evidencia:
+   `docs/verification/2026-08-29-stg-a1-authenticated-smoke.md`.
+   La persistencia, R2 y una revisión visual manual por viewport quedan para
+   sus cortes específicos.
 7. Corregir con la misma Luna `max`, repetir el pipeline y redeplegar solo si el
    primer smoke encuentra fallos.
 8. Actualizar `ROADMAP.md` y una evidencia fechada diferenciando local, staging
@@ -965,10 +969,12 @@ preparado y la decisión blue/green está cerrada. STG-A1a de seguridad del runn
 quedó verificado localmente; v2 fue creada, migrada y verificada sin datos de
 negocio. El commit `4da996e` fue publicado y el Worker se desplegó con la
 versión `74d9b113-5b66-4d55-a26e-c4e270809a93`. El smoke autenticado visual y de
-`/catalog` aún debe completarse con sesión de navegador; el smoke HTTP anónimo
-confirmó Access 302 en `/`, `/api/health` y `/api/session`. Evidencia:
+`/catalog` pasó el 2026-08-29 con sesión de navegador, sin escrituras y sin
+errores de consola; el smoke HTTP anónimo confirmó Access 302 en `/`,
+`/api/health` y `/api/session`. Evidencia:
 `docs/verification/2026-08-28-stg-a1-preflight-local.md` y
-`docs/verification/2026-08-28-stg-a1-release-manifest.md`, con decisión en
+`docs/verification/2026-08-29-stg-a1-authenticated-smoke.md`, además del
+manifiesto y la decisión en
 `docs/decisions/0010-staging-migration-0011-drift.md`. La revalidación remota de
 solo lectura del 2026-08-29 no encontró cambios; no se ejecutaron escrituras,
 migraciones, deploys ni operaciones de R2.
