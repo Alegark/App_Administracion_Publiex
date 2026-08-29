@@ -21,14 +21,18 @@ Gate remoto 3 — 2026-08-29: se ejecutó con `--apply`; una revalidación poste
 de solo lectura devolvió las 26 migraciones aplicadas, cero pendientes y
 `PRAGMA foreign_key_check` sin filas. La base v2 permanece sin datos de negocio.
 
+Gate remoto 4 — 2026-08-29: el commit `4da996e` se publicó en
+`codex/f3a-clientes-core` y Wrangler desplegó `publiex-admin` en
+`https://publiex-admin.publiex.workers.dev`, versión
+`74d9b113-5b66-4d55-a26e-c4e270809a93`. El smoke anónimo confirmó que Access
+responde 302 en `/`, `/api/health` y `/api/session`.
+
 ## Hechos comprobados
 
 - Rama actual: `codex/f3a-clientes-core`.
-- `HEAD` actual: `a5882aa`.
-- El árbol contenía 230 archivos modificados o no versionados de cortes locales
-  acumulados antes de crear la evidencia de STG-A1; con el manifiesto y la
-  decisión de drift actuales son 232. Todavía no existe un release candidate
-  aislado para publicar.
+- `HEAD` actual: `4da996e` (`chore: consolidate roadmap and staging migration`).
+- El release candidate fue publicado en `codex/f3a-clientes-core`; el árbol
+  local quedó limpio después del commit.
 - Las migraciones versionadas `0001` a `0026` están presentes en
   `apps/api-worker/turso/migrations/`.
 - La configuración de despliegue vigente está en
@@ -43,13 +47,9 @@ de solo lectura devolvió las 26 migraciones aplicadas, cero pendientes y
   estructura, lint, formato, typecheck, build, Wrangler dry-run y escaneo del
   bundle. Lint conserva el warning preexistente de Fast Refresh y el build el
   warning informativo de chunk grande.
-- Turso staging existe como `publiex-admin-staging`, en `aws-us-east-1`, con
-  lecturas y escrituras habilitadas. Esta consulta no cambió su configuración.
-- La tabla remota `schema_migrations` contiene `0001`–`0014`; `0001`–`0010` y
-  `0012`–`0014` coinciden con los SHA-256 locales.
-- `0011` no coincide: remoto
-  `86cdfaacd250617221e0ddd9d4b6d3c63bb9d9a5ec7a05ae3874de3e293c7e20`, local
-  `614a85a4dabef7bf694872f3e05c1d6c92c28c61343f0f236073a651677e2e1a`.
+- Turso staging v2 existe como `publiex-admin-staging-v2`, en
+  `aws-us-east-1`, grupo `default`; sus 26 migraciones coinciden con los
+  SHA-256 locales y no hay filas de negocio.
 - La forma remota de `media_objects` usa estados `ready/deleted/error`,
   dimensiones anulables, `legacy_url` y el índice
   `idx_media_objects_status_created`. La forma local usa
@@ -61,45 +61,35 @@ de solo lectura devolvió las 26 migraciones aplicadas, cero pendientes y
   carece de esos timestamps y crea un índice parcial de portada.
 - Los conteos remotos consultados fueron `media_objects=1`, `product_media=0` y
   `products=3`; no se leyeron filas de clientes ni contenido de archivos.
-- El único `media_objects` remoto está en estado `ready`, pero tiene `width` y
-  `height` nulos. Esto no satisface el contrato local de dimensiones positivas y
-  debe resolverse mediante una transformación o una regla de compatibilidad
-  aprobada, no con una corrección silenciosa.
+- La base anterior `publiex-admin-staging` conserva sus datos y su drift como
+  rollback; no se modificó.
 
 ## Lo que aún no está comprobado
 
 - Implementación y pruebas de la validación de checksums del runner: completadas
-  localmente el 2026-08-29 (plan de solo lectura, detección de drift y bloqueo
-  antes de aplicar migraciones pendientes).
+  localmente el 2026-08-29.
 - Creación y migración limpia de `publiex-admin-staging-v2` (completada; falta
   smoke con datos ficticios).
-- Commit/push de un release candidate y versión exacta del Worker desplegado.
 - Smoke autenticado del panel y smoke de `/catalog` en escritorio y móvil.
 - Persistencia de imágenes y banners en R2; este preflight no crea buckets,
   bindings ni URLs públicas.
-- Cambio reversible de secretos del Worker.
+- Smoke autenticado del panel y smoke de `/catalog` en escritorio y móvil.
 
-## Revalidación remota de solo lectura — 2026-08-29
+## Revalidación remota y despliegue — 2026-08-29
 
-- Turso staging continúa registrando únicamente `0001`–`0014`; no hay cambios
-  respecto al preflight anterior.
-- El checksum remoto de `0011` continúa siendo
-  `86cdfaacd250617221e0ddd9d4b6d3c63bb9d9a5ec7a05ae3874de3e293c7e20`, distinto
-  del checksum local documentado arriba.
-- Los conteos siguen en `media_objects=1`, `product_media=0` y `products=3`.
-- La consulta de ramas no devolvió ramas hijas de `publiex-admin-staging`; no
-  existe un clon remoto disponible para ensayar la reconciliación.
-- No se realizaron escrituras, migraciones, cambios de configuración,
-  despliegues ni operaciones sobre R2, Supabase o producción.
+- La consulta de solo lectura en v2 devolvió `0001`–`0026`, cero pendientes y
+  `PRAGMA foreign_key_check` sin filas.
+- Wrangler subió Worker + Assets a `https://publiex-admin.publiex.workers.dev`
+  con versión `74d9b113-5b66-4d55-a26e-c4e270809a93`.
+- El smoke HTTP anónimo devolvió 302 de Access en `/`, `/api/health` y
+  `/api/session`; aún falta verificar la sesión autenticada y `/catalog` en
+  escritorio/móvil.
 
 ## Próximo paso para Luna `max`
 
-STG-A1a quedó implementado únicamente en local: el runner compara checksums antes
-de aplicar faltantes, rechazar drift sin ejecución parcial y ofrecer un comando
-reproducible cuyo comportamiento predeterminado sea plan. Después del pipeline y
-la revisión del mismo diff, solicitar autorización separada para crear y migrar
-`publiex-admin-staging-v2`, cambiar secretos, hacer commit/push y desplegar. La
-base actual no se modifica ni elimina.
+Completar el smoke autenticado del panel y de `/catalog`, incluyendo responsive,
+persistencia y errores; después cerrar STG-A1 y preparar F4-A2/R2. La base
+anterior no se modifica ni elimina.
 
 ## Alcance y seguridad
 

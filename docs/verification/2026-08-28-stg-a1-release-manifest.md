@@ -94,26 +94,25 @@ La consulta de solo lectura no detectó cambios: staging conserva las versiones
 `media_objects=1`, `product_media=0`, `products=3`. No se ejecutaron escrituras,
 migraciones, deploys ni operaciones de R2. La consulta de ramas no devolvió
 ramas hijas para ensayar la reconciliación. La estrategia blue/green quedó
-elegida; el manifiesto espera el endurecimiento local del runner y el gate
-operativo para crear v2.
+elegida; el runner, la migración y el despliegue inicial ya están verificados.
 
-## Gate remoto pendiente
+## Gate remoto y pendientes
 
 La base actual queda congelada como rollback. La base nueva
 `publiex-admin-staging-v2` fue creada y verificada vacía el 2026-08-29. El token
 exclusivo se usó localmente; primero el plan devolvió las 26 migraciones
 pendientes sin escrituras y luego `--apply` las registró todas. La revalidación
 de solo lectura confirmó cero pendientes, checksums coincidentes y ninguna fila
-en `PRAGMA foreign_key_check`. Se requiere aprobación operativa explícita para:
+en `PRAGMA foreign_key_check`.
 
 La verificación integrada local posterior (`pnpm.cmd check`, 2026-08-29) pasó
 estructura, lint (un warning preexistente de Fast Refresh), formato, typecheck,
 612 pruebas, build, Wrangler dry-run y escaneo del bundle.
 
-1. creación del commit/push del release candidate aprobado;
-2. cambio reversible de secretos y `wrangler deploy` a staging;
-3. smoke autenticado del panel y `/catalog` en escritorio y móvil;
-4. rollback a la base/Worker anteriores si falla el smoke.
+Pendiente únicamente:
+
+1. smoke autenticado del panel y `/catalog` en escritorio y móvil;
+2. rollback controlado si el smoke encuentra un fallo.
 
 No se crea R2, no se copian imágenes, no se envían correos, no se cambia DNS,
 no se toca producción, Supabase ni la web pública vigente.
@@ -130,7 +129,7 @@ no se toca producción, Supabase ni la web pública vigente.
 ## Aprobación
 
 - Preflight local: completado por Luna `max`.
-- Gate remoto: base v2 creada y migrada; smoke con datos ficticios, release y
-  deploy pendientes de aprobación del dueño.
+- Gate remoto: base v2 creada, migrada y desplegada; smoke autenticado pendiente.
 - Drift 0011: estrategia blue/green elegida; STG-A1a local verificado.
-- Release candidate/versión desplegada: pendiente.
+- Release candidate: `4da996e`; versión desplegada:
+  `74d9b113-5b66-4d55-a26e-c4e270809a93`.

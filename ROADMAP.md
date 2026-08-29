@@ -920,8 +920,9 @@ Storage de rollback.
 3. [x] Aplicar `0001`–`0026` a v2 y verificar esquema/FKs/índices y checksums.
    La base queda sin datos de negocio; el smoke con datos ficticios sigue
    pendiente.
-4. Hacer commit/push del release candidate aprobado.
-5. Cambiar secretos de staging y desplegar Worker + Static Assets mediante
+4. [x] Hacer commit/push del release candidate aprobado (`4da996e` en
+   `codex/f3a-clientes-core`).
+5. [x] Cambiar secretos de staging y desplegar Worker + Static Assets mediante
    Wrangler, conservando los valores anteriores para rollback.
 6. Ejecutar smoke autenticado del panel y smoke controlado de `/catalog` en
    escritorio y móvil, incluyendo API, persistencia, errores y rollback.
@@ -962,7 +963,10 @@ El pipeline local pasa con 612 pruebas (60 api-contract, 10 domain, 17 ui,
 289 admin-ui y 236 api-worker); el manifiesto de release quedó
 preparado y la decisión blue/green está cerrada. STG-A1a de seguridad del runner
 quedó verificado localmente; v2 fue creada, migrada y verificada sin datos de
-negocio. El commit candidato y el deploy siguen sin completar. Evidencia:
+negocio. El commit `4da996e` fue publicado y el Worker se desplegó con la
+versión `74d9b113-5b66-4d55-a26e-c4e270809a93`. El smoke autenticado visual y de
+`/catalog` aún debe completarse con sesión de navegador; el smoke HTTP anónimo
+confirmó Access 302 en `/`, `/api/health` y `/api/session`. Evidencia:
 `docs/verification/2026-08-28-stg-a1-preflight-local.md` y
 `docs/verification/2026-08-28-stg-a1-release-manifest.md`, con decisión en
 `docs/decisions/0010-staging-migration-0011-drift.md`. La revalidación remota de
