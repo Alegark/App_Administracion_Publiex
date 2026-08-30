@@ -12,8 +12,14 @@
 }
 
 .customers-list__row {
-  grid-template-columns: minmax(0, 1.7fr) 0.6fr 0.75fr 0.7fr 0.85fr 0.55fr;
-  gap: var(--space-3);
+  grid-template-columns:
+    minmax(240px, 2fr)
+    minmax(72px, 0.65fr)
+    minmax(112px, 0.9fr)
+    minmax(110px, 0.85fr)
+    minmax(120px, 0.95fr)
+    minmax(88px, 0.6fr);
+  gap: var(--space-4);
   align-items: center;
 }
 
@@ -35,6 +41,10 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+
+.customers-list__muted {
+  color: var(--text-muted);
 }
 
 .customers-list__stale {

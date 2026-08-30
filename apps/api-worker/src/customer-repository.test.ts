@@ -398,6 +398,89 @@ describe("CustomerRepository", () => {
     expect(page.customers[0]).not.toHaveProperty("address");
   });
 
+  it("agrega pedidos reales en el resumen sin exponer datos privados", async () => {
+    const { executor, repository: repo } = await repository();
+    const customerWithOrders = await repo.create(
+      { type: "persona", name: "Ana Torres", address: "Privada 1" },
+      "owner",
+      "req-metrics-1",
+    );
+    const customerWithoutOrders = await repo.create(
+      { type: "persona", name: "Bea Torres" },
+      "owner",
+      "req-metrics-2",
+    );
+
+    async function seedOrder(
+      id: string,
+      documentNumber: string,
+      customerId: string,
+      businessDate: string,
+      totalMinor: number,
+      paidMinor: number,
+    ) {
+      await executor.execute(
+        `INSERT INTO orders (
+           id, document_number, status, cut_requested, customer_id, customer_name_snapshot,
+           currency, business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
+           tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor, revision,
+           created_by, updated_by, created_at, updated_at
+         ) VALUES (?, ?, 'pending', 0, ?, ?, 'USD', ?, ?, 0, 0, 0, 0, ?, ?, ?, 1,
+                   'owner', 'owner', ?, ?)`,
+        [
+          id,
+          documentNumber,
+          customerId,
+          "Snapshot",
+          businessDate,
+          totalMinor,
+          totalMinor,
+          paidMinor,
+          totalMinor - paidMinor,
+          `${businessDate}T00:00:00.000Z`,
+          `${businessDate}T00:00:00.000Z`,
+        ],
+      );
+    }
+
+    await seedOrder(
+      "order-metrics-1",
+      "MET-00001",
+      customerWithOrders.id,
+      "2026-07-01",
+      10000,
+      7000,
+    );
+    await seedOrder(
+      "order-metrics-2",
+      "MET-00002",
+      customerWithOrders.id,
+      "2026-08-20",
+      5000,
+      3000,
+    );
+
+    const page = await repo.list({ limit: 50, offset: 0 });
+    const withOrders = page.customers.find((customer) => customer.id === customerWithOrders.id);
+    const withoutOrders = page.customers.find(
+      (customer) => customer.id === customerWithoutOrders.id,
+    );
+
+    expect(withOrders).toMatchObject({
+      order_count: 2,
+      total_spend_minor: 15000,
+      balance_minor: 5000,
+      last_purchase_date: "2026-08-20",
+    });
+    expect(withOrders).not.toHaveProperty("address");
+    expect(withoutOrders).toMatchObject({
+      order_count: 0,
+      total_spend_minor: 0,
+      balance_minor: 0,
+      last_purchase_date: null,
+    });
+  });
+
   it("edita con revision optimista y archiva excluyendo la ficha", async () => {
     const { executor, repository: repo } = await repository();
     const created = await repo.create({ type: "persona", name: "Ana" }, "owner", "req-1");

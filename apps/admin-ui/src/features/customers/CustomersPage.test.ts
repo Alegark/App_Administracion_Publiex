@@ -269,6 +269,10 @@ describe("CustomersListPanel", () => {
       legal_name: null,
       trade_name: null,
       phone: null,
+      order_count: 1,
+      total_spend_minor: 1000,
+      balance_minor: 1000,
+      last_purchase_date: "2026-08-01",
       revision: 1,
       created_at: "2026-08-17T00:00:00.000Z",
       updated_at: "2026-08-17T00:00:00.000Z",
@@ -280,6 +284,10 @@ describe("CustomersListPanel", () => {
       legal_name: null,
       trade_name: null,
       phone: null,
+      order_count: 0,
+      total_spend_minor: 0,
+      balance_minor: 0,
+      last_purchase_date: null,
       revision: 1,
       created_at: "2026-08-17T00:00:00.000Z",
       updated_at: "2026-08-17T00:00:00.000Z",
@@ -297,6 +305,41 @@ describe("CustomersListPanel", () => {
 
     expect(html).toContain("Ana");
     expect(html).toContain("María");
+  });
+
+  it("renders the server-aggregated metrics in their matching columns", () => {
+    const html = renderToString(
+      createElement(CustomersListPanel, {
+        status: "ready",
+        customers: [
+          {
+            id: "ana",
+            type: "persona",
+            name: "Ana",
+            legal_name: null,
+            trade_name: null,
+            phone: null,
+            order_count: 2,
+            total_spend_minor: 15000,
+            balance_minor: 5000,
+            last_purchase_date: "2026-08-20",
+            revision: 1,
+            created_at: "2026-08-17T00:00:00.000Z",
+            updated_at: "2026-08-17T00:00:00.000Z",
+          },
+        ],
+        query: "",
+        onRetry: () => undefined,
+        onSelect: () => undefined,
+        formatMoney: (minor) => `USD ${minor}`,
+      }),
+    );
+
+    expect(html).toContain('data-label="Pedidos"');
+    expect(html).toContain(">2<");
+    expect(html).toContain("USD 15000");
+    expect(html).toContain("USD 5000");
+    expect(html).toContain("20 ago. 2026");
   });
 
   it("exposes search state to assistive technology as a polite live region", () => {

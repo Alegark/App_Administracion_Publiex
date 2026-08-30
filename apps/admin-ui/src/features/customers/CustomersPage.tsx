@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import type { CustomerSummary } from "@publiex/api-contract";
 import { Badge, Button, SearchInput, Tabs } from "@publiex/ui";
 import { UserPlus } from "lucide-react";
 
+import { CurrencyContext } from "../../app/currency-utils";
 import { getCustomer } from "./customers-api";
 import { CustomerDetailPage } from "./CustomerDetailPage";
 import { CustomerFormModal } from "./CustomerFormModal";
@@ -36,6 +37,27 @@ export interface CustomersListPanelProps {
   query: string;
   onRetry: () => void;
   onSelect: (id: string) => void;
+  formatMoney?: (minor: number) => string;
+}
+
+const usdFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+function defaultFormatMoney(minor: number): string {
+  return Number.isSafeInteger(minor) && minor >= 0 ? usdFormatter.format(minor / 100) : "—";
+}
+
+function formatLastPurchase(value: string | null): string {
+  if (!value) return "Sin compras";
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("es-VE", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }
 
 export function CustomersListPanel({
@@ -44,6 +66,7 @@ export function CustomersListPanel({
   query,
   onRetry,
   onSelect,
+  formatMoney = defaultFormatMoney,
 }: CustomersListPanelProps) {
   return (
     <section className="page__panel" aria-label="Lista de clientes">
@@ -91,16 +114,22 @@ export function CustomersListPanel({
                 </span>
               </div>
               <div className="data-row__cell" data-label="Pedidos">
-                <strong>0</strong>
+                <strong>{customer.order_count}</strong>
               </div>
               <div className="data-row__cell" data-label="Comprado">
-                <strong>—</strong>
+                <strong>{formatMoney(customer.total_spend_minor)}</strong>
               </div>
               <div className="data-row__cell" data-label="Saldo">
-                <Badge tone="success">Sin saldo</Badge>
+                {customer.balance_minor > 0 ? (
+                  <Badge tone="danger">{formatMoney(customer.balance_minor)}</Badge>
+                ) : (
+                  <Badge tone="success">Sin saldo</Badge>
+                )}
               </div>
               <div className="data-row__cell" data-label="Última compra">
-                <span>—</span>
+                <span className={customer.last_purchase_date ? undefined : "customers-list__muted"}>
+                  {formatLastPurchase(customer.last_purchase_date)}
+                </span>
               </div>
               <div className="data-row__actions">
                 <Button size="sm" variant="secondary" onClick={() => onSelect(customer.id)}>
@@ -123,6 +152,7 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
   const [query, setQuery] = useState("");
   const activeQuery = query.trim();
   const { status, customers, reload, begin } = useCustomers();
+  const currencyContext = useContext(CurrencyContext);
   const detailCoordinator = useRef<ReturnType<typeof createCustomerDetailCoordinator> | null>(null);
   const searchController = useRef<CustomerSearchController | null>(null);
   if (!detailCoordinator.current) {
@@ -144,9 +174,14 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
     void detailCoordinator.current?.load(initialCustomerId, setDetailState).catch(() => undefined);
   }, [initialCustomerId]);
 
-  // El saldo y la inactividad se calculan desde pedidos/pagos, aún sin datos.
-  const withBalance = customers.filter(() => false);
-  const inactive = customers.filter(() => false);
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const sixMonthsAgoKey = sixMonthsAgo.toISOString().slice(0, 10);
+  const withBalance = customers.filter((customer) => customer.balance_minor > 0);
+  const inactive = customers.filter(
+    (customer) =>
+      customer.last_purchase_date === null || customer.last_purchase_date <= sixMonthsAgoKey,
+  );
   const visible = filter === "todos" ? customers : filter === "saldo" ? withBalance : inactive;
 
   function selectCustomer(id: string) {
@@ -262,6 +297,9 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
         query={activeQuery}
         onRetry={() => reloadForQuery(activeQuery)}
         onSelect={selectCustomer}
+        formatMoney={(minor) =>
+          currencyContext ? currencyContext.formatMoney(minor / 100) : defaultFormatMoney(minor)
+        }
       />
 
       <CustomerFormModal

@@ -453,6 +453,14 @@ export interface CustomerSummary {
   readonly legal_name: string | null;
   readonly trade_name: string | null;
   readonly phone: string | null;
+  /** Number of non-deleted orders currently associated with the customer. */
+  readonly order_count: number;
+  /** Sum of order totals in USD cents. */
+  readonly total_spend_minor: number;
+  /** Sum of outstanding order balances in USD cents. */
+  readonly balance_minor: number;
+  /** Latest order business date, or null when the customer has no orders. */
+  readonly last_purchase_date: string | null;
   readonly revision: number;
   readonly created_at: string;
   readonly updated_at: string;
@@ -3065,6 +3073,10 @@ function isCustomerSummary(value: unknown): value is CustomerSummary {
       "legal_name",
       "trade_name",
       "phone",
+      "order_count",
+      "total_spend_minor",
+      "balance_minor",
+      "last_purchase_date",
       "revision",
       "created_at",
       "updated_at",
@@ -3075,6 +3087,10 @@ function isCustomerSummary(value: unknown): value is CustomerSummary {
     isNullableString(candidate.legal_name) &&
     isNullableString(candidate.trade_name) &&
     isNullableString(candidate.phone) &&
+    isNonNegativeInteger(candidate.order_count) &&
+    isNonNegativeInteger(candidate.total_spend_minor) &&
+    isNonNegativeInteger(candidate.balance_minor) &&
+    (candidate.last_purchase_date === null || isCalendarDate(candidate.last_purchase_date)) &&
     Number.isSafeInteger(candidate.revision) &&
     Number(candidate.revision) >= 1 &&
     typeof candidate.created_at === "string" &&

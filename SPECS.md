@@ -440,6 +440,30 @@ Ficha calculada:
 - notas importantes;
 - actividad reciente.
 
+### CUS-A1 — Resumen operativo de la lista (local)
+
+La lista privada de clientes expone un resumen calculado server-side junto con
+los campos básicos de identificación. Cada `CustomerSummary` incluye:
+
+- `order_count`: cantidad de pedidos asociados al cliente;
+- `total_spend_minor`: suma histórica de `orders.total_minor` en centésimos de
+  USD;
+- `balance_minor`: suma de saldos pendientes en centésimos de USD;
+- `last_purchase_date`: la última `business_date` de sus pedidos o `null` si no
+  tiene pedidos.
+
+El Worker agrega estas métricas desde `orders` por `customer_id` y solo lista
+clientes no archivados. La respuesta de resumen no incluye dirección, ciudad,
+notas ni otros datos privados de la ficha. Los valores monetarios permanecen en
+enteros y la UI los presenta con la moneda activa; cero se muestra como
+`Sin saldo` en la columna correspondiente. Las pestañas `Con saldo` y
+`+6 meses sin comprar` usan esos mismos campos y conservan el estado vacío
+cuando no hay coincidencias.
+
+Este corte está verificado únicamente en local con datos sintéticos y sin
+migración nueva: no cambia la ficha de detalle, no crea una base local, no
+despliega a staging ni modifica la web pública.
+
 ### Venta/pedido sin cliente registrado
 
 Permitido.

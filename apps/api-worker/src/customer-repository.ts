@@ -62,6 +62,10 @@ function rowToSummary(row: SqlRow): CustomerSummary {
     legal_name: customer.legal_name,
     trade_name: customer.trade_name,
     phone: customer.phone,
+    order_count: Number(row.order_count ?? 0),
+    total_spend_minor: Number(row.total_spend_minor ?? 0),
+    balance_minor: Number(row.balance_minor ?? 0),
+    last_purchase_date: normalizeText(row.last_purchase_date),
     revision: customer.revision,
     created_at: customer.created_at,
     updated_at: customer.updated_at,
@@ -92,31 +96,48 @@ export class CustomerRepository {
     }
 
     const searchTerm = query.q?.trim().toLowerCase() || undefined;
-    const where = ["deleted_at IS NULL"];
+    const where = ["c.deleted_at IS NULL"];
     const args: unknown[] = [];
     if (query.type) {
-      where.push("type = ?");
+      where.push("c.type = ?");
       args.push(query.type);
     }
     if (searchTerm) {
       const pattern = `%${searchTerm}%`;
       where.push(
-        `(lower(COALESCE(name, '')) LIKE ? OR lower(COALESCE(legal_name, '')) LIKE ?
-          OR lower(COALESCE(trade_name, '')) LIKE ? OR lower(COALESCE(document_number, '')) LIKE ?
-          OR lower(COALESCE(phone, '')) LIKE ? OR lower(COALESCE(whatsapp_phone, '')) LIKE ?
-          OR lower(COALESCE(email, '')) LIKE ?)`,
+        `(lower(COALESCE(c.name, '')) LIKE ? OR lower(COALESCE(c.legal_name, '')) LIKE ?
+          OR lower(COALESCE(c.trade_name, '')) LIKE ? OR lower(COALESCE(c.document_number, '')) LIKE ?
+          OR lower(COALESCE(c.phone, '')) LIKE ? OR lower(COALESCE(c.whatsapp_phone, '')) LIKE ?
+          OR lower(COALESCE(c.email, '')) LIKE ?)`,
       );
       args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
     const predicate = where.join(" AND ");
     const totalResult = await this.executor.execute(
-      `SELECT COUNT(*) AS total FROM customers WHERE ${predicate}`,
+      `SELECT COUNT(*) AS total FROM customers c WHERE ${predicate}`,
       args,
     );
     const result = await this.executor.execute(
-      `SELECT id, type, name, legal_name, trade_name, document_type, document_number,
-              phone, whatsapp_phone, email, revision, created_at, updated_at
-       FROM customers WHERE ${predicate} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT c.id, c.type, c.name, c.legal_name, c.trade_name, c.document_type,
+              c.document_number, c.phone, c.whatsapp_phone, c.email, c.revision,
+              c.created_at, c.updated_at,
+              COALESCE(order_metrics.order_count, 0) AS order_count,
+              COALESCE(order_metrics.total_spend_minor, 0) AS total_spend_minor,
+              COALESCE(order_metrics.balance_minor, 0) AS balance_minor,
+              order_metrics.last_purchase_date
+       FROM customers c
+       LEFT JOIN (
+         SELECT customer_id,
+                COUNT(*) AS order_count,
+                COALESCE(SUM(total_minor), 0) AS total_spend_minor,
+                COALESCE(SUM(balance_minor), 0) AS balance_minor,
+                MAX(business_date) AS last_purchase_date
+         FROM orders
+         WHERE customer_id IS NOT NULL
+         GROUP BY customer_id
+       ) AS order_metrics ON order_metrics.customer_id = c.id
+       WHERE ${predicate}
+       ORDER BY c.created_at DESC, c.id ASC LIMIT ? OFFSET ?`,
       [...args, query.limit, query.offset],
     );
     return {

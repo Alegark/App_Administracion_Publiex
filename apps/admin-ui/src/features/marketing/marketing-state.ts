@@ -183,7 +183,7 @@ export interface MarketingCustomerSearchCoordinator {
 }
 
 export function createMarketingCustomerSearchCoordinator(
-  listLoader: (query?: { q?: string }) => Promise<readonly CustomerSummary[]>,
+  listLoader: (query?: { q?: string }) => Promise<readonly Pick<CustomerSummary, "id">[]>,
   detailLoader: (id: string) => Promise<Customer>,
 ): MarketingCustomerSearchCoordinator {
   let requestToken = 0;

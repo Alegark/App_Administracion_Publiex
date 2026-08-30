@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -241,6 +241,14 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   endpoint falla o no tiene datos. No crea ni conecta R2, no toca `/`, no cambia
   la web actual y no se despliega. Evidencia en
   `docs/verification/2026-08-30-pub-a4-public-banners-local.md`.
+- [x] Corte local CUS-A1 verificado el 2026-08-30: la lista de clientes recibe
+  `order_count`, `total_spend_minor`, `balance_minor` y `last_purchase_date`
+  agregados desde `orders` por `customer_id`. La UI dejó de mostrar ceros o
+  guiones fijos, conecta las pestañas de saldo/inactividad con esos datos y
+  conserva columnas alineadas en escritorio y tarjetas compactas en móvil. No
+  expone dirección ni otros campos de la ficha, no añade migraciones y no toca
+  staging, R2 ni la web pública. Evidencia en
+  `docs/verification/2026-08-30-cus-a1-customer-metrics-local.md`.
 - [x] Corte local F6-A Dashboard verificado el 2026-08-26: contrato estricto,
   consultas server-side agregadas desde Turso, ventas diarias completas,
   pedidos pendientes, alertas explicables, actividad y oportunidades. Admin UI
@@ -631,8 +639,9 @@ Gate:
   staging y cobertura del resto del dominio.
 - [ ] Implementar dinero entero, tasas y redondeo aprobados.
 - [ ] Completar clientes persona/empresa: lista, alta, ficha, edición, búsqueda,
-  archivo, notas y contacto están verificados en staging; faltan métricas y tabs
-  comerciales persistidos, que se cierran con sus módulos.
+  archivo, notas, contacto y resumen de métricas están implementados en local;
+  CRUD base y contacto tienen verificación de staging, pero faltan smoke
+  autenticado del resumen comercial y la cobertura completa de tabs persistidos.
 - [ ] Implementar categorías, productos, variantes, keywords y descuentos.
   Categorías (F3-B.1) ya tiene CRUD local protegido, desactivación con revisión
   optimista y UI; faltan smoke autenticado/staging y relaciones con productos.
@@ -748,7 +757,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda están verificadas localmente, pero el smoke autenticado remoto sigue pendiente | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Local: GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; smoke visual de staging pendiente | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
-| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; ficha comercial conectada localmente a consultas por cliente con métricas y estados responsive; despliegue/smoke del corte comercial pendientes | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
+| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas de lista y filtros desde `orders` localmente; ficha comercial mantiene consultas y estados responsive; despliegue/smoke del resumen comercial pendientes | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial local: metadatos Turso y gestor del editor para listar, ALT, reordenar, portada y borrado lógico; la carga de binarios queda bloqueada por R2 | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
@@ -1143,6 +1152,11 @@ no activa proveedor ni envía correo. Evidencia:
 
 - [x] **F3-A — Smoke autenticado de Clientes:** alta, recarga, detalle, edición,
    búsqueda, WhatsApp y archivo verificados en staging con datos ficticios.
+- [x] **CUS-A1 — Resumen operativo de Clientes local:** el contrato y el
+   repositorio agregan pedidos, comprado, saldo y última compra por cliente;
+   la lista muestra los valores reales, aplica filtros de saldo/inactividad y
+   conserva el layout alineado en escritorio y móvil. Evidencia:
+   `docs/verification/2026-08-30-cus-a1-customer-metrics-local.md`.
 - [x] **F6-A — Dashboard operativo local:** contrato y query estrictos,
    agregaciones server-side de métricas/ventas/pendientes/atención/actividad,
    cliente API tipado y UI sin fixtures con estados de carga/error/vacío,
