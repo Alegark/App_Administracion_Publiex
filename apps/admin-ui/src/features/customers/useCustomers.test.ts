@@ -366,4 +366,32 @@ describe("customer search controller", () => {
     expect(customerReloadQuery("   ")).toBeUndefined();
     expect(customerReloadQuery("")).toBeUndefined();
   });
+
+  it("uses the filter-aware query builder for typing, clear and retry", () => {
+    vi.useFakeTimers();
+    try {
+      const begin = vi.fn();
+      const reload = vi.fn().mockResolvedValue([]);
+      const buildQuery = vi.fn((term: string) =>
+        term ? { q: term, balance: "positive" as const } : { balance: "positive" as const },
+      );
+      const controller = createCustomerSearchController({ begin, reload, buildQuery, delay: 300 });
+
+      controller.type("Ana");
+      expect(begin).toHaveBeenLastCalledWith({ q: "Ana", balance: "positive" });
+      vi.advanceTimersByTime(300);
+      expect(reload).toHaveBeenLastCalledWith({ q: "Ana", balance: "positive" });
+
+      controller.clear();
+      expect(begin).toHaveBeenLastCalledWith({ balance: "positive" });
+      vi.advanceTimersByTime(300);
+      expect(reload).toHaveBeenLastCalledWith({ balance: "positive" });
+
+      controller.retry();
+      expect(buildQuery).toHaveBeenLastCalledWith("");
+      expect(reload).toHaveBeenLastCalledWith({ balance: "positive" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

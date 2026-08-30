@@ -464,6 +464,36 @@ Este corte está verificado únicamente en local con datos sintéticos y sin
 migración nueva: no cambia la ficha de detalle, no crea una base local, no
 despliega a staging ni modifica la web pública.
 
+### CUS-A2 — Filtros avanzados de la lista (local)
+
+La lista privada permite combinar filtros server-side sin alterar el resumen de
+la ficha ni exponer datos privados. La consulta admite:
+
+- `balance=positive` para clientes cuyo saldo agregado sea mayor que cero;
+- `inactive_months=3|6|12`, calculado con la fecha UTC del Worker;
+- `inactive_before=AAAA-MM-DD` para un corte de inactividad personalizado;
+- `min_spend_minor` en centésimos de USD y `min_orders` como enteros no
+  negativos.
+
+Todos los filtros presentes se combinan con `AND`. Las pestañas `Con saldo` y
+`+6 meses sin comprar` usan los mismos parámetros; un filtro avanzado de
+inactividad sustituye el umbral de seis meses de la pestaña. Un cliente sin
+pedidos tiene `last_purchase_date = null` y se considera inactivo para estos
+filtros. `inactive_months` y `inactive_before` son mutuamente excluyentes.
+
+El parser rechaza parámetros desconocidos o duplicados, fechas imposibles,
+umbrales fuera de rango y valores monetarios no enteros. Los valores se
+normalizan antes de llegar al repositorio y los archivados quedan excluidos.
+La UI presenta chips con estado seleccionado, campos de umbral y fecha solo
+cuando corresponde; no usa `<select>` nativo para este conjunto de filtros.
+En móvil los controles se apilan y los botones conservan un objetivo táctil de
+44 px como mínimo.
+
+Este corte conserva el límite/paginación existentes y no persiste preferencias
+de filtros, no añade exportes ni migraciones y está verificado únicamente en
+local con datos sintéticos. Staging, producción, la web pública y el archivo
+masivo de contactos permanecen fuera de alcance.
+
 ### Venta/pedido sin cliente registrado
 
 Permitido.

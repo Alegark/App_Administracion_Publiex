@@ -370,6 +370,15 @@ describe("CustomersPage search", () => {
     expect(html).toContain("Buscar clientes");
     expect(html).toContain("Buscar por nombre, teléfono, documento o correo");
   });
+
+  it("exposes the advanced filter trigger without falling back to native selects", () => {
+    const html = renderToString(createElement(CustomersPage, { onNavigate: () => undefined }));
+
+    expect(html).toContain("Filtros avanzados");
+    expect(html).toContain('aria-controls="customers-advanced-filters"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("<select");
+  });
 });
 
 describe("CustomerArchiveModal", () => {

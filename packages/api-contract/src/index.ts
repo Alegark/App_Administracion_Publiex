@@ -525,9 +525,22 @@ export interface PatchCustomerRequest {
   readonly city?: string | null;
 }
 
+export type CustomerBalanceFilter = "positive";
+export type CustomerInactiveMonths = 3 | 6 | 12;
+
 export interface CustomerListQuery {
   readonly q?: string;
   readonly type?: CustomerType;
+  /** Restrict the list to customers with an outstanding balance. */
+  readonly balance?: CustomerBalanceFilter;
+  /** Calendar inactivity preset resolved against the Worker clock. */
+  readonly inactive_months?: CustomerInactiveMonths;
+  /** Explicit last-purchase cutoff for a custom inactivity filter. */
+  readonly inactive_before?: string;
+  /** Minimum historical spend in USD cents. */
+  readonly min_spend_minor?: number;
+  /** Minimum number of associated orders. */
+  readonly min_orders?: number;
   readonly limit: number;
   readonly offset: number;
 }
@@ -2821,7 +2834,43 @@ export function isCustomerNoteResponse(value: unknown): value is CustomerNoteRes
   );
 }
 
+const CUSTOMER_LIST_QUERY_KEYS = new Set([
+  "q",
+  "type",
+  "balance",
+  "inactive_months",
+  "inactive_before",
+  "min_spend_minor",
+  "min_orders",
+  "limit",
+  "offset",
+]);
+
+function hasUniqueCustomerListKeys(params: URLSearchParams): boolean {
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!CUSTOMER_LIST_QUERY_KEYS.has(key) || seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
+function parseBoundedIntegerParam(
+  value: string | null,
+  fallback: number,
+  max: number,
+): number | undefined {
+  const parsed = parseIntegerParam(value, fallback);
+  return parsed === undefined || parsed > max ? undefined : parsed;
+}
+
+function isCustomerInactiveMonths(value: number): value is CustomerInactiveMonths {
+  return value === 3 || value === 6 || value === 12;
+}
+
 export function parseCustomerListQuery(params: URLSearchParams): CustomerListQuery | undefined {
+  if (!hasUniqueCustomerListKeys(params)) return undefined;
+
   const rawQ = params.get("q");
   const q = rawQ === null ? undefined : rawQ.trim();
   if (q !== undefined && q.length > 100) return undefined;
@@ -2830,13 +2879,56 @@ export function parseCustomerListQuery(params: URLSearchParams): CustomerListQue
   const type = rawType === null || rawType === "" ? undefined : rawType;
   if (type !== undefined && !isCustomerType(type)) return undefined;
 
+  const rawBalance = params.get("balance");
+  const balance = rawBalance === null || rawBalance === "" ? undefined : rawBalance;
+  if (balance !== undefined && balance !== "positive") return undefined;
+
+  const rawInactiveMonths = params.get("inactive_months");
+  const inactiveMonthsValue =
+    rawInactiveMonths === null || rawInactiveMonths === ""
+      ? undefined
+      : parseIntegerParam(rawInactiveMonths, 0);
+  if (
+    rawInactiveMonths !== null &&
+    rawInactiveMonths !== "" &&
+    (inactiveMonthsValue === undefined || !isCustomerInactiveMonths(inactiveMonthsValue))
+  ) {
+    return undefined;
+  }
+
+  const rawInactiveBefore = params.get("inactive_before");
+  const inactiveBefore =
+    rawInactiveBefore === null || rawInactiveBefore === "" ? undefined : rawInactiveBefore;
+  if (inactiveBefore !== undefined && !isCalendarDate(inactiveBefore)) return undefined;
+  if (inactiveMonthsValue !== undefined && inactiveBefore !== undefined) return undefined;
+
+  const rawMinSpend = params.get("min_spend_minor");
+  const minSpend = parseBoundedIntegerParam(rawMinSpend, 0, 1_000_000_000_000);
+  if (minSpend === undefined) return undefined;
+
+  const rawMinOrders = params.get("min_orders");
+  const minOrders = parseBoundedIntegerParam(rawMinOrders, 0, 1_000_000);
+  if (minOrders === undefined) return undefined;
+
   const limit = parseIntegerParam(params.get("limit"), 50);
   const offset = parseIntegerParam(params.get("offset"), 0);
   if (limit === undefined || limit < 1 || limit > 100 || offset === undefined || offset < 0) {
     return undefined;
   }
 
-  return { q: q || undefined, type: type as CustomerType | undefined, limit, offset };
+  return {
+    q: q || undefined,
+    type: type as CustomerType | undefined,
+    ...(balance ? { balance: balance as CustomerBalanceFilter } : {}),
+    ...(inactiveMonthsValue !== undefined
+      ? { inactive_months: inactiveMonthsValue as CustomerInactiveMonths }
+      : {}),
+    ...(inactiveBefore ? { inactive_before: inactiveBefore } : {}),
+    ...(params.has("min_spend_minor") ? { min_spend_minor: minSpend } : {}),
+    ...(params.has("min_orders") ? { min_orders: minOrders } : {}),
+    limit,
+    offset,
+  };
 }
 
 interface ScopedDocumentListQuery {

@@ -72,6 +72,31 @@ function rowToSummary(row: SqlRow): CustomerSummary {
   };
 }
 
+function calendarDateMonthsAgo(nowIso: string, months: number): string {
+  const now = new Date(nowIso);
+  if (Number.isNaN(now.getTime())) throw new Error("Invalid clock");
+
+  const targetMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  targetMonth.setUTCMonth(targetMonth.getUTCMonth() - months);
+  const lastDay = new Date(
+    Date.UTC(targetMonth.getUTCFullYear(), targetMonth.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  targetMonth.setUTCDate(Math.min(now.getUTCDate(), lastDay));
+  return targetMonth.toISOString().slice(0, 10);
+}
+
+const ORDER_METRICS_JOIN = `
+       LEFT JOIN (
+         SELECT customer_id,
+                COUNT(*) AS order_count,
+                COALESCE(SUM(total_minor), 0) AS total_spend_minor,
+                COALESCE(SUM(balance_minor), 0) AS balance_minor,
+                MAX(business_date) AS last_purchase_date
+         FROM orders
+         WHERE customer_id IS NOT NULL
+         GROUP BY customer_id
+       ) AS order_metrics ON order_metrics.customer_id = c.id`;
+
 export interface CustomerListPage {
   readonly customers: CustomerSummary[];
   readonly total: number;
@@ -112,9 +137,32 @@ export class CustomerRepository {
       );
       args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
+    if (query.balance === "positive") {
+      where.push("COALESCE(order_metrics.balance_minor, 0) > 0");
+    }
+    if (query.min_spend_minor !== undefined) {
+      where.push("COALESCE(order_metrics.total_spend_minor, 0) >= ?");
+      args.push(query.min_spend_minor);
+    }
+    if (query.min_orders !== undefined) {
+      where.push("COALESCE(order_metrics.order_count, 0) >= ?");
+      args.push(query.min_orders);
+    }
+    const inactiveBefore =
+      query.inactive_before ??
+      (query.inactive_months === undefined
+        ? undefined
+        : calendarDateMonthsAgo(this.clock.nowIso(), query.inactive_months));
+    if (inactiveBefore !== undefined) {
+      where.push(
+        "(order_metrics.last_purchase_date IS NULL OR order_metrics.last_purchase_date <= ?)",
+      );
+      args.push(inactiveBefore);
+    }
     const predicate = where.join(" AND ");
     const totalResult = await this.executor.execute(
-      `SELECT COUNT(*) AS total FROM customers c WHERE ${predicate}`,
+      `SELECT COUNT(*) AS total FROM customers c${ORDER_METRICS_JOIN}
+       WHERE ${predicate}`,
       args,
     );
     const result = await this.executor.execute(
@@ -125,17 +173,7 @@ export class CustomerRepository {
               COALESCE(order_metrics.total_spend_minor, 0) AS total_spend_minor,
               COALESCE(order_metrics.balance_minor, 0) AS balance_minor,
               order_metrics.last_purchase_date
-       FROM customers c
-       LEFT JOIN (
-         SELECT customer_id,
-                COUNT(*) AS order_count,
-                COALESCE(SUM(total_minor), 0) AS total_spend_minor,
-                COALESCE(SUM(balance_minor), 0) AS balance_minor,
-                MAX(business_date) AS last_purchase_date
-         FROM orders
-         WHERE customer_id IS NOT NULL
-         GROUP BY customer_id
-       ) AS order_metrics ON order_metrics.customer_id = c.id
+       FROM customers c${ORDER_METRICS_JOIN}
        WHERE ${predicate}
        ORDER BY c.created_at DESC, c.id ASC LIMIT ? OFFSET ?`,
       [...args, query.limit, query.offset],

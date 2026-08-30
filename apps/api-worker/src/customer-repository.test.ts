@@ -410,6 +410,11 @@ describe("CustomerRepository", () => {
       "owner",
       "req-metrics-2",
     );
+    const inactiveCustomer = await repo.create(
+      { type: "persona", name: "Clara Torres" },
+      "owner",
+      "req-metrics-3",
+    );
 
     async function seedOrder(
       id: string,
@@ -459,6 +464,7 @@ describe("CustomerRepository", () => {
       5000,
       3000,
     );
+    await seedOrder("order-metrics-3", "MET-00003", inactiveCustomer.id, "2025-12-01", 2000, 0);
 
     const page = await repo.list({ limit: 50, offset: 0 });
     const withOrders = page.customers.find((customer) => customer.id === customerWithOrders.id);
@@ -479,6 +485,39 @@ describe("CustomerRepository", () => {
       balance_minor: 0,
       last_purchase_date: null,
     });
+
+    const fixedClock = {
+      nowIso: () => "2026-08-30T12:00:00.000Z",
+      uuid: () => "unused",
+    };
+    const filteredRepo = new CustomerRepository(executor, fixedClock);
+    const inactive = await filteredRepo.list({ inactive_months: 6, limit: 50, offset: 0 });
+    expect(inactive.customers.map((customer) => customer.id)).toEqual(
+      expect.arrayContaining([customerWithoutOrders.id, inactiveCustomer.id]),
+    );
+    expect(inactive.customers.map((customer) => customer.id)).not.toContain(customerWithOrders.id);
+
+    const customCutoff = await filteredRepo.list({
+      inactive_before: "2026-02-28",
+      limit: 50,
+      offset: 0,
+    });
+    expect(customCutoff.total).toBe(inactive.total);
+    expect(
+      (await filteredRepo.list({ min_spend_minor: 15000, limit: 50, offset: 0 })).customers.map(
+        (customer) => customer.id,
+      ),
+    ).toEqual([customerWithOrders.id]);
+    expect(
+      (await filteredRepo.list({ min_orders: 2, limit: 50, offset: 0 })).customers.map(
+        (customer) => customer.id,
+      ),
+    ).toEqual([customerWithOrders.id]);
+    expect(
+      (await filteredRepo.list({ balance: "positive", limit: 50, offset: 0 })).customers.map(
+        (customer) => customer.id,
+      ),
+    ).toEqual(expect.arrayContaining([customerWithOrders.id, inactiveCustomer.id]));
   });
 
   it("edita con revision optimista y archiva excluyendo la ficha", async () => {

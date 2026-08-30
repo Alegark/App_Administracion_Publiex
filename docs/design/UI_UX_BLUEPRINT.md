@@ -655,6 +655,9 @@ Toolbar externa: Volver a editar, Guardar PDF, Enviar correo, Compartir WhatsApp
 - Resumen: total, con saldo y por contactar.
 - CTA Nuevo cliente.
 - Filtros Todos, Con saldo, +6 meses sin comprar, y filtros avanzados.
+- Filtros avanzados en panel desplegable: chips de actividad (cualquier
+  actividad, 3 meses, 6 meses, 1 año o fecha personalizada), gasto mínimo y
+  pedidos mínimos; Aplicar, Cancelar y Limpiar con estado accesible.
 - Sección Clientes para contactar con WhatsApp y Ver ficha.
 - Lista principal desktop con columnas uniformes: Cliente, Pedidos, Comprado, Saldo, Última compra, Acciones.
 - Cliente incluye tipo y teléfono.

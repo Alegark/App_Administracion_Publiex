@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -62,7 +62,7 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   conflicto optimista y conversión Cotización → Pedido. Evidencia en
   `docs/verification/2026-08-25-f5b1d-orders-staging.md`.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
-- [x] Última verificación local del 2026-08-29, después de los cortes MKT-A3,
+- [x] Última verificación local del 2026-08-30, después de los cortes MKT-A3,
   MKT-A4a/MKT-A4b/MKT-A4c y Shell-A3 de persistencia de segmentos, contrato,
   outbox, consentimiento y preparación local de correo, conectividad del shell,
   MKT-A2 de audiencia de Marketing, F3-A de correo, F2 residual y Shell-A1/A2
@@ -70,7 +70,7 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   de carga mediada, WEB-A2a de metadatos de banners, F5-B2f-PDF de exportación
   local y Shell-A4 de bloqueo de mutaciones sin conexión, PUB-A1 de lectura
   pública controlada del catálogo, PUB-A2/PUB-A3 de UI pública local y F8-A1 de
-  hardening de origen/cabeceras: 613 pruebas, lint, formato, typecheck, builds, Wrangler dry-run, escaneo del
+  hardening de origen/cabeceras y CUS-A2: 626 pruebas, lint, formato, typecheck, builds, Wrangler dry-run, escaneo del
   bundle y verificación de estructura aprobados. Lint conserva únicamente el
   warning preexistente no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
@@ -249,6 +249,15 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   expone dirección ni otros campos de la ficha, no añade migraciones y no toca
   staging, R2 ni la web pública. Evidencia en
   `docs/verification/2026-08-30-cus-a1-customer-metrics-local.md`.
+- [x] Corte local CUS-A2 verificado el 2026-08-30: la lista de Clientes admite
+  filtros server-side combinables de saldo, inactividad (3/6/12 meses o fecha
+  personalizada), gasto mínimo y pedidos mínimos. El contrato rechaza claves
+  desconocidas/duplicadas, fechas imposibles y umbrales fuera de rango; el
+  repositorio aplica las mismas métricas agregadas y la UI ofrece chips,
+  controles accesibles y composición responsive sin `<select>` nativo. No
+  persiste preferencias, no añade migraciones y no toca staging, R2 ni la web
+  pública. Evidencia en
+  `docs/verification/2026-08-30-cus-a2-customer-filters-local.md`.
 - [x] Corte local F6-A Dashboard verificado el 2026-08-26: contrato estricto,
   consultas server-side agregadas desde Turso, ventas diarias completas,
   pedidos pendientes, alertas explicables, actividad y oportunidades. Admin UI
@@ -757,7 +766,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda están verificadas localmente, pero el smoke autenticado remoto sigue pendiente | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Local: GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; smoke visual de staging pendiente | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
-| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas de lista y filtros desde `orders` localmente; ficha comercial mantiene consultas y estados responsive; despliegue/smoke del resumen comercial pendientes | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
+| Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas y CUS-A2 filtros avanzados desde `orders` localmente; ficha comercial mantiene consultas y estados responsive; despliegue/smoke del resumen comercial pendientes | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial local: metadatos Turso y gestor del editor para listar, ALT, reordenar, portada y borrado lógico; la carga de binarios queda bloqueada por R2 | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
@@ -992,7 +1001,7 @@ Storage de rollback.
 - `publiex-admin-staging-v2` registra `0001`–`0026` con sus checksums locales,
   sin pendientes ni errores de integridad; la base anterior continúa disponible
   como rollback.
-- Los 613 tests actuales o un total superior pasan junto con lint, formato,
+- Los 626 tests actuales o un total superior pasan junto con lint, formato,
   typecheck, build, Wrangler dry-run y escaneo del bundle.
 - Access sigue protegiendo el panel de staging; no se relaja producción.
 - Clientes, Productos, Cotizaciones, Pedidos, Pagos, Marketing, Página web,
@@ -1157,6 +1166,12 @@ no activa proveedor ni envía correo. Evidencia:
    la lista muestra los valores reales, aplica filtros de saldo/inactividad y
    conserva el layout alineado en escritorio y móvil. Evidencia:
    `docs/verification/2026-08-30-cus-a1-customer-metrics-local.md`.
+- [x] **CUS-A2 — Filtros avanzados de Clientes local:** el contrato, cliente API
+   y repositorio aceptan filtros combinables de saldo, inactividad, gasto y
+   pedidos con validación estricta; la UI ofrece chips, fecha personalizada,
+   umbrales, estados vacíos y composición responsive accesible. Mantiene el
+   límite/paginación existente y no persiste preferencias ni añade migraciones.
+   Evidencia: `docs/verification/2026-08-30-cus-a2-customer-filters-local.md`.
 - [x] **F6-A — Dashboard operativo local:** contrato y query estrictos,
    agregaciones server-side de métricas/ventas/pendientes/atención/actividad,
    cliente API tipado y UI sin fixtures con estados de carga/error/vacío,

@@ -966,6 +966,31 @@ describe("API contract", () => {
       limit: 10,
       offset: 20,
     });
+    expect(
+      parseCustomerListQuery(
+        new URLSearchParams("balance=positive&inactive_months=6&min_spend_minor=1250&min_orders=2"),
+      ),
+    ).toEqual({
+      q: undefined,
+      type: undefined,
+      balance: "positive",
+      inactive_months: 6,
+      min_spend_minor: 1250,
+      min_orders: 2,
+      limit: 50,
+      offset: 0,
+    });
+    expect(parseCustomerListQuery(new URLSearchParams("inactive_before=2026-02-28"))).toMatchObject(
+      { inactive_before: "2026-02-28", limit: 50, offset: 0 },
+    );
+    expect(parseCustomerListQuery(new URLSearchParams("inactive_months=4"))).toBeUndefined();
+    expect(
+      parseCustomerListQuery(new URLSearchParams("inactive_months=6&inactive_before=2026-02-28")),
+    ).toBeUndefined();
+    expect(parseCustomerListQuery(new URLSearchParams("unknown=value"))).toBeUndefined();
+    expect(
+      parseCustomerListQuery(new URLSearchParams("min_orders=1&min_orders=2")),
+    ).toBeUndefined();
     expect(parseCustomerListQuery(new URLSearchParams("limit=0"))).toBeUndefined();
     expect(parseCustomerListQuery(new URLSearchParams("offset=-1"))).toBeUndefined();
   });

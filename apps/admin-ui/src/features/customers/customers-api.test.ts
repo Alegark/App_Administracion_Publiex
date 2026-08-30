@@ -203,6 +203,35 @@ describe("customers API client", () => {
     );
   });
 
+  it("serializes advanced customer filters with the same list request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      response({
+        customers: [summary],
+        total: 1,
+        limit: 20,
+        offset: 10,
+        request_id: "request-advanced",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      listCustomers({
+        q: "Ana Torres",
+        balance: "positive",
+        inactive_months: 6,
+        min_spend_minor: 12550,
+        min_orders: 2,
+        limit: 20,
+        offset: 10,
+      }),
+    ).resolves.toEqual([summary]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/customers?q=Ana%20Torres&balance=positive&inactive_months=6&min_spend_minor=12550&min_orders=2&limit=20&offset=10",
+      expect.objectContaining({ headers: { accept: "application/json" } }),
+    );
+  });
+
   it("archives a customer only on status 204", async () => {
     const ok204 = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", ok204);

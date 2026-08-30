@@ -12,6 +12,7 @@ import type {
   CreateCustomerRequest,
   CreateCustomerNoteRequest,
   Customer,
+  CustomerListQuery,
   CustomerNote,
   CustomerSummary,
   PatchCustomerNoteRequest,
@@ -27,9 +28,27 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export async function listCustomers(query?: { q?: string }): Promise<CustomerSummary[]> {
-  const q = query?.q ? `q=${encodeURIComponent(query.q)}&` : "";
-  const url = `${CUSTOMERS_ENDPOINT}?${q}limit=50&offset=0`;
+export type CustomerListRequest = Partial<Omit<CustomerListQuery, "limit" | "offset">> &
+  Partial<Pick<CustomerListQuery, "limit" | "offset">>;
+
+export async function listCustomers(query: CustomerListRequest = {}): Promise<CustomerSummary[]> {
+  const params: string[] = [];
+  if (query.q) params.push(`q=${encodeURIComponent(query.q)}`);
+  if (query.type) params.push(`type=${encodeURIComponent(query.type)}`);
+  if (query.balance) params.push(`balance=${encodeURIComponent(query.balance)}`);
+  if (query.inactive_months !== undefined) {
+    params.push(`inactive_months=${String(query.inactive_months)}`);
+  }
+  if (query.inactive_before) {
+    params.push(`inactive_before=${encodeURIComponent(query.inactive_before)}`);
+  }
+  if (query.min_spend_minor !== undefined) {
+    params.push(`min_spend_minor=${String(query.min_spend_minor)}`);
+  }
+  if (query.min_orders !== undefined) params.push(`min_orders=${String(query.min_orders)}`);
+  params.push(`limit=${query.limit ?? 50}`);
+  params.push(`offset=${query.offset ?? 0}`);
+  const url = `${CUSTOMERS_ENDPOINT}?${params.join("&")}`;
   const response = await fetch(url, { headers: { accept: "application/json" } });
   const body = await readJson(response);
   if (!response.ok || !isCustomerListResponse(body)) {

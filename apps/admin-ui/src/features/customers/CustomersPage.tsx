@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 
 import type { CustomerSummary } from "@publiex/api-contract";
-import { Badge, Button, SearchInput, Tabs } from "@publiex/ui";
+import { Badge, Button, Input, SearchInput, Tabs } from "@publiex/ui";
 import { UserPlus } from "lucide-react";
 
 import { CurrencyContext } from "../../app/currency-utils";
@@ -9,6 +9,17 @@ import { getCustomer } from "./customers-api";
 import { CustomerDetailPage } from "./CustomerDetailPage";
 import { CustomerFormModal } from "./CustomerFormModal";
 import { createCustomerDetailCoordinator, type CustomerDetailState } from "./customer-contact";
+import {
+  countCustomerAdvancedFilters,
+  customerAdvancedDraftFromFilters,
+  customerListRequest,
+  EMPTY_CUSTOMER_ADVANCED_DRAFT,
+  EMPTY_CUSTOMER_ADVANCED_FILTERS,
+  parseCustomerAdvancedFilters,
+  type CustomerAdvancedFilterDraft,
+  type CustomerAdvancedFilters,
+  type CustomerInactivityPreset,
+} from "./customer-filters";
 import {
   createCustomerSearchController,
   customerDisplayName,
@@ -31,6 +42,17 @@ const FILTERS = [
   { id: "inactivos", label: "+6 meses sin comprar" },
 ] as const;
 
+const ADVANCED_INACTIVITY_OPTIONS: readonly {
+  readonly value: CustomerInactivityPreset;
+  readonly label: string;
+}[] = [
+  { value: "none", label: "Cualquier actividad" },
+  { value: "3m", label: "3 meses" },
+  { value: "6m", label: "6 meses" },
+  { value: "12m", label: "1 año" },
+  { value: "custom", label: "Personalizada" },
+];
+
 export interface CustomersListPanelProps {
   status: CustomersLoadState["status"];
   customers: CustomerSummary[];
@@ -38,6 +60,7 @@ export interface CustomersListPanelProps {
   onRetry: () => void;
   onSelect: (id: string) => void;
   formatMoney?: (minor: number) => string;
+  emptyMessage?: string;
 }
 
 const usdFormatter = new Intl.NumberFormat("en-US", {
@@ -67,6 +90,7 @@ export function CustomersListPanel({
   onRetry,
   onSelect,
   formatMoney = defaultFormatMoney,
+  emptyMessage = "Todavía no hay clientes. Crea el primero.",
 }: CustomersListPanelProps) {
   return (
     <section className="page__panel" aria-label="Lista de clientes">
@@ -96,9 +120,7 @@ export function CustomersListPanel({
         </div>
       ) : customers.length === 0 ? (
         <p className="customer-detail__empty" role="status">
-          {query
-            ? `No se encontraron clientes para “${query}”.`
-            : "Todavía no hay clientes. Crea el primero."}
+          {query ? `No se encontraron clientes para “${query}”.` : emptyMessage}
         </p>
       ) : (
         <ul className="data-list">
@@ -146,6 +168,14 @@ export function CustomersListPanel({
 
 export function CustomersPage({ onNavigate, initialCustomerId = null }: CustomersPageProps) {
   const [filter, setFilter] = useState<CustomerFilter>("todos");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedDraft, setAdvancedDraft] = useState<CustomerAdvancedFilterDraft>(
+    EMPTY_CUSTOMER_ADVANCED_DRAFT,
+  );
+  const [advancedApplied, setAdvancedApplied] = useState<CustomerAdvancedFilters>(
+    EMPTY_CUSTOMER_ADVANCED_FILTERS,
+  );
+  const [advancedError, setAdvancedError] = useState<string | undefined>();
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailState, setDetailState] = useState<CustomerDetailState>({ status: "idle" });
@@ -155,11 +185,20 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
   const currencyContext = useContext(CurrencyContext);
   const detailCoordinator = useRef<ReturnType<typeof createCustomerDetailCoordinator> | null>(null);
   const searchController = useRef<CustomerSearchController | null>(null);
+  const filterRef = useRef<CustomerFilter>("todos");
+  const advancedFiltersRef = useRef<CustomerAdvancedFilters>(EMPTY_CUSTOMER_ADVANCED_FILTERS);
+  filterRef.current = filter;
+  advancedFiltersRef.current = advancedApplied;
   if (!detailCoordinator.current) {
     detailCoordinator.current = createCustomerDetailCoordinator(getCustomer);
   }
   if (!searchController.current) {
-    searchController.current = createCustomerSearchController({ begin, reload });
+    searchController.current = createCustomerSearchController({
+      begin,
+      reload,
+      buildQuery: (term) =>
+        customerListRequest(term, filterRef.current, advancedFiltersRef.current),
+    });
   }
   useEffect(() => {
     return () => {
@@ -174,15 +213,17 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
     void detailCoordinator.current?.load(initialCustomerId, setDetailState).catch(() => undefined);
   }, [initialCustomerId]);
 
+  const withBalance = customers.filter((customer) => customer.balance_minor > 0);
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
   const sixMonthsAgoKey = sixMonthsAgo.toISOString().slice(0, 10);
-  const withBalance = customers.filter((customer) => customer.balance_minor > 0);
   const inactive = customers.filter(
     (customer) =>
       customer.last_purchase_date === null || customer.last_purchase_date <= sixMonthsAgoKey,
   );
-  const visible = filter === "todos" ? customers : filter === "saldo" ? withBalance : inactive;
+  const visible = customers;
+  const activeAdvancedCount = countCustomerAdvancedFilters(advancedApplied);
+  const hasCustomerFilters = filter !== "todos" || activeAdvancedCount > 0;
 
   function selectCustomer(id: string) {
     setSelectedId(id);
@@ -196,7 +237,7 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
   }
 
   function reloadForQuery(term: string) {
-    void reload(term ? { q: term } : undefined);
+    void reload(customerListRequest(term, filterRef.current, advancedFiltersRef.current));
   }
 
   function handleSearchChange(value: string) {
@@ -208,6 +249,46 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
   function clearSearch() {
     setQuery("");
     searchController.current?.clear();
+  }
+
+  function changeFilter(next: CustomerFilter) {
+    filterRef.current = next;
+    setFilter(next);
+    void searchController.current?.refresh();
+  }
+
+  function updateAdvancedDraft<Key extends keyof CustomerAdvancedFilterDraft>(
+    key: Key,
+    value: CustomerAdvancedFilterDraft[Key],
+  ) {
+    setAdvancedDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  function applyAdvancedFilters() {
+    const parsed = parseCustomerAdvancedFilters(advancedDraft);
+    if ("error" in parsed) {
+      setAdvancedError(parsed.error);
+      return;
+    }
+    advancedFiltersRef.current = parsed.filters;
+    setAdvancedApplied(parsed.filters);
+    setAdvancedError(undefined);
+    setAdvancedOpen(false);
+    void searchController.current?.refresh();
+  }
+
+  function clearAdvancedFilters() {
+    advancedFiltersRef.current = EMPTY_CUSTOMER_ADVANCED_FILTERS;
+    setAdvancedApplied(EMPTY_CUSTOMER_ADVANCED_FILTERS);
+    setAdvancedDraft(EMPTY_CUSTOMER_ADVANCED_DRAFT);
+    setAdvancedError(undefined);
+    void searchController.current?.refresh();
+  }
+
+  function cancelAdvancedFilters() {
+    setAdvancedDraft(customerAdvancedDraftFromFilters(advancedApplied));
+    setAdvancedError(undefined);
+    setAdvancedOpen(false);
   }
 
   if (selectedId) {
@@ -276,9 +357,112 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
       <Tabs
         tabs={FILTERS}
         value={filter}
-        onChange={(id) => setFilter(id as CustomerFilter)}
+        onChange={(id) => changeFilter(id as CustomerFilter)}
         aria-label="Filtrar clientes"
       />
+
+      <div className="customers-filter-toolbar">
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-expanded={advancedOpen}
+          aria-controls="customers-advanced-filters"
+          onClick={() => setAdvancedOpen((open) => !open)}
+        >
+          Filtros avanzados{activeAdvancedCount > 0 ? ` (${activeAdvancedCount})` : ""}
+        </Button>
+        {activeAdvancedCount > 0 ? (
+          <Badge tone="info">
+            {activeAdvancedCount} {activeAdvancedCount === 1 ? "filtro activo" : "filtros activos"}
+          </Badge>
+        ) : null}
+      </div>
+
+      {advancedOpen ? (
+        <section
+          id="customers-advanced-filters"
+          className="customers-advanced-filters"
+          aria-labelledby="customers-advanced-filters-title"
+        >
+          <div className="customers-advanced-filters__header">
+            <div>
+              <h2 id="customers-advanced-filters-title">Filtros avanzados</h2>
+              <p>Combina inactividad, gasto y pedidos para afinar la lista.</p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={clearAdvancedFilters}>
+              Limpiar
+            </Button>
+          </div>
+
+          <fieldset className="customers-advanced-filters__segments">
+            <legend>Inactividad</legend>
+            <div role="group" aria-label="Filtro de inactividad">
+              {ADVANCED_INACTIVITY_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={
+                    advancedDraft.inactivity === option.value
+                      ? "customers-filter-chip customers-filter-chip--active"
+                      : "customers-filter-chip"
+                  }
+                  aria-pressed={advancedDraft.inactivity === option.value}
+                  onClick={() => updateAdvancedDraft("inactivity", option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="customers-advanced-filters__inputs">
+            {advancedDraft.inactivity === "custom" ? (
+              <Input
+                id="customers-inactive-before"
+                label="Sin compras desde"
+                type="date"
+                value={advancedDraft.customBefore}
+                onChange={(event) => updateAdvancedDraft("customBefore", event.target.value)}
+              />
+            ) : null}
+            <Input
+              id="customers-min-spend"
+              label="Gasto mínimo (USD)"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={advancedDraft.minSpend}
+              onChange={(event) => updateAdvancedDraft("minSpend", event.target.value)}
+              placeholder="0.00"
+            />
+            <Input
+              id="customers-min-orders"
+              label="Pedidos mínimos"
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              value={advancedDraft.minOrders}
+              onChange={(event) => updateAdvancedDraft("minOrders", event.target.value)}
+              placeholder="0"
+            />
+          </div>
+
+          {advancedError ? (
+            <p className="customers-advanced-filters__error" role="alert">
+              {advancedError}
+            </p>
+          ) : null}
+
+          <div className="customers-advanced-filters__actions">
+            <Button variant="secondary" onClick={cancelAdvancedFilters}>
+              Cancelar
+            </Button>
+            <Button onClick={applyAdvancedFilters}>Aplicar filtros</Button>
+          </div>
+        </section>
+      ) : null}
 
       <div className="customers-search" role="search">
         <SearchInput
@@ -297,6 +481,9 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
         query={activeQuery}
         onRetry={() => reloadForQuery(activeQuery)}
         onSelect={selectCustomer}
+        emptyMessage={
+          hasCustomerFilters ? "No hay clientes que coincidan con estos filtros." : undefined
+        }
         formatMoney={(minor) =>
           currencyContext ? currencyContext.formatMoney(minor / 100) : defaultFormatMoney(minor)
         }

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CustomerSummary } from "@publiex/api-contract";
 
-import { listCustomers } from "./customers-api";
+import { listCustomers, type CustomerListRequest } from "./customers-api";
 
 export type CustomersLoadState =
   | { status: "loading"; customers: CustomerSummary[] }
   | { status: "ready"; customers: CustomerSummary[] }
   | { status: "error"; customers: CustomerSummary[] };
 
-export type CustomerSearchQuery = { q: string };
+export type CustomerSearchQuery = CustomerListRequest;
 
 export interface CustomerReloadCoordinator {
   reload: (query?: CustomerSearchQuery) => Promise<void>;
@@ -93,6 +93,7 @@ export interface CustomerSearchController {
   type: (value: string) => string;
   clear: () => void;
   retry: () => Promise<void>;
+  refresh: () => Promise<void>;
   cancel: () => void;
   dispose: () => void;
 }
@@ -105,16 +106,18 @@ export function customerReloadQuery(value: string): CustomerSearchQuery | undefi
 export function createCustomerSearchController(options: {
   begin: (query?: CustomerSearchQuery) => void;
   reload: (query?: CustomerSearchQuery) => Promise<void>;
+  buildQuery?: (term: string) => CustomerSearchQuery | undefined;
   delay?: number;
 }): CustomerSearchController {
   const delay = options.delay ?? 300;
+  const buildQuery = options.buildQuery ?? customerReloadQuery;
   const scheduler = createDebouncedQuery(delay, (query?: CustomerSearchQuery) => {
     void options.reload(query);
   });
   let activeQuery = "";
 
   const dispatch = (term: string) => {
-    const query = customerReloadQuery(term);
+    const query = buildQuery(term);
     options.begin(query);
     scheduler.schedule(query);
   };
@@ -123,7 +126,7 @@ export function createCustomerSearchController(options: {
     type(value: string) {
       const bounded = value.slice(0, 100);
       activeQuery = bounded.trim();
-      const query = customerReloadQuery(activeQuery);
+      const query = buildQuery(activeQuery);
       options.begin(query);
       scheduler.schedule(query);
       return activeQuery;
@@ -133,7 +136,13 @@ export function createCustomerSearchController(options: {
       dispatch("");
     },
     retry() {
-      const query = customerReloadQuery(activeQuery);
+      const query = buildQuery(activeQuery);
+      options.begin(query);
+      return options.reload(query);
+    },
+    refresh() {
+      scheduler.cancel();
+      const query = buildQuery(activeQuery);
       options.begin(query);
       return options.reload(query);
     },

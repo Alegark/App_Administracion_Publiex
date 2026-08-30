@@ -777,6 +777,26 @@ Saldo: $60
 
 Evitar 12 columnas si una fila rica funciona mejor.
 
+La lista puede abrir un panel de `Filtros avanzados` debajo de los tabs. El
+panel usa chips segmentados para `Cualquier actividad`, `3 meses`, `6 meses`,
+`1 año` y `Personalizada`; al elegir la última opción muestra una fecha
+`Sin compras desde`. Los umbrales `Gasto mínimo (USD)` y `Pedidos mínimos` se
+presentan como campos compactos, con `Aplicar filtros`, `Cancelar` y `Limpiar`.
+
+Reglas visuales:
+
+- el botón del panel comunica su estado con `aria-expanded` y el número de
+  filtros activos aparece como badge discreto;
+- los chips seleccionados usan el color de marca y `aria-pressed`, mientras
+  los no seleccionados mantienen contraste y borde neutro;
+- no usar el `<select>` nativo para este grupo; los controles deben seguir la
+  capa visual de la aplicación;
+- en escritorio los campos se distribuyen en una grilla de tres columnas sin
+  estirar el panel; en móvil pasan a una sola columna y las acciones ocupan el
+  ancho disponible;
+- el estado vacío explica cuándo no hay coincidencias por filtros y conserva
+  un reintento visible para errores.
+
 ---
 
 # 30. Ficha del cliente
