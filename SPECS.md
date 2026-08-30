@@ -494,6 +494,34 @@ de filtros, no añade exportes ni migraciones y está verificado únicamente en
 local con datos sintéticos. Staging, producción, la web pública y el archivo
 masivo de contactos permanecen fuera de alcance.
 
+### CUS-A3 — Insights calculados de la ficha (local)
+
+La pestaña `Resumen` consulta `GET /api/v1/customers/:id/insights` mediante
+Access y muestra datos derivados de relaciones históricas sin permitir
+escrituras ni exponer credenciales. La respuesta cerrada contiene:
+
+- `units_purchased`: suma entera y no negativa de `order_items.quantity` de
+  los pedidos asociados al cliente;
+- `frequent_products`: hasta cinco nombres de producto de los snapshots de
+  pedido, ordenados por unidades descendentes, pedidos descendentes y nombre
+  estable; cada elemento incluye `product_name`, `units_purchased` y
+  `order_count`;
+- `important_note`: la nota activa marcada como importante y actualizada más
+  recientemente, o `null`.
+
+El Worker calcula los agregados server-side desde `orders`, `order_items` y
+`customer_notes`; no crea una tabla ni duplica datos. Los pedidos sin líneas
+devuelven cero y una lista vacía. Las notas archivadas no se consideran. La
+respuesta es privada y allowlisted, y el cliente rechaza formas o números
+fuera de contrato.
+
+La UI conserva estados de carga, error con reintento y vacío; el resumen
+presenta las unidades, una lista compacta de productos frecuentes y la nota
+importante solo cuando existe. El bloque se reorganiza a una columna en móvil
+sin scroll horizontal. Este corte está verificado únicamente en local con
+datos sintéticos; staging, producción, R2 y la web pública permanecen fuera de
+alcance.
+
 ### Venta/pedido sin cliente registrado
 
 Permitido.

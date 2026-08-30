@@ -101,6 +101,7 @@ import {
   CategoryValidationError,
 } from "./category-repository";
 import { CustomerNoteRepository } from "./customer-note-repository";
+import { CustomerInsightsRepository } from "./customer-insights-repository";
 import { CustomerRepository } from "./customer-repository";
 import { MarketingCampaignRepository, MarketingValidationError } from "./marketing-repository";
 import {
@@ -4252,6 +4253,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       const repository = new CustomerRepository(executor, deps.turso?.clock);
       const notes = new CustomerNoteRepository(executor, deps.turso?.clock);
+      const insights = new CustomerInsightsRepository(executor);
 
       if (url.pathname === CUSTOMERS_ENDPOINT && request.method === "GET") {
         const query = parseCustomerListQuery(url.searchParams);
@@ -4351,6 +4353,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       const id = decodePathSegment(segments[0] ?? "");
       if (!id)
         return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
+      const isInsightsPath = segments[1] === "insights";
       const isNotesPath = segments[1] === "notes";
       const hasNoteIdSegment = segments.length > 2 && segments[2] !== "";
       const noteId = hasNoteIdSegment ? decodePathSegment(segments[2] as string) : undefined;
@@ -4361,6 +4364,34 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           requestId,
           400,
         );
+      }
+
+      if (isInsightsPath) {
+        if (segments.length !== 2) {
+          return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+        }
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        try {
+          const customer = await repository.get(id);
+          if (!customer) {
+            return errorResponse("NOT_FOUND", "El cliente solicitado no existe.", requestId, 404);
+          }
+          return json({ insights: await insights.get(id), request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron leer los datos comerciales del cliente.",
+            requestId,
+            503,
+          );
+        }
       }
 
       if (isNotesPath) {

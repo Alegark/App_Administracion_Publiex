@@ -224,6 +224,95 @@
   margin: 0;
 }
 
+.customer-commercial__insights {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(260px, 1.3fr);
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.customer-commercial__insight-metric,
+.customer-commercial__frequent,
+.customer-commercial__important-note {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.customer-commercial__insight-metric {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+}
+
+.customer-commercial__insight-metric span,
+.customer-commercial__frequent h3,
+.customer-commercial__important-note strong {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.customer-commercial__insight-metric strong {
+  color: var(--brand-blue);
+  font-size: 1.35rem;
+}
+
+.customer-commercial__frequent h3 {
+  margin: 0 0 var(--space-2);
+}
+
+.customer-commercial__frequent ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-commercial__frequent li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.customer-commercial__frequent li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.customer-commercial__frequent li > span:last-child {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  text-align: right;
+}
+
+.customer-commercial__important-note {
+  grid-column: 1 / -1;
+  background: var(--warning-subtle);
+}
+
+.customer-commercial__important-note strong {
+  display: block;
+  color: var(--warning);
+}
+
+.customer-commercial__important-note p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
 .customer-detail__data {
   margin: 0;
   padding: 0;
@@ -476,6 +565,26 @@
   .customer-commercial__state {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .customer-commercial__insights {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+  }
+
+  .customer-commercial__important-note {
+    grid-column: auto;
+  }
+
+  .customer-commercial__frequent li {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .customer-commercial__frequent li > span:last-child {
+    text-align: left;
   }
 }
 

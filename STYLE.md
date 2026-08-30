@@ -382,6 +382,23 @@ Compacta y automática:
 - cotización convertida;
 - entregado.
 
+## Insights de ficha de cliente
+
+En el tab Resumen, después de la actividad reciente, mostrar un bloque
+compacto con:
+
+- una métrica visible de **Unidades compradas**;
+- hasta cinco productos frecuentes, con nombre a la izquierda y
+  `unidades · pedidos` alineados a la derecha;
+- una nota importante con fondo amarillo suave únicamente cuando exista.
+
+El bloque usa el mismo ancho máximo legible del contenido comercial, bordes y
+radios del sistema, y no se convierte en una tarjeta gigante. Los nombres
+largos deben envolver sin romper la cuadrícula. En móvil se apila en una sola
+columna y los metadatos de cada producto pasan debajo del nombre, alineados a
+la izquierda. Los estados de carga y error ocupan el mismo bloque y ofrecen un
+reintento táctil de al menos 44 px.
+
 ## Oportunidades
 
 Máximo pocas sugerencias.

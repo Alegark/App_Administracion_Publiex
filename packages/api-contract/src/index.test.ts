@@ -9,9 +9,11 @@ import {
   productEndpoint,
   customerNotesEndpoint,
   customerNoteEndpoint,
+  customerInsightsEndpoint,
   isCustomerListResponse,
   isCustomerNoteResponse,
   isCustomerNotesResponse,
+  isCustomerInsightsResponse,
   isCustomerResponse,
   isCategoryListResponse,
   isCategoryResponse,
@@ -956,6 +958,56 @@ describe("API contract", () => {
     );
     expect(customerNoteEndpoint("customer / 1", "note / 2")).toBe(
       "/api/v1/customers/customer%20%2F%201/notes/note%20%2F%202",
+    );
+    expect(customerInsightsEndpoint("customer / 1")).toBe(
+      "/api/v1/customers/customer%20%2F%201/insights",
+    );
+  });
+
+  it("valida el resumen calculado de la ficha del cliente", () => {
+    const note = {
+      id: "note-1",
+      customer_id: "customer-1",
+      text: "Confirmar medidas.",
+      is_important: true,
+      revision: 1,
+      created_by: "owner",
+      created_at: "2026-08-20T00:00:00.000Z",
+      updated_at: "2026-08-20T00:00:00.000Z",
+    };
+    const insights = {
+      units_purchased: 7,
+      frequent_products: [{ product_name: "Porta tarjetas", units_purchased: 4, order_count: 2 }],
+      important_note: note,
+    };
+    expect(isCustomerInsightsResponse({ insights, request_id: "request-1" })).toBe(true);
+    expect(
+      isCustomerInsightsResponse({
+        insights: {
+          ...insights,
+          frequent_products: [
+            ...insights.frequent_products,
+            ...insights.frequent_products,
+            ...insights.frequent_products,
+            ...insights.frequent_products,
+            ...insights.frequent_products,
+            ...insights.frequent_products,
+          ],
+        },
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+    expect(
+      isCustomerInsightsResponse({
+        insights: {
+          ...insights,
+          frequent_products: [{ ...insights.frequent_products[0], order_count: 0 }],
+        },
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+    expect(isCustomerInsightsResponse({ insights, request_id: "request-1", extra: true })).toBe(
+      false,
     );
   });
 

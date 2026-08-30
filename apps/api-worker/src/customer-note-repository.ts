@@ -42,6 +42,17 @@ export class CustomerNoteRepository {
     return result.rows.map(rowToNote);
   }
 
+  async latestImportant(customerId: string): Promise<CustomerNote | null> {
+    const result = await this.executor.execute(
+      `SELECT * FROM customer_notes
+       WHERE customer_id = ? AND deleted_at IS NULL AND is_important = 1
+       ORDER BY updated_at DESC, id DESC LIMIT 1`,
+      [customerId],
+    );
+    const row = result.rows[0];
+    return row ? rowToNote(row) : null;
+  }
+
   async get(id: string): Promise<CustomerNote | undefined> {
     const result = await this.executor.execute(
       "SELECT * FROM customer_notes WHERE id = ? AND deleted_at IS NULL",

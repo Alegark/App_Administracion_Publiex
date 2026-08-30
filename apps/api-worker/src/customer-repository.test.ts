@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { CustomerRepository } from "./customer-repository";
+import { CustomerInsightsRepository } from "./customer-insights-repository";
 import { applyMigrations } from "./migrate";
 import type { TursoExecutor } from "./turso";
 
@@ -518,6 +519,104 @@ describe("CustomerRepository", () => {
         (customer) => customer.id,
       ),
     ).toEqual(expect.arrayContaining([customerWithOrders.id, inactiveCustomer.id]));
+  });
+
+  it("calcula unidades, productos frecuentes y la nota importante mas reciente", async () => {
+    const { executor, repository: repo } = await repository();
+    const customer = await repo.create(
+      { type: "persona", name: "Ana Torres" },
+      "owner",
+      "req-insights",
+    );
+
+    async function seedOrder(id: string, documentNumber: string, businessDate: string) {
+      await executor.execute(
+        `INSERT INTO orders (
+           id, document_number, status, cut_requested, customer_id, customer_name_snapshot,
+           currency, business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
+           tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor, revision,
+           created_by, updated_by, created_at, updated_at
+         ) VALUES (?, ?, 'pending', 0, ?, 'Ana Torres', 'USD', ?, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+                   'owner', 'owner', ?, ?)`,
+        [
+          id,
+          documentNumber,
+          customer.id,
+          businessDate,
+          `${businessDate}T00:00:00.000Z`,
+          `${businessDate}T00:00:00.000Z`,
+        ],
+      );
+    }
+
+    async function seedItem(
+      id: string,
+      orderId: string,
+      productName: string,
+      quantity: number,
+      sortOrder: number,
+    ) {
+      await executor.execute(
+        `INSERT INTO order_items (
+           id, order_id, sort_order, category_name_snapshot, product_name_snapshot, quantity,
+           listed_unit_price_minor, applied_unit_price_minor, quantity_discount_per_unit_minor,
+           manual_line_discount_minor, gross_minor, quantity_discount_total_minor,
+           manual_line_discount_total_minor, allocated_general_discount_minor, taxable_minor,
+           tax_minor, line_total_minor, is_custom, created_at
+         ) VALUES (?, ?, ?, 'Categoria', ?, ?, 100, 100, 0, 0, ?, 0, 0, 0, ?, 0, ?, 0, ?)`,
+        [
+          id,
+          orderId,
+          sortOrder,
+          productName,
+          quantity,
+          quantity * 100,
+          quantity * 100,
+          quantity * 100,
+          "2026-08-20T00:00:00.000Z",
+        ],
+      );
+    }
+
+    await seedOrder("insights-order-1", "INS-00001", "2026-08-20");
+    await seedOrder("insights-order-2", "INS-00002", "2026-08-21");
+    await seedItem("insights-item-1", "insights-order-1", "Hablador", 3, 0);
+    await seedItem("insights-item-2", "insights-order-1", "Porta tarjetas", 2, 1);
+    await seedItem("insights-item-3", "insights-order-2", "Hablador", 4, 0);
+    await executor.execute(
+      `INSERT INTO customer_notes (
+         id, customer_id, text, is_important, revision, created_by, created_at, updated_at, deleted_at
+       ) VALUES (?, ?, ?, 1, 1, 'owner', ?, ?, NULL)`,
+      [
+        "insights-note-old",
+        customer.id,
+        "Nota anterior",
+        "2026-08-20T10:00:00.000Z",
+        "2026-08-20T10:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO customer_notes (
+         id, customer_id, text, is_important, revision, created_by, created_at, updated_at, deleted_at
+       ) VALUES (?, ?, ?, 1, 1, 'owner', ?, ?, NULL)`,
+      [
+        "insights-note-new",
+        customer.id,
+        "Nota vigente",
+        "2026-08-21T10:00:00.000Z",
+        "2026-08-21T10:00:00.000Z",
+      ],
+    );
+
+    const insights = await new CustomerInsightsRepository(executor).get(customer.id);
+    expect(insights).toMatchObject({
+      units_purchased: 9,
+      frequent_products: [
+        { product_name: "Hablador", units_purchased: 7, order_count: 2 },
+        { product_name: "Porta tarjetas", units_purchased: 2, order_count: 1 },
+      ],
+      important_note: { id: "insights-note-new", text: "Nota vigente" },
+    });
   });
 
   it("edita con revision optimista y archiva excluyendo la ficha", async () => {

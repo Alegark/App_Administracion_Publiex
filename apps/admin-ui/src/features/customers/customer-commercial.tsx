@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type {
+  CustomerInsights,
   OrderSummary,
   PaymentListItem,
   PaymentPageResponse,
@@ -101,11 +102,15 @@ function PanelHeader({
 
 function SummaryPanel({
   orders,
+  insights,
   onRetry,
+  onRetryInsights,
   onNavigate,
 }: {
   readonly orders: CustomerResourceState<readonly OrderSummary[]>;
+  readonly insights: CustomerResourceState<CustomerInsights>;
   readonly onRetry: () => void;
+  readonly onRetryInsights: () => void;
   readonly onNavigate: (module: string) => void;
 }) {
   const recent = orders.status === "ready" ? orders.data.slice(0, 5) : [];
@@ -148,7 +153,69 @@ function SummaryPanel({
           ))}
         </ul>
       </ResourceState>
+      <CustomerInsightsPanel state={insights} onRetry={onRetryInsights} />
     </section>
+  );
+}
+
+function CustomerInsightsPanel({
+  state,
+  onRetry,
+}: {
+  readonly state: CustomerResourceState<CustomerInsights>;
+  readonly onRetry: () => void;
+}) {
+  if (state.status === "loading") {
+    return (
+      <div className="customer-commercial__insights" role="status" aria-live="polite">
+        <p className="customer-commercial__state">
+          <RefreshCw size={16} aria-hidden="true" /> Cargando datos destacados…
+        </p>
+      </div>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <div className="customer-commercial__insights" role="alert">
+        <p className="customer-commercial__state">No se pudieron cargar los datos destacados.</p>
+        <Button size="sm" variant="secondary" onClick={onRetry}>
+          <RefreshCw size={15} aria-hidden="true" /> Reintentar
+        </Button>
+      </div>
+    );
+  }
+
+  const units = state.data.units_purchased.toLocaleString("es-VE");
+  return (
+    <div className="customer-commercial__insights" aria-label="Datos destacados del cliente">
+      <div className="customer-commercial__insight-metric">
+        <span>Unidades compradas</span>
+        <strong>{units}</strong>
+      </div>
+      {state.data.frequent_products.length > 0 ? (
+        <div className="customer-commercial__frequent">
+          <h3>Productos frecuentes</h3>
+          <ul>
+            {state.data.frequent_products.map((product) => (
+              <li key={product.product_name}>
+                <span>{product.product_name}</span>
+                <span>
+                  {product.units_purchased.toLocaleString("es-VE")}{" "}
+                  {product.units_purchased === 1 ? "unidad" : "unidades"} · {product.order_count}{" "}
+                  {product.order_count === 1 ? "pedido" : "pedidos"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {state.data.important_note ? (
+        <aside className="customer-commercial__important-note" aria-label="Nota importante">
+          <strong>★ Nota importante</strong>
+          <p>{state.data.important_note.text}</p>
+        </aside>
+      ) : null}
+    </div>
   );
 }
 
@@ -335,7 +402,15 @@ function PaymentRow({ payment }: { readonly payment: PaymentListItem }) {
 
 export function CustomerCommercialPanel({ tab, data, onNavigate }: CustomerCommercialPanelProps) {
   if (tab === "resumen") {
-    return <SummaryPanel orders={data.orders} onRetry={data.retryOrders} onNavigate={onNavigate} />;
+    return (
+      <SummaryPanel
+        orders={data.orders}
+        insights={data.insights}
+        onRetry={data.retryOrders}
+        onRetryInsights={data.retryInsights}
+        onNavigate={onNavigate}
+      />
+    );
   }
   if (tab === "pedidos") {
     return <OrdersPanel orders={data.orders} onRetry={data.retryOrders} onNavigate={onNavigate} />;

@@ -1750,6 +1750,79 @@ describe("customer routes (Turso)", () => {
     expect(edited.headers.get("etag")).toBe('"2"');
   });
 
+  it("expone insights privados de la ficha con agregados y nota importante", async () => {
+    const { executor, handler, token } = await setup();
+    const create = await handler(
+      request("/api/v1/customers", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "19191919-1919-4191-8191-191919191919",
+        },
+        body: JSON.stringify({ type: "persona", name: "Cliente insights" }),
+      }),
+      authorizedEnv(),
+    );
+    const createBody = (await create.json()) as { customer: { id: string } };
+    const customerId = createBody.customer.id;
+    await executor.execute(
+      `INSERT INTO orders (
+         id, document_number, status, cut_requested, customer_id, customer_name_snapshot,
+         currency, business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
+         tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor, revision,
+         created_by, updated_by, created_at, updated_at
+       ) VALUES ('insights-api-order', 'INS-00001', 'pending', 0, ?, 'Cliente insights',
+                 'USD', '2026-08-20', 200, 0, 0, 0, 0, 200, 0, 200, 1,
+                 'owner', 'owner', '2026-08-20T00:00:00.000Z', '2026-08-20T00:00:00.000Z')`,
+      [customerId],
+    );
+    await executor.execute(
+      `INSERT INTO order_items (
+         id, order_id, sort_order, category_name_snapshot, product_name_snapshot, quantity,
+         listed_unit_price_minor, applied_unit_price_minor, quantity_discount_per_unit_minor,
+         manual_line_discount_minor, gross_minor, quantity_discount_total_minor,
+         manual_line_discount_total_minor, allocated_general_discount_minor, taxable_minor,
+         tax_minor, line_total_minor, is_custom, created_at
+       ) VALUES ('insights-api-item', 'insights-api-order', 0, 'Categoria', 'Producto frecuente',
+                 2, 100, 100, 0, 0, 200, 0, 0, 0, 200, 0, 200, 0,
+                 '2026-08-20T00:00:00.000Z')`,
+    );
+    await executor.execute(
+      `INSERT INTO customer_notes (
+         id, customer_id, text, is_important, revision, created_by, created_at, updated_at, deleted_at
+       ) VALUES ('insights-api-note', ?, 'Confirmar color', 1, 1, 'owner',
+                 '2026-08-20T00:00:00.000Z', '2026-08-20T00:00:00.000Z', NULL)`,
+      [customerId],
+    );
+
+    const response = await handler(
+      request(`/api/v1/customers/${customerId}/insights`, token),
+      authorizedEnv(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      insights: {
+        units_purchased: 2,
+        frequent_products: [
+          { product_name: "Producto frecuente", units_purchased: 2, order_count: 1 },
+        ],
+        important_note: { id: "insights-api-note", text: "Confirmar color" },
+      },
+    });
+
+    const method = await handler(
+      request(`/api/v1/customers/${customerId}/insights`, token, { method: "POST" }),
+      authorizedEnv(),
+    );
+    expect(method.status).toBe(405);
+
+    const missing = await handler(
+      request("/api/v1/customers/missing-customer/insights", token),
+      authorizedEnv(),
+    );
+    expect(missing.status).toBe(404);
+  });
+
   it("rechaza editar una nota desde otro cliente y devuelve 404 para notas ausentes", async () => {
     const { handler, token } = await setup();
     const first = await handler(

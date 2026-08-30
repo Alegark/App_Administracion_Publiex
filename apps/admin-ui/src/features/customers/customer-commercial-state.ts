@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { OrderSummary, PaymentPageResponse, QuoteSummary } from "@publiex/api-contract";
+import type {
+  CustomerInsights,
+  OrderSummary,
+  PaymentPageResponse,
+  QuoteSummary,
+} from "@publiex/api-contract";
 
+import { getCustomerInsights } from "./customers-api";
 import { listOrders } from "../orders/orders-api";
 import { listPayments } from "../payments/payments-api";
 import { listQuotes } from "../quotes/quotes-api";
@@ -14,15 +20,22 @@ export interface CustomerResourceState<T> {
 }
 
 export interface CustomerCommercialData {
+  readonly insights: CustomerResourceState<CustomerInsights>;
   readonly orders: CustomerResourceState<readonly OrderSummary[]>;
   readonly quotes: CustomerResourceState<readonly QuoteSummary[]>;
   readonly payments: CustomerResourceState<PaymentPageResponse>;
   readonly retryOrders: () => void;
+  readonly retryInsights: () => void;
   readonly retryQuotes: () => void;
   readonly retryPayments: () => void;
 }
 
 const EMPTY_ORDERS: readonly OrderSummary[] = [];
+const EMPTY_INSIGHTS: CustomerInsights = {
+  units_purchased: 0,
+  frequent_products: [],
+  important_note: null,
+};
 const EMPTY_QUOTES: readonly QuoteSummary[] = [];
 const EMPTY_PAYMENTS: PaymentPageResponse = {
   payments: [],
@@ -100,6 +113,11 @@ export function useCustomerCommercial(
     invalidate: invalidateOrders,
   } = useCustomerResource<readonly OrderSummary[]>(EMPTY_ORDERS);
   const {
+    state: insightsState,
+    run: runInsights,
+    invalidate: invalidateInsights,
+  } = useCustomerResource<CustomerInsights>(EMPTY_INSIGHTS);
+  const {
     state: quotesState,
     run: runQuotes,
     invalidate: invalidateQuotes,
@@ -113,6 +131,10 @@ export function useCustomerCommercial(
   const loadOrders = useCallback(
     () => runOrders(() => listOrders({ customerId })),
     [customerId, runOrders],
+  );
+  const loadInsights = useCallback(
+    () => runInsights(() => getCustomerInsights(customerId)),
+    [customerId, runInsights],
   );
   const loadQuotes = useCallback(
     () => runQuotes(() => listQuotes({ customerId })),
@@ -135,16 +157,24 @@ export function useCustomerCommercial(
   }, [activeTab, customerId, invalidateQuotes, loadQuotes]);
 
   useEffect(() => {
+    if (activeTab !== "resumen") return;
+    void loadInsights();
+    return () => invalidateInsights();
+  }, [activeTab, customerId, invalidateInsights, loadInsights]);
+
+  useEffect(() => {
     if (activeTab !== "pagos") return;
     void loadPayments();
     return () => invalidatePayments();
   }, [activeTab, customerId, invalidatePayments, loadPayments]);
 
   return {
+    insights: insightsState,
     orders: ordersState,
     quotes: quotesState,
     payments: paymentsState,
     retryOrders: () => void loadOrders(),
+    retryInsights: () => void loadInsights(),
     retryQuotes: () => void loadQuotes(),
     retryPayments: () => void loadPayments(),
   };

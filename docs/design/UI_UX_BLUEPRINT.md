@@ -698,6 +698,11 @@ Desktop: contenido de tab con ancho máximo legible, sin esparcir tres datos por
 - Encabezados claros: Pedido, Total y pago, Estado.
 - Productos frecuentes, unidades compradas y nota importante cuando existan.
 - Ver historial.
+- El bloque de datos destacados mantiene el ancho máximo del panel: métrica de
+  unidades, lista de hasta cinco productos con `unidades · pedidos` y nota
+  importante en amarillo suave cuando exista.
+- En móvil se apila en una columna, envuelve nombres largos y conserva estados
+  de carga/error con reintento accesible.
 
 #### CUS-05 — Tab Pedidos
 

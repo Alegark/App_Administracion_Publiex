@@ -1,9 +1,11 @@
 import {
   CUSTOMERS_ENDPOINT,
   customerEndpoint,
+  customerInsightsEndpoint,
   customerNoteEndpoint,
   customerNotesEndpoint,
   isCustomerListResponse,
+  isCustomerInsightsResponse,
   isCustomerNoteResponse,
   isCustomerNotesResponse,
   isCustomerResponse,
@@ -13,6 +15,7 @@ import type {
   CreateCustomerNoteRequest,
   Customer,
   CustomerListQuery,
+  CustomerInsights,
   CustomerNote,
   CustomerSummary,
   PatchCustomerNoteRequest,
@@ -68,6 +71,18 @@ export async function getCustomer(id: string): Promise<Customer> {
   }
 
   return body.customer;
+}
+
+export async function getCustomerInsights(id: string): Promise<CustomerInsights> {
+  const response = await fetch(customerInsightsEndpoint(id), {
+    headers: { accept: "application/json" },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isCustomerInsightsResponse(body)) {
+    throw new Error("No se pudieron cargar los datos comerciales del cliente.");
+  }
+
+  return body.insights;
 }
 
 export async function createCustomer(input: CreateCustomerRequest): Promise<Customer> {

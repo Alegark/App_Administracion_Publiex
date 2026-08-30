@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Customer, CustomerNote, CustomerSummary } from "@publiex/api-contract";
+import type {
+  Customer,
+  CustomerInsights,
+  CustomerNote,
+  CustomerSummary,
+} from "@publiex/api-contract";
 
 import {
   archiveCustomer,
   createCustomer,
   createCustomerNote,
   getCustomer,
+  getCustomerInsights,
   listCustomerNotes,
   listCustomers,
   updateCustomer,
@@ -59,6 +65,12 @@ const note: CustomerNote = {
   updated_at: "2026-08-17T12:00:00.000Z",
 };
 
+const insights: CustomerInsights = {
+  units_purchased: 7,
+  frequent_products: [{ product_name: "Porta tarjetas", units_purchased: 4, order_count: 2 }],
+  important_note: note,
+};
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function response(body: unknown, ok = true): Response {
@@ -104,6 +116,26 @@ describe("customers API client", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/customers/customer-1", {
       headers: { accept: "application/json" },
     });
+  });
+
+  it("gets customer insights from the private encoded endpoint", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(response({ insights, request_id: "request-insights" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getCustomerInsights("customer / 1")).resolves.toEqual(insights);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/customers/customer%20%2F%201/insights", {
+      headers: { accept: "application/json" },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(response({ insights: { units_purchased: -1 } })),
+    );
+    await expect(getCustomerInsights("customer-1")).rejects.toThrow(
+      "No se pudieron cargar los datos comerciales del cliente.",
+    );
   });
 
   it("creates with the new contact shape and a UUID idempotency key", async () => {

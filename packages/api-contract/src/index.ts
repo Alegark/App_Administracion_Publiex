@@ -305,6 +305,10 @@ export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
 }
 
+export function customerInsightsEndpoint(customerId: string): string {
+  return `${customerEndpoint(customerId)}/insights`;
+}
+
 export function customerNotesEndpoint(customerId: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(customerId)}/notes`;
 }
@@ -445,6 +449,9 @@ export const CUSTOMER_STRING_LIMITS = {
   city: 120,
 } as const;
 export const CUSTOMER_NOTE_TEXT_LIMIT = 4000;
+export const CUSTOMER_INSIGHTS_LIMITS = {
+  frequent_products: 5,
+} as const;
 
 export interface CustomerSummary {
   readonly id: string;
@@ -573,6 +580,26 @@ export interface CustomerNotesResponse {
 
 export interface CustomerNoteResponse {
   readonly note: CustomerNote;
+  readonly request_id: string;
+}
+
+export interface CustomerProductInsight {
+  readonly product_name: string;
+  readonly units_purchased: number;
+  readonly order_count: number;
+}
+
+export interface CustomerInsights {
+  /** Sum of item quantities across all associated orders for this customer. */
+  readonly units_purchased: number;
+  /** Most frequently purchased product snapshots, ordered by units then orders. */
+  readonly frequent_products: readonly CustomerProductInsight[];
+  /** Most recently updated active important note, when one exists. */
+  readonly important_note: CustomerNote | null;
+}
+
+export interface CustomerInsightsResponse {
+  readonly insights: CustomerInsights;
   readonly request_id: string;
 }
 
@@ -3214,6 +3241,46 @@ function isCustomerNote(value: unknown): value is CustomerNote {
     typeof candidate.created_by === "string" &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string"
+  );
+}
+
+function isCustomerProductInsight(value: unknown): value is CustomerProductInsight {
+  if (!value || typeof value !== "object") return false;
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["product_name", "units_purchased", "order_count"]) &&
+    typeof candidate.product_name === "string" &&
+    withinLimit(candidate.product_name, 300) &&
+    isNonNegativeInteger(candidate.units_purchased) &&
+    Number(candidate.units_purchased) > 0 &&
+    isNonNegativeInteger(candidate.order_count) &&
+    Number(candidate.order_count) > 0
+  );
+}
+
+function isCustomerInsights(value: unknown): value is CustomerInsights {
+  if (!value || typeof value !== "object") return false;
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["units_purchased", "frequent_products", "important_note"]) &&
+    isNonNegativeInteger(candidate.units_purchased) &&
+    Array.isArray(candidate.frequent_products) &&
+    candidate.frequent_products.length <= CUSTOMER_INSIGHTS_LIMITS.frequent_products &&
+    candidate.frequent_products.every(isCustomerProductInsight) &&
+    (candidate.important_note === null || isCustomerNote(candidate.important_note))
+  );
+}
+
+export function isCustomerInsightsResponse(value: unknown): value is CustomerInsightsResponse {
+  if (!value || typeof value !== "object") return false;
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["insights", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    isCustomerInsights(candidate.insights)
   );
 }
 
