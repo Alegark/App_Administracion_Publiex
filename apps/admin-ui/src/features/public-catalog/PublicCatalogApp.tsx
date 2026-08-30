@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ImageOff,
   Minus,
   MessageCircle,
@@ -45,7 +48,9 @@ import "./public-catalog.css";
 
 const CART_STORAGE_KEY = "publiex.public-catalog.cart";
 const CURRENCY_STORAGE_KEY = "publiex.public-catalog.currency";
+const COOKIE_CONSENT_KEY = "publiex.public-catalog.cookie-consent";
 const PAGE_SIZE = 24;
+const SWIPE_DISTANCE_PX = 40;
 
 type AsyncStatus = "idle" | "loading" | "ready" | "error";
 
@@ -188,23 +193,13 @@ function CurrencyToggle({
 }
 
 function CatalogHeader({
-  queryInput,
-  cartCount,
   currency,
   rateAvailable,
-  onQueryChange,
-  onSearch,
   onCurrencyChange,
-  onCartOpen,
 }: {
-  readonly queryInput: string;
-  readonly cartCount: number;
   readonly currency: PublicCatalogCurrency;
   readonly rateAvailable: boolean;
-  readonly onQueryChange: (value: string) => void;
-  readonly onSearch: (event: FormEvent<HTMLFormElement>) => void;
   readonly onCurrencyChange: (currency: PublicCatalogCurrency) => void;
-  readonly onCartOpen: () => void;
 }) {
   return (
     <header className="public-catalog__header">
@@ -215,37 +210,57 @@ function CatalogHeader({
           aria-label="Publiex, inicio del catálogo"
         >
           <img src={logoUrl} alt="Publiex Maracaibo" />
+          <span className="public-catalog__brand-copy">
+            <strong>Publiex</strong>
+            <small>Maracaibo</small>
+          </span>
         </a>
-        <form className="public-catalog__search" onSubmit={onSearch} role="search">
-          <Search size={19} aria-hidden="true" />
-          <input
-            type="search"
-            value={queryInput}
-            onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Buscar productos"
-            aria-label="Buscar productos"
-          />
-          <button type="submit">Buscar</button>
-        </form>
         <div className="public-catalog__header-actions">
           <CurrencyToggle
             currency={currency}
             rateAvailable={rateAvailable}
             onChange={onCurrencyChange}
           />
-          <button
-            type="button"
-            className="public-catalog__cart-button"
-            aria-label={`Abrir carrito, ${cartCount} productos`}
-            onClick={onCartOpen}
-          >
-            <ShoppingBag size={19} aria-hidden="true" />
-            <span>Carrito</span>
-            {cartCount > 0 ? <strong>{cartCount}</strong> : null}
-          </button>
         </div>
       </div>
     </header>
+  );
+}
+
+function CatalogToolbar({
+  queryInput,
+  categories,
+  activeCategory,
+  onQueryChange,
+  onSearch,
+  onCategoryChange,
+}: {
+  readonly queryInput: string;
+  readonly categories: readonly { id: string; name: string; slug: string }[];
+  readonly activeCategory: string | undefined;
+  readonly onQueryChange: (value: string) => void;
+  readonly onSearch: (event: FormEvent<HTMLFormElement>) => void;
+  readonly onCategoryChange: (slug: string | undefined) => void;
+}) {
+  return (
+    <section className="public-catalog__toolbar" aria-label="Buscar y filtrar productos">
+      <form className="public-catalog__search" onSubmit={onSearch} role="search">
+        <Search size={19} aria-hidden="true" />
+        <input
+          type="search"
+          value={queryInput}
+          onChange={(event) => onQueryChange(event.target.value)}
+          placeholder="Buscar producto, categoría o palabra clave"
+          aria-label="Buscar productos"
+        />
+        <button type="submit">Buscar</button>
+      </form>
+      <CategoryNav
+        categories={categories}
+        activeCategory={activeCategory}
+        onChange={onCategoryChange}
+      />
+    </section>
   );
 }
 
@@ -280,6 +295,154 @@ function CategoryNav({
         </button>
       ))}
     </nav>
+  );
+}
+
+type CatalogPromotion = {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly imageUrl: string | null;
+  readonly productSlug?: string;
+};
+
+function CatalogPromotionCarousel({
+  products,
+  onOpen,
+}: {
+  readonly products: readonly CatalogProductSummary[];
+  readonly onOpen: (slug: string) => void;
+}) {
+  const promotions = useMemo<readonly CatalogPromotion[]>(() => {
+    const productPromotions = products
+      .filter((product) => Boolean(product.cover_image_url))
+      .slice(0, 3)
+      .map((product) => ({
+        id: product.id,
+        title: product.name,
+        subtitle: `${product.category_name} · ${availabilityLabel(product.web_available_quantity)}`,
+        imageUrl: product.cover_image_url,
+        productSlug: product.slug,
+      }));
+    return productPromotions.length > 0
+      ? productPromotions
+      : [
+          {
+            id: "publiex-intro",
+            title: "Soluciones en acrílico hechas para tu negocio",
+            subtitle: "Explora el catálogo, elige una presentación y prepara tu consulta.",
+            imageUrl: null,
+          },
+        ];
+  }, [products]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  useEffect(() => {
+    setActiveIndex((current) => Math.min(current, Math.max(0, promotions.length - 1)));
+  }, [promotions.length]);
+
+  useEffect(() => {
+    if (promotions.length < 2 || isPaused || reducedMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % promotions.length);
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [isPaused, promotions.length, reducedMotion]);
+
+  const move = (delta: number) => {
+    setActiveIndex((current) => (current + delta + promotions.length) % promotions.length);
+  };
+
+  const activePromotion = promotions[activeIndex] ?? promotions[0];
+  if (!activePromotion) return null;
+
+  return (
+    <section
+      className="public-catalog__promotions"
+      aria-label="Promociones y productos destacados"
+      aria-roledescription="carrusel"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocusCapture={() => setIsPaused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsPaused(false);
+      }}
+      onTouchStart={(event) => {
+        touchStartX.current = event.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(event) => {
+        if (touchStartX.current === null) return;
+        const distance =
+          (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(distance) < SWIPE_DISTANCE_PX || promotions.length < 2) return;
+        move(distance < 0 ? 1 : -1);
+      }}
+    >
+      <div className="public-catalog__promotion-frame">
+        {activePromotion.imageUrl ? (
+          <img
+            src={activePromotion.imageUrl}
+            alt={`Producto destacado: ${activePromotion.title}`}
+            className="public-catalog__promotion-image"
+            draggable={false}
+            decoding="async"
+          />
+        ) : null}
+        <div className="public-catalog__promotion-overlay" aria-live="polite">
+          <span className="public-catalog__eyebrow">Publiex Maracaibo</span>
+          <h1 id="public-catalog-title">{activePromotion.title}</h1>
+          <p>{activePromotion.subtitle}</p>
+          {activePromotion.productSlug ? (
+            <button
+              type="button"
+              className="public-catalog__promotion-link"
+              onClick={() => onOpen(activePromotion.productSlug ?? "")}
+            >
+              Ver producto
+              <ArrowLeft size={16} aria-hidden="true" className="is-forward" />
+            </button>
+          ) : null}
+        </div>
+        {promotions.length > 1 ? (
+          <>
+            <button
+              type="button"
+              className="public-catalog__carousel-control public-catalog__carousel-control--prev"
+              aria-label="Promoción anterior"
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="public-catalog__carousel-control public-catalog__carousel-control--next"
+              aria-label="Promoción siguiente"
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            <div className="public-catalog__carousel-dots" aria-label="Seleccionar promoción">
+              {promotions.map((promotion, index) => (
+                <button
+                  key={promotion.id}
+                  type="button"
+                  aria-label={`Mostrar promoción ${index + 1}`}
+                  aria-current={index === activeIndex ? "true" : undefined}
+                  className={index === activeIndex ? "is-active" : ""}
+                  onClick={() => setActiveIndex(index)}
+                />
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -383,16 +546,41 @@ function ProductDetailView({
 }) {
   const [variantId, setVariantId] = useState<string | null>(product.variants[0]?.id ?? null);
   const [quantity, setQuantity] = useState(1);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(
+    product.images.find((image) => image.is_cover)?.id ?? product.images[0]?.id ?? null,
+  );
+  const [viewerOpen, setViewerOpen] = useState(false);
   const variant = product.variants.find((candidate) => candidate.id === variantId) ?? null;
   const unitPrice = variant?.price_minor_usd ?? product.base_price_minor_usd;
   const discount = activeCatalogDiscount(product.quantity_discounts, quantity);
   const lineTotal = Math.max(0, unitPrice - (discount?.amount_off_minor_usd ?? 0)) * quantity;
-  const cover = product.images.find((image) => image.is_cover) ?? product.images[0];
+  const cover =
+    product.images.find((image) => image.id === selectedImageId) ??
+    product.images.find((image) => image.is_cover) ??
+    product.images[0];
 
   useEffect(() => {
     setVariantId(product.variants[0]?.id ?? null);
     setQuantity(1);
-  }, [product.id, product.variants]);
+    setSelectedImageId(
+      product.images.find((image) => image.is_cover)?.id ?? product.images[0]?.id ?? null,
+    );
+    setViewerOpen(false);
+  }, [product.id, product.images, product.variants]);
+
+  useEffect(() => {
+    if (!viewerOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setViewerOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [viewerOpen]);
 
   return (
     <section className="public-catalog__detail" aria-labelledby="public-product-title">
@@ -410,9 +598,27 @@ function ProductDetailView({
           {product.images.length > 1 ? (
             <div className="public-catalog__thumbnail-row" aria-label="Imágenes del producto">
               {product.images.map((image) => (
-                <ProductImage key={image.id} image={image} productName={product.name} />
+                <button
+                  key={image.id}
+                  type="button"
+                  className={image.id === cover?.id ? "is-active" : ""}
+                  aria-label={`Ver imagen ${image.position + 1} de ${product.name}`}
+                  aria-pressed={image.id === cover?.id}
+                  onClick={() => setSelectedImageId(image.id)}
+                >
+                  <ProductImage image={image} productName={product.name} />
+                </button>
               ))}
             </div>
+          ) : null}
+          {cover?.url ? (
+            <button
+              type="button"
+              className="public-catalog__gallery-viewer-trigger"
+              onClick={() => setViewerOpen(true)}
+            >
+              Ampliar imagen
+            </button>
           ) : null}
         </div>
         <div className="public-catalog__detail-copy">
@@ -540,6 +746,27 @@ function ProductDetailView({
           </div>
         </div>
       </div>
+      {viewerOpen && cover?.url ? (
+        <div
+          className="public-catalog__image-viewer"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Imagen ampliada de ${product.name}`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setViewerOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            className="public-catalog__image-viewer-close"
+            aria-label="Cerrar imagen ampliada"
+            onClick={() => setViewerOpen(false)}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+          <img src={cover.url} alt={imageAlt(cover, product.name)} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -551,6 +778,7 @@ function CartPanel({
   onClose,
   onChangeQuantity,
   onRemove,
+  onClear,
   onWhatsApp,
 }: {
   readonly items: readonly PublicCartItem[];
@@ -559,6 +787,7 @@ function CartPanel({
   readonly onClose: () => void;
   readonly onChangeQuantity: (key: string, quantity: number) => void;
   readonly onRemove: (key: string) => void;
+  readonly onClear: () => void;
   readonly onWhatsApp: () => void;
 }) {
   const total = cartTotal(items);
@@ -579,16 +808,23 @@ function CartPanel({
         <div className="public-catalog__cart-head">
           <div>
             <span className="public-catalog__eyebrow">Tu selección</span>
-            <h2 id="public-cart-title">Carrito</h2>
+            <h2 id="public-cart-title">Carrito ({items.length})</h2>
           </div>
-          <button
-            type="button"
-            className="public-catalog__icon-button"
-            aria-label="Cerrar carrito"
-            onClick={onClose}
-          >
-            <X size={19} aria-hidden="true" />
-          </button>
+          <div className="public-catalog__cart-head-actions">
+            {items.length > 0 ? (
+              <button type="button" className="public-catalog__text-button" onClick={onClear}>
+                Vaciar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="public-catalog__icon-button"
+              aria-label="Cerrar carrito"
+              onClick={onClose}
+            >
+              <X size={19} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         {items.length === 0 ? (
           <div className="public-catalog__empty-state">
@@ -677,9 +913,94 @@ function LoadingGrid() {
 function PublicFooter() {
   return (
     <footer className="public-catalog__footer">
-      <span>Publiex Maracaibo</span>
-      <span>Fabricación y soluciones en acrílico</span>
+      <div>
+        <strong>Publiex Maracaibo</strong>
+        <span>Soluciones en acrílico para tu negocio.</span>
+      </div>
+      <div>
+        <span>© {new Date().getFullYear()} Publiex Maracaibo.</span>
+        <span>Fabricación y soluciones en acrílico</span>
+      </div>
     </footer>
+  );
+}
+
+function FloatingCartButton({
+  count,
+  onOpen,
+}: {
+  readonly count: number;
+  readonly onOpen: () => void;
+}) {
+  const [showFeedback, setShowFeedback] = useState(false);
+  const previousCount = useRef(count);
+
+  useEffect(() => {
+    if (count > previousCount.current) {
+      setShowFeedback(true);
+      const timer = window.setTimeout(() => setShowFeedback(false), 2_200);
+      previousCount.current = count;
+      return () => window.clearTimeout(timer);
+    }
+    previousCount.current = count;
+    return undefined;
+  }, [count]);
+
+  return (
+    <div className="public-catalog__floating-cart">
+      {showFeedback ? (
+        <div className="public-catalog__cart-feedback" role="status">
+          <Check size={16} aria-hidden="true" />
+          Producto agregado al carrito
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="public-catalog__floating-cart-button"
+        aria-label={count > 0 ? `Abrir carrito, ${count} productos` : "Abrir carrito vacío"}
+        onClick={onOpen}
+      >
+        <ShoppingBag size={22} aria-hidden="true" />
+        {count > 0 ? <strong>{count > 99 ? "99+" : count}</strong> : null}
+      </button>
+    </div>
+  );
+}
+
+function CookieConsent() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    try {
+      setVisible(window.localStorage.getItem(COOKIE_CONSENT_KEY) !== "accepted");
+    } catch {
+      setVisible(true);
+    }
+  }, []);
+
+  if (!visible) return null;
+  return (
+    <aside className="public-catalog__cookie" role="dialog" aria-label="Aviso de cookies">
+      <strong>Usamos cookies técnicas</strong>
+      <p>
+        Guardamos tus preferencias y el carrito en este dispositivo para que puedas continuar tu
+        consulta.
+      </p>
+      <button
+        type="button"
+        className="public-catalog__primary-button"
+        onClick={() => {
+          try {
+            window.localStorage.setItem(COOKIE_CONSENT_KEY, "accepted");
+          } catch {
+            // El aviso se puede cerrar aunque el almacenamiento esté bloqueado.
+          }
+          setVisible(false);
+        }}
+      >
+        Entendido
+      </button>
+    </aside>
   );
 }
 
@@ -823,11 +1144,16 @@ export function PublicCatalogApp() {
 
   useEffect(() => {
     if (!cartOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setCartOpen(false);
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [cartOpen]);
 
   const cartCount = useMemo(() => cart.reduce((total, item) => total + item.quantity, 0), [cart]);
@@ -936,16 +1262,15 @@ export function PublicCatalogApp() {
 
     return (
       <>
-        <section className="public-catalog__hero" aria-labelledby="public-catalog-title">
-          <div>
-            <span className="public-catalog__eyebrow">Publiex Maracaibo</span>
-            <h1 id="public-catalog-title">Soluciones en acrílico hechas para tu negocio</h1>
-            <p>Explora productos, elige una presentación y prepara tu consulta en pocos pasos.</p>
-          </div>
-          <div className="public-catalog__hero-mark" aria-hidden="true">
-            <img src={logoUrl} alt="" />
-          </div>
-        </section>
+        <CatalogPromotionCarousel products={products} onOpen={navigateProduct} />
+        <CatalogToolbar
+          queryInput={queryInput}
+          categories={categories}
+          activeCategory={activeCategory}
+          onQueryChange={setQueryInput}
+          onSearch={submitSearch}
+          onCategoryChange={handleCategoryChange}
+        />
         {categoriesStatus === "error" ? (
           <div className="public-catalog__inline-error" role="alert">
             {categoriesError}
@@ -954,11 +1279,6 @@ export function PublicCatalogApp() {
             </button>
           </div>
         ) : null}
-        <CategoryNav
-          categories={categories}
-          activeCategory={activeCategory}
-          onChange={handleCategoryChange}
-        />
         <section className="public-catalog__listing" aria-labelledby="public-products-title">
           <div className="public-catalog__section-head">
             <div>
@@ -1036,14 +1356,9 @@ export function PublicCatalogApp() {
   return (
     <div className="public-catalog">
       <CatalogHeader
-        queryInput={queryInput}
-        cartCount={cartCount}
         currency={currency}
         rateAvailable={rate !== null}
-        onQueryChange={setQueryInput}
-        onSearch={submitSearch}
         onCurrencyChange={setCurrency}
-        onCartOpen={() => setCartOpen(true)}
       />
       <main className="public-catalog__main">{renderMain()}</main>
       <PublicFooter />
@@ -1062,9 +1377,12 @@ export function PublicCatalogApp() {
             )
           }
           onRemove={(key) => setCart((current) => current.filter((item) => item.key !== key))}
+          onClear={() => setCart([])}
           onWhatsApp={() => openWhatsApp(cart)}
         />
       ) : null}
+      {!cartOpen ? <FloatingCartButton count={cartCount} onOpen={() => setCartOpen(true)} /> : null}
+      <CookieConsent />
     </div>
   );
 }
