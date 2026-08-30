@@ -1,13 +1,16 @@
 import {
+  CATALOG_BANNERS_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
+  isCatalogBannerListResponse,
   isCatalogCategoryListResponse,
   isCatalogExchangeRateResponse,
   isCatalogProductListResponse,
   isCatalogProductResponse,
 } from "@publiex/api-contract";
 import type {
+  CatalogBanner,
   CatalogCategory,
   CatalogExchangeRate,
   CatalogProductDetail,
@@ -26,6 +29,14 @@ export interface PublicCatalogProductPage {
   readonly total: number;
   readonly limit: number;
   readonly offset: number;
+}
+
+export async function listPublicCatalogBanners(): Promise<readonly CatalogBanner[]> {
+  const body = await request(CATALOG_BANNERS_ENDPOINT, "No se pudieron cargar las promociones.");
+  if (!isCatalogBannerListResponse(body)) {
+    throw new PublicCatalogRequestError("La respuesta de promociones no es válida.", 502);
+  }
+  return body.banners;
 }
 
 export class PublicCatalogRequestError extends Error {

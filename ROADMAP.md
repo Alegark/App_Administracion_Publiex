@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-29, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -234,6 +234,13 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   y portadas públicas cuando existen; la integración de banners administrables y
   media R2 queda pendiente. Evidencia en
   `docs/verification/2026-08-29-pub-a3-catalog-public-parity-local.md`.
+- [x] Corte local PUB-A4 verificado el 2026-08-30: el Worker expone
+  `GET /api/v1/catalog/banners` con allowlist pública y filtra banners por
+  actividad, eliminación lógica, producto visible y categoría activa. `/catalog`
+  consume la ruta, conserva CTA seguros y vuelve al carrusel anterior si el
+  endpoint falla o no tiene datos. No crea ni conecta R2, no toca `/`, no cambia
+  la web actual y no se despliega. Evidencia en
+  `docs/verification/2026-08-30-pub-a4-public-banners-local.md`.
 - [x] Corte local F6-A Dashboard verificado el 2026-08-26: contrato estricto,
   consultas server-side agregadas desde Turso, ventas diarias completas,
   pedidos pendientes, alertas explicables, actividad y oportunidades. Admin UI
@@ -753,7 +760,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Local: consultas privadas y preview de las cuatro categorías; filtros de período y categoría; CSV/XLSX reales y salida de impresión para guardar como PDF | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Local: SET-A1–SET-A4 conectan empresa, documentos, backup, recordatorios, métodos/cuentas de pago y preferencia de exportes a endpoints privados, con validación, conflictos, auditoría y UI responsive; Access muestra la identidad y ofrece cierre de sesión; integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
-| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` aislado con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública y mantiene el fallback de media. Las imágenes administrables siguen pendientes de R2 y no conecta la web actual | Lee Turso/R2 mediante API pública controlada, integra la UI pública con imágenes y conserva la web actual hasta cutover aprobado |
+| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` aislado con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Las imágenes administrables siguen pendientes de R2 y no conecta la web actual | Lee Turso/R2 mediante API pública controlada, integra la UI pública con imágenes y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
 
@@ -880,6 +887,13 @@ Reglas de cierre transversal:
     banners administrables, media R2, despliegue y cutover siguen fuera de
     alcance. Evidencia:
     `docs/verification/2026-08-29-pub-a3-catalog-public-parity-local.md`.
+21. **PUB-A4, banners públicos desde metadatos locales:** se añadió
+    `GET /api/v1/catalog/banners` con allowlist, enlaces seguros y filtros que
+    impiden publicar banners enlazados a productos ocultos o categorías inactivas.
+    `/catalog` usa los banners como carrusel y conserva el fallback cuando el
+    endpoint no está disponible. R2, URLs firmadas, despliegue y cutover siguen
+    fuera de alcance. Evidencia:
+    `docs/verification/2026-08-30-pub-a4-public-banners-local.md`.
 
 No marcar campañas, informes ni migración masiva como operativos mientras no
 existan persistencia, verificación extremo a extremo y los gates de su fase.
@@ -974,8 +988,8 @@ Storage de rollback.
 - Access sigue protegiendo el panel de staging; no se relaja producción.
 - Clientes, Productos, Cotizaciones, Pedidos, Pagos, Marketing, Página web,
   Informes y Configuración cargan sin errores de esquema.
-- `/catalog` consume PUB-A1/PUB-A2/PUB-A3 y conserva placeholders mientras R2 no esté
-  integrado; este corte no publica todavía la web definitiva.
+- `/catalog` consume PUB-A1/PUB-A2/PUB-A3/PUB-A4 y conserva placeholders mientras
+  R2 no esté integrado; este corte no publica todavía la web definitiva.
 - Existe rollback probado o ejecutable para Worker y Turso staging.
 
 **Fuera de alcance:** crear R2, copiar Storage, activar proveedor de correo,
@@ -1090,8 +1104,8 @@ Cloudflare habilite R2; MKT-A4d es el corte online independiente para proveedor
 y envío controlado. Ninguno se inicia automáticamente: bucket/binding, proveedor,
 secretos, envío, staging o producción requieren una aprobación nueva y explícita,
 además de un smoke controlado. Si R2 sigue bloqueado, solo puede seleccionarse
-otro corte local con contrato cerrado (por ejemplo, PUB-A4) después de aprobar su
-alcance exacto.
+otro corte local con contrato cerrado, distinto de los cortes públicos ya cerrados,
+después de aprobar su alcance exacto.
 MKT-A4c ya cerró localmente el registro privado de consentimiento y la
 preparación idempotente del outbox sin envío; MKT-A5 añadió las plantillas
 reutilizables sin interpolación ni envío y MKT-A6 añadió el resumen local del

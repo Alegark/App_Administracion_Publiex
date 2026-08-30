@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  CatalogBanner,
   CatalogProductDetail,
   CatalogProductImage,
   CatalogProductSummary,
@@ -25,6 +26,7 @@ import logoUrl from "../../assets/logo-publiex.png";
 import {
   getPublicCatalogProduct,
   getPublicCatalogRate,
+  listPublicCatalogBanners,
   listPublicCatalogCategories,
   listPublicCatalogProducts,
   PublicCatalogRequestError,
@@ -304,16 +306,37 @@ type CatalogPromotion = {
   readonly subtitle: string;
   readonly imageUrl: string | null;
   readonly productSlug?: string;
+  readonly linkUrl?: string;
 };
 
 function CatalogPromotionCarousel({
+  banners,
   products,
   onOpen,
 }: {
+  readonly banners: readonly CatalogBanner[];
   readonly products: readonly CatalogProductSummary[];
   readonly onOpen: (slug: string) => void;
 }) {
   const promotions = useMemo<readonly CatalogPromotion[]>(() => {
+    const productsBySlug = new Map(products.map((product) => [product.slug, product]));
+    const bannerPromotions = banners.map((banner) => {
+      const product = banner.product_slug ? productsBySlug.get(banner.product_slug) : undefined;
+      return {
+        id: `banner:${banner.id}`,
+        title: banner.title,
+        subtitle:
+          banner.subtitle?.trim() ||
+          (product
+            ? `${product.category_name} · ${availabilityLabel(product.web_available_quantity)}`
+            : "Descubre nuestras soluciones para tu negocio."),
+        imageUrl: banner.image_url ?? product?.cover_image_url ?? null,
+        productSlug: banner.product_slug ?? undefined,
+        linkUrl: banner.link_url ?? undefined,
+      } satisfies CatalogPromotion;
+    });
+    if (bannerPromotions.length > 0) return bannerPromotions;
+
     const productPromotions = products
       .filter((product) => Boolean(product.cover_image_url))
       .slice(0, 3)
@@ -334,7 +357,7 @@ function CatalogPromotionCarousel({
             imageUrl: null,
           },
         ];
-  }, [products]);
+  }, [banners, products]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -407,6 +430,16 @@ function CatalogPromotionCarousel({
               Ver producto
               <ArrowLeft size={16} aria-hidden="true" className="is-forward" />
             </button>
+          ) : activePromotion.linkUrl ? (
+            <a
+              className="public-catalog__promotion-link"
+              href={activePromotion.linkUrl}
+              target={activePromotion.linkUrl.startsWith("/") ? undefined : "_blank"}
+              rel={activePromotion.linkUrl.startsWith("/") ? undefined : "noreferrer"}
+            >
+              Conocer más
+              <ArrowLeft size={16} aria-hidden="true" className="is-forward" />
+            </a>
           ) : null}
         </div>
         {promotions.length > 1 ? (
@@ -1007,6 +1040,7 @@ function CookieConsent() {
 export function PublicCatalogApp() {
   const [currency, setCurrency] = useState<PublicCatalogCurrency>(readStoredCurrency);
   const [rate, setRate] = useState<number | null>(null);
+  const [banners, setBanners] = useState<readonly CatalogBanner[]>([]);
   const [categories, setCategories] = useState<
     readonly { id: string; name: string; slug: string }[]
   >([]);
@@ -1069,6 +1103,16 @@ export function PublicCatalogApp() {
       })
       .catch(() => {
         if (!cancelled) setRate(null);
+      });
+    void listPublicCatalogBanners()
+      .then((value) => {
+        if (cancelled) return;
+        setBanners(value);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBanners([]);
+        }
       });
     return () => {
       cancelled = true;
@@ -1262,7 +1306,7 @@ export function PublicCatalogApp() {
 
     return (
       <>
-        <CatalogPromotionCarousel products={products} onOpen={navigateProduct} />
+        <CatalogPromotionCarousel banners={banners} products={products} onOpen={navigateProduct} />
         <CatalogToolbar
           queryInput={queryInput}
           categories={categories}

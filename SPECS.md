@@ -1413,6 +1413,33 @@ Este corte está verificado solo en local con SQLite en memoria para pruebas. No
 conecta la web pública actual, no crea recursos R2, no despliega a staging o
 producción y no cambia el contrato de carrito o de cutover.
 
+## PUB-A4 — Banners públicos desde metadatos administrables (local)
+
+La superficie pública puede leer los banners activos que administra el panel
+privado sin exponer datos internos ni depender todavía de R2:
+
+- `GET /api/v1/catalog/banners` no acepta parámetros de consulta y devuelve como
+  máximo 50 banners activos y no eliminados, ordenados por `position` e `id`;
+- un banner genérico se publica sin producto; uno vinculado solo se publica si
+  el producto está activo, visible en la web y pertenece a una categoría activa;
+- la allowlist contiene `id`, `title`, `subtitle`, `product_slug`,
+  `product_name`, `link_url`, `position` e `image_url`;
+- `product_id`, `media_id`, claves/URLs R2, revisiones, auditoría y cualquier
+  campo de administración quedan fuera de la respuesta;
+- `link_url` solo admite rutas relativas seguras o HTTPS; `image_url` permanece
+  en `null` hasta que exista una política de entrega R2 controlada.
+
+En `/catalog`, los banners válidos sustituyen el carrusel de promoción y sus
+CTA llevan al detalle del producto o a un enlace seguro. Si la ruta no está
+disponible, falla o no devuelve banners, la UI conserva el carrusel de marca y
+portadas públicas anterior para mantener compatibilidad con Workers antiguos.
+El endpoint sigue siendo anónimo y de solo lectura; el Worker continúa siendo
+el único componente que consulta Turso.
+
+Este corte está verificado solo en local con datos sintéticos. No crea buckets,
+bindings, URLs firmadas ni objetos R2, no conecta la web pública actual, no
+despliega y no cambia el cutover.
+
 ---
 
 # 27. Imágenes, banners y documentos en R2

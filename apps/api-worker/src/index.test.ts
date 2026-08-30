@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
+  CATALOG_BANNERS_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
@@ -278,6 +279,14 @@ describe("catálogo público", () => {
               ('catalog-discount-old', 'catalog-product', 1, 20, 100, 0)`,
     );
     await executor.execute(
+      `INSERT INTO banners (
+         id, title, subtitle, product_id, media_id, link_url, position,
+         is_active, revision, created_at, updated_at, created_by, updated_by, deleted_at
+       ) VALUES
+         ('catalog-banner', 'Soluciones para tu negocio', 'Hecho a tu medida', 'catalog-product', NULL, '/catalog/producto/hablador', 0, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL),
+         ('catalog-hidden-banner', 'No publicar', NULL, 'catalog-hidden', NULL, NULL, 1, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL)`,
+    );
+    await executor.execute(
       `INSERT INTO exchange_rates (id, ves_minor_per_usd, source, effective_at, revision, created_at, created_by, is_current)
        VALUES ('catalog-rate', 10050, 'BCV', '2026-08-28T00:00:00.000Z', 1, '2026-08-28T00:00:00.000Z', 'owner', 1)`,
     );
@@ -296,6 +305,19 @@ describe("catálogo público", () => {
     expect(categories.status).toBe(200);
     expect(await categories.json()).toMatchObject({
       categories: [{ id: "catalog-category", name: "Carteleras", slug: "carteleras" }],
+    });
+
+    const banners = await handler(new Request(`https://publiex.test${CATALOG_BANNERS_ENDPOINT}`));
+    expect(banners.status).toBe(200);
+    expect(await banners.json()).toMatchObject({
+      banners: [
+        {
+          id: "catalog-banner",
+          title: "Soluciones para tu negocio",
+          product_slug: "hablador",
+          image_url: null,
+        },
+      ],
     });
 
     const products = await handler(

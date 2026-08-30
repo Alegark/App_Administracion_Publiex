@@ -4,6 +4,7 @@ export const CATALOG_ENDPOINT = "/api/v1/catalog" as const;
 export const CATALOG_CATEGORIES_ENDPOINT = `${CATALOG_ENDPOINT}/categories` as const;
 export const CATALOG_PRODUCTS_ENDPOINT = `${CATALOG_ENDPOINT}/products` as const;
 export const CATALOG_EXCHANGE_RATE_ENDPOINT = `${CATALOG_ENDPOINT}/exchange-rate` as const;
+export const CATALOG_BANNERS_ENDPOINT = `${CATALOG_ENDPOINT}/banners` as const;
 
 export const CATALOG_LIMITS = {
   query: 100,
@@ -20,6 +21,19 @@ export interface CatalogCategory {
   readonly id: string;
   readonly name: string;
   readonly slug: string;
+}
+
+/** Public banner metadata; internal ids, revisions and R2 keys are omitted. */
+export interface CatalogBanner {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string | null;
+  readonly product_slug: string | null;
+  readonly product_name: string | null;
+  readonly link_url: string | null;
+  readonly position: number;
+  /** Null until a controlled R2 public URL is configured. */
+  readonly image_url: string | null;
 }
 
 export interface CatalogProductSummary {
@@ -95,6 +109,11 @@ export interface CatalogCategoryListResponse {
   readonly request_id: string;
 }
 
+export interface CatalogBannerListResponse {
+  readonly banners: readonly CatalogBanner[];
+  readonly request_id: string;
+}
+
 export interface CatalogProductListResponse {
   readonly products: readonly CatalogProductSummary[];
   readonly total: number;
@@ -161,6 +180,45 @@ function category(value: unknown): value is CatalogCategory {
     text(candidate.name, 200) &&
     text(candidate.slug, 200) &&
     normalizeCategorySlug(candidate.slug) === candidate.slug,
+  );
+}
+
+function publicLink(value: unknown): value is string | null {
+  if (value === null) return true;
+  if (!text(value, CATALOG_LIMITS.max_url)) return false;
+  const candidate = value.trim();
+  if (candidate.startsWith("/") && !candidate.startsWith("//")) return true;
+  try {
+    return new URL(candidate).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function banner(value: unknown): value is CatalogBanner {
+  const candidate = record(value);
+  return Boolean(
+    candidate &&
+    hasOnlyKeys(candidate, [
+      "id",
+      "title",
+      "subtitle",
+      "product_slug",
+      "product_name",
+      "link_url",
+      "position",
+      "image_url",
+    ]) &&
+    text(candidate.id, 200) &&
+    text(candidate.title, 160) &&
+    nullableText(candidate.subtitle, 300) &&
+    (candidate.product_slug === null ||
+      (text(candidate.product_slug, 200) &&
+        normalizeProductSlug(candidate.product_slug) === candidate.product_slug)) &&
+    nullableText(candidate.product_name, 200) &&
+    publicLink(candidate.link_url) &&
+    safeInteger(candidate.position) &&
+    (candidate.image_url === null || text(candidate.image_url, CATALOG_LIMITS.max_url)),
   );
 }
 
@@ -349,6 +407,18 @@ export function isCatalogCategoryListResponse(
     Array.isArray(candidate.categories) &&
     candidate.categories.length <= CATALOG_LIMITS.max_collection &&
     candidate.categories.every(category) &&
+    text(candidate.request_id, 200),
+  );
+}
+
+export function isCatalogBannerListResponse(value: unknown): value is CatalogBannerListResponse {
+  const candidate = record(value);
+  return Boolean(
+    candidate &&
+    hasOnlyKeys(candidate, ["banners", "request_id"]) &&
+    Array.isArray(candidate.banners) &&
+    candidate.banners.length <= CATALOG_LIMITS.max_collection &&
+    candidate.banners.every(banner) &&
     text(candidate.request_id, 200),
   );
 }

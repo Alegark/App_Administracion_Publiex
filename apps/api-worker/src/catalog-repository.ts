@@ -1,6 +1,7 @@
 import {
   normalizeProductKeyword,
   normalizeProductSlug,
+  type CatalogBanner,
   type CatalogCategory,
   type CatalogExchangeRate,
   type CatalogProductDetail,
@@ -54,6 +55,20 @@ function leadTimeBasis(row: SqlRow): CatalogProductDetail["lead_time_basis"] {
 
 function rowToCategory(row: SqlRow): CatalogCategory {
   return { id: text(row, "id"), name: text(row, "name"), slug: text(row, "slug") };
+}
+
+function rowToBanner(row: SqlRow): CatalogBanner {
+  const position = integer(row, "position");
+  return {
+    id: text(row, "id"),
+    title: text(row, "title"),
+    subtitle: nullableText(row, "subtitle"),
+    product_slug: nullableText(row, "product_slug"),
+    product_name: nullableText(row, "product_name"),
+    link_url: nullableText(row, "link_url"),
+    position,
+    image_url: null,
+  };
 }
 
 function rowToSummary(row: SqlRow): CatalogProductSummary {
@@ -119,6 +134,25 @@ export class CatalogRepository {
         ORDER BY name COLLATE NOCASE ASC, id ASC`,
     );
     return result.rows.map(rowToCategory);
+  }
+
+  async listBanners(): Promise<readonly CatalogBanner[]> {
+    const result = await this.executor.execute(
+      `SELECT b.id, b.title, b.subtitle, p.slug AS product_slug,
+              p.name AS product_name, b.link_url, b.position
+         FROM banners b
+         LEFT JOIN products p ON p.id = b.product_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE b.deleted_at IS NULL
+          AND b.is_active = 1
+          AND (
+            b.product_id IS NULL OR
+            (p.is_active = 1 AND p.is_web_visible = 1 AND c.is_active = 1)
+          )
+        ORDER BY b.position ASC, b.id ASC
+        LIMIT 50`,
+    );
+    return result.rows.map(rowToBanner);
   }
 
   async listProducts(query: CatalogProductListQuery): Promise<{

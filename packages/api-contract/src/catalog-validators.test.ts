@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CATALOG_BANNERS_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
+  isCatalogBannerListResponse,
   isCatalogCategoryListResponse,
   isCatalogExchangeRateResponse,
   isCatalogProductListResponse,
@@ -28,11 +30,23 @@ const product = {
   cover_image_url: null,
 };
 
+const banner = {
+  id: "banner-1",
+  title: "Soluciones para tu negocio",
+  subtitle: "Hecho a tu medida",
+  product_slug: "hablador",
+  product_name: "Hablador",
+  link_url: "/catalog/producto/hablador",
+  position: 0,
+  image_url: null,
+};
+
 describe("catalog public contracts", () => {
   it("expone endpoints publicos y valida listados seguros", () => {
     expect(CATALOG_CATEGORIES_ENDPOINT).toBe("/api/v1/catalog/categories");
     expect(CATALOG_PRODUCTS_ENDPOINT).toBe("/api/v1/catalog/products");
     expect(CATALOG_EXCHANGE_RATE_ENDPOINT).toBe("/api/v1/catalog/exchange-rate");
+    expect(CATALOG_BANNERS_ENDPOINT).toBe("/api/v1/catalog/banners");
 
     expect(
       isCatalogCategoryListResponse({
@@ -55,6 +69,13 @@ describe("catalog public contracts", () => {
         total: 1,
         limit: 24,
         offset: 0,
+        request_id: "request-1",
+      }),
+    ).toBe(false);
+    expect(isCatalogBannerListResponse({ banners: [banner], request_id: "request-1" })).toBe(true);
+    expect(
+      isCatalogBannerListResponse({
+        banners: [{ ...banner, media_id: "internal-media" }],
         request_id: "request-1",
       }),
     ).toBe(false);
@@ -105,5 +126,11 @@ describe("catalog public contracts", () => {
     expect(parseCatalogProductListQuery(new URLSearchParams("is_active=true"))).toBeUndefined();
     expect(parseCatalogProductListQuery(new URLSearchParams("limit=51"))).toBeUndefined();
     expect(parseCatalogProductListQuery(new URLSearchParams("category=!!!"))).toBeUndefined();
+    expect(
+      isCatalogBannerListResponse({
+        banners: [{ ...banner, link_url: "http://inseguro.example" }],
+        request_id: "request-1",
+      }),
+    ).toBe(false);
   });
 });

@@ -75,8 +75,10 @@ import {
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
+  CATALOG_BANNERS_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
+  isCatalogBannerListResponse,
   isCatalogCategoryListResponse,
   isCatalogExchangeRateResponse,
   isCatalogProductListResponse,
@@ -470,6 +472,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
     const isCatalogRoute =
       url.pathname === CATALOG_CATEGORIES_ENDPOINT ||
+      url.pathname === CATALOG_BANNERS_ENDPOINT ||
       url.pathname === CATALOG_PRODUCTS_ENDPOINT ||
       url.pathname.startsWith(`${CATALOG_PRODUCTS_ENDPOINT}/`) ||
       url.pathname === CATALOG_EXCHANGE_RATE_ENDPOINT;
@@ -492,6 +495,29 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       const repository = new CatalogRepository(executor);
+      if (url.pathname === CATALOG_BANNERS_ENDPOINT) {
+        if ([...url.searchParams.keys()].length > 0) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de banners no son validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const body = { banners: await repository.listBanners(), request_id: requestId };
+          if (!isCatalogBannerListResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar las promociones públicas.",
+            requestId,
+            503,
+          );
+        }
+      }
+
       if (url.pathname === CATALOG_CATEGORIES_ENDPOINT) {
         if ([...url.searchParams.keys()].length > 0) {
           return errorResponse(

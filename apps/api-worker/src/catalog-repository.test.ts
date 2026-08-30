@@ -87,6 +87,17 @@ describe("CatalogRepository", () => {
               ('discount-inactive', 'product-visible', 1, 20, 100, 0)`,
     );
     await executor.execute(
+      `INSERT INTO banners (
+         id, title, subtitle, product_id, media_id, link_url, position,
+         is_active, revision, created_at, updated_at, created_by, updated_by, deleted_at
+       ) VALUES
+         ('banner-product', 'Producto destacado', 'Consulta disponibilidad', 'product-visible', NULL, '/catalog/producto/hablador', 0, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL),
+         ('banner-generic', 'Promoción general', NULL, NULL, NULL, 'https://publiex.example/promocion', 1, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL),
+         ('banner-hidden-product', 'No publicar', NULL, 'product-hidden', NULL, NULL, 2, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL),
+         ('banner-inactive', 'Inactivo', NULL, NULL, NULL, NULL, 3, 0, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', NULL),
+         ('banner-deleted', 'Eliminado', NULL, NULL, NULL, NULL, 4, 1, 1, '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z', 'owner', 'owner', '2026-08-28T01:00:00.000Z')`,
+    );
+    await executor.execute(
       `INSERT INTO media_objects (
          id, r2_key, bucket_scope, mime_type, size_bytes, width, height,
          checksum_sha256, original_filename, status, created_by, created_at, updated_at, deleted_at
@@ -123,6 +134,33 @@ describe("CatalogRepository", () => {
         },
       ],
     });
+  });
+
+  it("lista únicamente banners activos con productos publicados", async () => {
+    const { repository } = await setup();
+
+    await expect(repository.listBanners()).resolves.toEqual([
+      {
+        id: "banner-product",
+        title: "Producto destacado",
+        subtitle: "Consulta disponibilidad",
+        product_slug: "hablador",
+        product_name: "Hablador",
+        link_url: "/catalog/producto/hablador",
+        position: 0,
+        image_url: null,
+      },
+      {
+        id: "banner-generic",
+        title: "Promoción general",
+        subtitle: null,
+        product_slug: null,
+        product_name: null,
+        link_url: "https://publiex.example/promocion",
+        position: 1,
+        image_url: null,
+      },
+    ]);
   });
 
   it("filtra por slug/categoria y busca keywords sin exponer productos privados", async () => {

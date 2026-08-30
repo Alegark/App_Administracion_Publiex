@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPublicCatalogProduct,
   getPublicCatalogRate,
+  listPublicCatalogBanners,
   listPublicCatalogCategories,
   listPublicCatalogProducts,
 } from "./public-catalog-api";
@@ -22,6 +23,17 @@ const productSummary = {
   lead_time_note: "Entrega",
   variant_count: 1,
   cover_image_url: null,
+} as const;
+
+const banner = {
+  id: "banner-1",
+  title: "Soluciones para tu negocio",
+  subtitle: "Hecho a tu medida",
+  product_slug: "hablador",
+  product_name: "Hablador",
+  link_url: "/catalog/producto/hablador",
+  position: 0,
+  image_url: null,
 } as const;
 
 const productDetail = {
@@ -127,6 +139,19 @@ describe("public-catalog-api", () => {
       ves_minor_per_usd: 10050,
       effective_at: "2026-08-28T00:00:00.000Z",
     });
+  });
+
+  it("lee promociones públicas sin exponer metadatos administrativos", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toBe("/api/v1/catalog/banners");
+      return new Response(JSON.stringify({ banners: [banner], request_id: "request-banner" }), {
+        status: 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listPublicCatalogBanners()).resolves.toEqual([banner]);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("expone errores seguros para HTTP, contrato inválido y desconexión", async () => {
