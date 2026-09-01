@@ -8,6 +8,10 @@ Modificada parcialmente el 2026-09-01 por
 corte verificado tienen autorización permanente. Los límites sobre despliegue,
 servicios, datos, infraestructura y secretos permanecen vigentes.
 
+La operación Git mecánica posterior al cierre técnico puede ejecutarse con Luna
+`medium`; Luna `max` sigue siendo obligatoria para implementar, revisar,
+corregir y verificar código.
+
 ## Decisión
 
 La implementación continúa exclusivamente dentro de Codex. GPT-5.6 Luna con
@@ -37,6 +41,9 @@ y cualquier operación externa autorizada.
   aceptación, verificación, riesgos, rollback y fuera de alcance cerrados.
 - La aprobación de código local no autoriza operaciones remotas salvo el cierre
   Git expresamente acotado por la decisión 0013.
+- Luna `medium` no reabre el corte durante el cierre Git: ante conflictos,
+  checks fallidos, divergencia o cambios no aprobados devuelve el trabajo a Luna
+  `max`.
 
 ## Rollback
 
