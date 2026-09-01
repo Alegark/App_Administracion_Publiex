@@ -149,6 +149,9 @@ describe("ReceiptPreview", () => {
     expect(html).toContain("2");
     expect(html).toContain("$12.50");
     expect(html).toContain("$24.00");
+    expect(html).toContain("Descargar PDF");
     expect(html).toContain("Imprimir / PDF");
+    expect(html).not.toContain("Guardar en documentos");
+    expect(html).not.toContain("Documentos guardados");
   });
 });

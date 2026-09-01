@@ -27,13 +27,6 @@ vi.mock("../orders/orders-api", () => ({
   },
 }));
 
-vi.mock("../documents/document-files-api", () => ({
-  listDocumentFiles: vi.fn().mockResolvedValue([]),
-  uploadDocumentPdf: vi.fn(),
-  deleteDocumentFile: vi.fn(),
-  documentFileContentUrl: vi.fn(() => "/api/v1/documents/quote/quote-1/files/file-1/content"),
-}));
-
 afterEach(() => vi.unstubAllGlobals());
 const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -292,7 +285,9 @@ describe("QuoteCloseDialog", () => {
 
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
     expect(container.textContent).toContain("Presupuesto");
-    expect(container.textContent).toContain("Exportar PDF");
+    expect(container.textContent).toContain("Descargar PDF");
+    expect(container.textContent).not.toContain("Guardar en documentos");
+    expect(container.textContent).not.toContain("Documentos guardados");
 
     await act(async () => root.unmount());
     container.remove();
