@@ -1,46 +1,200 @@
+.payments-filters {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.payments-filters__currency {
+  max-width: 340px;
+}
+
+.payments-filters__fields {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) repeat(2, minmax(150px, 0.8fr)) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.payments-filters__actions {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+  min-height: 40px;
+}
+
+.payments-filters__actions .publiex-button {
+  white-space: nowrap;
+}
+
+.payments-filters__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.payments-list-panel {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.payments-list-panel__head {
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+
+.payments-list-panel__head h2,
+.payments-list-panel__head p {
+  margin: 0;
+}
+
+.payments-list-panel__head p {
+  margin-top: 3px;
+  font-size: 0.82rem;
+}
+
 .payments-list__row {
   grid-template-columns:
-    110px 90px minmax(0, 1.4fr) 100px 150px
-    minmax(120px, 0.6fr);
+    minmax(135px, 1fr) minmax(110px, 0.85fr) minmax(165px, 1.25fr)
+    minmax(120px, 0.9fr) minmax(128px, 0.85fr);
+  gap: var(--space-3);
 }
 
-.data-list__head.payments-list__row > span:last-child {
+.payments-list__row > * {
+  min-width: 0;
+}
+
+.payments-list__row > .data-row__cell,
+.payments-list__row > .data-row__main {
+  overflow-wrap: anywhere;
+}
+
+.data-list__head.payments-list__row > span:nth-child(4),
+.payments-list__money {
   text-align: right;
 }
 
-.data-list__head.payments-list__row > span:nth-child(4) {
-  text-align: right;
+.payments-list__money strong {
+  color: var(--brand-blue);
+  font-size: 0.95rem;
 }
 
-.payments-list__row > .data-row__cell:nth-child(4) {
-  text-align: right;
+.payments-list__row > .data-row__actions {
+  justify-self: end;
+}
+
+.payments-list__row > .data-row__main:nth-child(3) strong {
+  font-size: 0.92rem;
+}
+
+.payments-list {
+  display: grid;
+}
+
+.payments-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.payments-pagination .publiex-button {
+  min-width: 104px;
+}
+
+.payments-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-3);
+  min-height: 180px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.payments-state h2,
+.payments-state p {
+  margin: 0;
+}
+
+.payments-state h2 {
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.payments-state--error p {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 @media (max-width: 1100px) {
-  .payments-list__row.data-list__head,
-  .data-list__head.payments-list__row {
+  .payments-filters__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .payments-filters__fields .publiex-field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .payments-filters__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .payments-list__row.data-list__head {
     display: none;
   }
 
   .payments-list__row {
-    grid-template-columns: 1fr !important;
-    gap: var(--space-2);
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
     padding: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface);
   }
 
-  .payments-list__row .data-row__actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
+  .payments-list {
+    gap: var(--space-3);
+  }
+
+  .payments-list__row > .data-row__main,
+  .payments-list__row > .data-row__cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    text-align: right;
+  }
+
+  .payments-list__row > .data-row__main::before,
+  .payments-list__row > .data-row__cell::before {
+    flex: none;
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
   }
 
   .payments-list__row > .data-row__main:first-child {
-    display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
+    text-align: left;
+  }
+
+  .payments-list__row > .data-row__main:first-child::before {
+    display: none;
   }
 
   .payments-list__row > .data-row__main:first-child strong {
@@ -51,17 +205,101 @@
     margin-left: auto;
   }
 
-  .payments-list__row > .data-row__cell {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
+  .payments-list__row > .payments-list__money {
+    text-align: right;
+  }
+}
+
+@media (max-width: 800px) {
+  .payments-filters {
+    padding: var(--space-3);
   }
 
+  .payments-filters__currency {
+    max-width: none;
+  }
+
+  .payments-filters__fields {
+    grid-template-columns: 1fr;
+  }
+
+  .payments-filters__fields .publiex-field:first-child,
+  .payments-filters__actions {
+    grid-column: auto;
+  }
+
+  .payments-filters__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .payments-filters__actions .publiex-button {
+    min-height: 44px;
+  }
+
+  .payments-pagination {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .payments-pagination > span {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+  }
+
+  .payments-pagination .publiex-button {
+    min-height: 44px;
+  }
+
+  .payments-pagination .publiex-button:last-child {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 420px) {
+  .payments-list-panel {
+    padding-inline: var(--space-3);
+  }
+
+  .payments-list-panel__head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .payments-list-panel__head .publiex-badge {
+    justify-self: start;
+  }
+
+  .payments-list__row {
+    padding: var(--space-3);
+  }
+
+  .payments-list__row > .data-row__main,
+  .payments-list__row > .data-row__cell {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+    text-align: left;
+  }
+
+  .payments-list__row > .data-row__main::before,
   .payments-list__row > .data-row__cell::before {
-    content: attr(data-label);
-    color: var(--text-muted);
-    font-size: 0.8rem;
-    font-weight: 600;
+    font-size: 0.68rem;
+  }
+
+  .payments-list__row > .data-row__main:first-child {
+    align-items: flex-start;
+    flex-direction: row;
+  }
+
+  .payments-list__row > .data-row__main:first-child .data-row__hint {
+    margin-left: 0;
+    text-align: right;
+  }
+
+  .payments-list__row > .payments-list__money {
+    align-items: flex-start;
+    text-align: left;
   }
 }

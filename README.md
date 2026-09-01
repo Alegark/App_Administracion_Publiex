@@ -1,14 +1,17 @@
 # Publiex Administrativo — visión V1
 
-> Última actualización arquitectónica: 2026-08-13.  
+> Última actualización: 2026-08-31.
 > El dueño aprobó sustituir la arquitectura local-first por una aplicación web
 > online. `SPECS.md` contiene el contrato completo y `ROADMAP.md` el orden de
 > transición.
 
 ## Estado actual
 
-- Existe un prototipo React del administrativo y un scaffold histórico
-  Tauri/Rust/SQLite. Ninguno es todavía la aplicación funcional definitiva.
+- Existe una aplicación React + Worker/API en desarrollo y un scaffold histórico
+  Tauri/Rust/SQLite. Los módulos cerrados del corte local ya consumen contratos,
+  repositorios y estados persistidos; el scaffold histórico solo sirve como
+  evidencia y rollback técnico, y la presencia del código local no equivale a
+  que el bundle remoto esté promovido.
 - El scaffold local, su SQLite de staging y los crates Rust se conservan como
   evidencia y posible rollback técnico; quedan congelados y fuera del objetivo
   V1 mientras no exista una decisión nueva.
@@ -18,28 +21,51 @@
   rollback hasta que el nuevo sistema esté completo, validado y aprobado.
 - El catálogo XLSX y los snapshots de Supabase ya fueron analizados. Consultar
   `docs/data/PRODUCT_CATALOG_MODEL.md` y los informes de `docs/spikes/`.
-- No se han creado todavía recursos de Cloudflare ni Turso productivo desde este
-  repositorio.
+- El Worker de staging `publiex-admin` está desplegado en la cuenta personal y
+  protegido por Cloudflare Access OTP. El preflight remoto del 2026-08-31
+  confirmó que Turso staging v2 y el bucket privado
+  `publiex-admin-staging-private` están disponibles, y que el binding
+  `MEDIA_BUCKET` con alcance `staging-private` pasa el dry-run. El build actual
+  se promovió el 2026-08-31 como versión
+  `f9b8f550-f701-4d3b-955a-1a0ad259f0f2`; la versión anterior
+  `e7cb5b69-49f4-4a12-8873-f5defa1088b8` queda como rollback. El smoke
+  autenticado comprobó la portada privada, el fallback y el modal propio de
+  eliminación con un fixture sintético que fue retirado después. La carga
+  multipart mediante el selector real del navegador y el ciclo completo de
+  banners/R2 siguen pendientes; ver
+  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`. No se han
+  creado recursos de producción desde este repo.
+- El árbol local ya contiene el primer corte parcial de clientes conectado al
+  Worker/Turso. El estado exacto, sus faltantes y la diferencia local/staging se
+  mantienen únicamente en `ROADMAP.md`.
+- El QA manual del prototipo está en
+  `docs/verification/2026-08-15-qa-walkthrough.md`; allí se registran los
+  botones muertos, pantallas ausentes y problemas responsive encontrados.
 
 ## Decisión arquitectónica vigente
 
-Publiex será una aplicación web responsive y dependiente de Internet:
+Publiex tendrá dos aplicaciones web responsive y dependientes de Internet:
 
 ```text
-Navegador / PWA
-      |
-      v
-Workers Static Assets + Worker/API
-      |                    |
-      v                    v
-Turso Cloud             Cloudflare R2
-datos operativos        imágenes, banners y documentos
+Clientes                                Equipo Publiex
+   |                                         |
+   v                                         v
+Web pública + Worker público          Administrativo + Worker privado
+www.publiexmaracaibo.com              admin.publiexmaracaibo.com
+   |                                         |
+   +------------------+----------------------+
+                      |
+               Turso Cloud + R2
 ```
 
-- **Workers Static Assets:** interfaz administrativa servida en el mismo origen
-  que el Worker/API.
-- **Cloudflare Worker:** API, autenticación, autorización, validaciones,
-  acceso a Turso y operaciones privadas de R2.
+- **Dos despliegues:** web pública y administrativo tienen frontend, Worker,
+  dominio, configuración y pipeline independientes.
+- **Mismo origen por aplicación:** cada frontend se sirve junto a su propio
+  Worker/API; público y administrativo no comparten origen ni bundle.
+- **Worker público:** solo expone lectura allowlisted del catálogo y no contiene
+  rutas administrativas.
+- **Worker administrativo:** aplica Access, autorización, validaciones, acceso a
+  Turso y operaciones privadas de R2.
 - **Turso Cloud:** única base operativa de V1, incluidos los datos privados.
 - **Cloudflare R2:** binarios de productos, banners y documentos; Turso guarda
   únicamente metadatos y claves de objeto.
@@ -63,13 +89,16 @@ Se usarán dos entornos estrictamente separados:
 
 Reglas:
 
-- staging usa una URL temporal `*.workers.dev`, bucket y base
-  separados;
+- staging usa dos URLs temporales `*.workers.dev`, una por aplicación, además de
+  bucket y base separados de producción;
 - producción se recrea desde Git y configuración versionada, no se improvisa
   copiando opciones del dashboard;
+- la web pública se publica en `www.publiexmaracaibo.com` y el administrativo
+  en `admin.publiexmaracaibo.com`;
+- Cloudflare Access protege únicamente el origen administrativo;
 - secretos y tokens se crean de nuevo en cada cuenta y nunca entran al repo;
-- el repositorio puede desplegar staging mediante Wrangler y reservar Workers
-  Builds/integración Git para producción;
+- cada repositorio despliega su staging mediante Wrangler y reserva su propio
+  Workers Build/integración Git para producción;
 - los objetos R2 se copian con herramienta S3-compatible/rclone y se validan
   mediante conteos, tamaño y SHA-256;
 - DNS, dominio, certificados y analíticas se configuran nuevamente en la cuenta
@@ -157,13 +186,15 @@ metadatos; no depende del nombre físico del archivo.
 V1 mantiene repositorios coordinados:
 
 ```text
-App_Administracion_Publiex  # especificación, prototipo administrativo y transición
-CatalogoPubliex             # web pública actual y baseline de migración
+App_Administracion_Publiex  # panel privado, Worker administrativo y contratos
+CatalogoPubliex             # web pública y Worker público de catálogo
 ```
 
-La decisión de unirlos o redefinir su propiedad se toma después del spike de
-arquitectura Cloudflare. Hasta entonces no mover código entre repositorios sin
-propuesta y aprobación específicas.
+La separación es una decisión aprobada: no se unen los bundles ni los pipelines.
+La ruta `/catalog` de este repositorio es transitoria y se extrae o adapta a
+`CatalogoPubliex` antes del cutover. Los contratos se coordinan, pero cualquier
+movimiento de código conserva propuesta, revisión y aprobación específicas. Ver
+`docs/decisions/0011-separated-public-admin-deployments.md`.
 
 ## Verificación disponible
 
@@ -177,17 +208,27 @@ pnpm format:check
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm check
 ```
+
+El último `pnpm.cmd check` completo fue aprobado localmente el 2026-08-31 con
+675 pruebas del workspace y 2 del manifest (677 comprobaciones), estructura,
+lint, formato, TypeScript, builds, Wrangler dry-run y escaneo del bundle. Los
+detalles verificables y la diferencia entre local, staging y producción viven
+en `ROADMAP.md` y `docs/verification/`; este README no sustituye ese estado.
 
 Los comandos Rust continúan disponibles únicamente para verificar el trabajo
 histórico congelado; ya no constituyen el gate de la arquitectura V1 online.
 
-## Lectura para el siguiente agente
+## Para contribuir
 
-1. Leer `AGENTS.md`.
-2. Leer `SPECS.md` para arquitectura, seguridad y reglas funcionales.
-3. Leer `STYLE.md` y `docs/design/` antes de cambiar UI.
-4. Seguir `ROADMAP.md`; no ejecutar una tarea histórica de SQLite/Tauri.
-5. Consultar `docs/spikes/current-publiex-audit.md` y
-   `docs/spikes/current-supabase-inventory.md` antes de tocar la web o los datos.
-6. No crear `PROJECT_CONTEXT.md`, `CONVERSATION_CONTEXT.md` ni `SPEC.md`.
+Leer primero `AGENTS.md` y el siguiente corte de `ROADMAP.md`. `AGENTS.md`
+indica qué sección adicional cargar según el tipo de tarea; no es necesario
+leer todos los documentos ni todo el historial. No crear `PROJECT_CONTEXT.md`,
+`CONVERSATION_CONTEXT.md` ni `SPEC.md`.
+
+Cada corte parte de `main` en una rama corta `codex/<id>-<slug>` y no está
+terminado hasta pasar sus gates, quedar commiteado, subido y presentado mediante
+pull request. El flujo completo y sus límites están en
+`docs/decisions/0013-git-delivery-workflow.md`; versionar o integrar código no
+autoriza un despliegue ni cambios en servicios externos.

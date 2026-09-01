@@ -10,7 +10,13 @@
 
 ## 1. Objetivo
 
-Crear y aprobar externamente todo el proyecto visual de Publiex Administrativo y el catálogo público coordinado. La aplicación de diseño debe entregar un sistema coherente, navegable y responsive que luego pueda implementarse como React web/PWA sin volver a decidir composiciones, alineaciones o jerarquías pantalla por pantalla.
+Crear y aprobar externamente todo el proyecto visual de Publiex Administrativo
+y el catálogo público coordinado como **dos aplicaciones independientes**. El
+administrativo y la web comparten marca y contratos, pero no shell, autenticación,
+origen, bundle ni pipeline. La aplicación de diseño debe entregar un sistema
+coherente, navegable y responsive que luego pueda implementarse como React
+web/PWA sin volver a decidir composiciones, alineaciones o jerarquías pantalla
+por pantalla.
 
 El diseño debe realizarse por lotes pequeños. Ningún lote nuevo comienza hasta que el anterior cumple su gate de aprobación. La herramienta no debe generar las 70 pantallas simultáneamente porque eso suele producir componentes inconsistentes, omisiones y responsive improvisado.
 
@@ -602,15 +608,15 @@ Centro → Ventas → período/comparaciones → preview → exportar.
 
 - integración conectada/desconectada/error;
 - sesiones activas y revocación;
-- QR y dispositivos;
+- identidad Access, expiración, cierre y sesión revocada;
 - backup en progreso/éxito/error;
 - restauración con confirmación;
 - sin conexión y publicación en curso.
 
 ### Prototipos
 
-1. Configuración → ver sesiones → revisar dispositivo → revocar sesión.
-2. Backups → crear → listar → restaurar → confirmación.
+1. Configuración → ver sesiones → revisar acceso → revocar/cerrar sesión.
+2. Backups Turso/R2 → crear/exportar → listar → restaurar aislado → validar → confirmar.
 3. Email → configurar → envío de prueba.
 
 ### Gate 12
@@ -620,6 +626,7 @@ Centro → Ventas → período/comparaciones → preview → exportar.
 - Acciones peligrosas tienen confirmación clara.
 - Moneda principal no aparece en Configuración.
 - Credenciales nunca se representan como texto expuesto.
+- No aparecen servidor LAN, QR de pairing, SQLite operativo ni sync local.
 
 ---
 
@@ -730,6 +737,7 @@ Conectar estos flujos en la página `10_Prototype`:
 | Página web | `apps/admin-ui/src/features/web` |
 | Informes | `apps/admin-ui/src/features/reports` |
 | Configuración | `apps/admin-ui/src/features/settings` |
+| Catálogo público | repositorio `Alegark/CatalogoPubliex`; `/catalog` en `admin-ui` es transitorio |
 
 No copiar código exportado directamente sobre el repositorio. Primero comparar estructura, accesibilidad, dependencias y compatibilidad con React web/PWA. El diseño aprobado es la autoridad visual; la arquitectura del repositorio sigue siendo la autoridad técnica.
 

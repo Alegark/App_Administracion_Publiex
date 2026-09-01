@@ -1,11 +1,9 @@
 # SPECS.md — Publiex Administrativo
 
 > **Estado:** Baseline técnica/funcional V1 online  
-> **Fecha:** 2026-08-13  
+> **Última revisión:** 2026-08-28
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
-> **Orquestador previsto:** GPT-5.6 Sol. Otros modelos pueden implementar componentes aislados.  
 > **Documento visual complementario:** `STYLE.md`.
-> **Referencia metodológica opcional para agentes:** `https://github.com/addyosmani/agent-skills` (ver sección 49).
 
 ---
 
@@ -22,12 +20,11 @@
 9. Dinero, descuentos, numeración y snapshots históricos son reglas críticas.
 10. Antes de tocar el sitio público existente, auditar el repositorio actual de Publiex.
 
-### Prioridad documental
+### Autoridad
 
-1. `SPECS.md`
-2. `STYLE.md`
-3. Código actual de Publiex, como referencia para migración/reutilización
-4. Plantillas PDF existentes
+La jerarquía documental y el protocolo de lectura mínima están definidos una
+sola vez en `AGENTS.md`. Este archivo no define estado, orden de ejecución ni
+metodología de agentes; contiene requisitos estables del producto.
 
 ---
 
@@ -111,8 +108,30 @@ V1 no crea pedidos automáticamente desde WhatsApp. El registro es manual y debe
 ### Web pública
 
 - Sigue siendo la experiencia para clientes.
-- El administrativo y el catálogo comparten contratos, identidad y datos autorizados.
+- El administrativo y el catálogo comparten contratos, identidad de marca y datos
+  autorizados; no comparten sesiones, credenciales ni políticas de acceso.
 - El panel `/admin` antiguo se retira solo después del cutover aprobado.
+
+### Separación de superficies y despliegues
+
+La web pública y el administrativo son aplicaciones independientes. Cada una
+tiene su propio frontend, Worker/API en el mismo origen, hostname, configuración
+y pipeline de despliegue:
+
+- web pública: repositorio `Alegark/CatalogoPubliex`, Worker lógico
+  `publiex-web-{environment}` y producción en
+  `https://www.publiexmaracaibo.com`;
+- administrativo: repositorio `App_Administracion_Publiex`, Worker lógico
+  `publiex-admin-{environment}` y producción en
+  `https://admin.publiexmaracaibo.com`.
+
+"Mismo origen" se aplica dentro de cada aplicación; no autoriza compartir un
+bundle, origen o política de acceso entre ambas. Cloudflare Access protege el
+administrativo completo. La web pública permanece anónima y consume únicamente
+la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden coordinar Turso y
+R2 dentro del mismo entorno, pero mantienen secretos, bindings, telemetría y
+deploys separados. La decisión y su plan de cutover están en
+`docs/decisions/0011-separated-public-admin-deployments.md`.
 
 ## 3.2 Flujo de confianza
 
@@ -143,6 +162,36 @@ conflictos offline. Si la conectividad falla:
 - permitir reintento explícito e idempotente;
 - mantener accesible contenido estático cacheado sin confundirlo con datos vigentes.
 
+## 3.4 Contrato uniforme de errores
+
+Toda respuesta de error JSON del Worker conserva la forma:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Los parametros no son validos.",
+    "request_id": "...",
+    "issues": [
+      { "field": "month", "rule": "format", "message": "Usa AAAA-MM." }
+    ]
+  }
+}
+```
+
+- `code` pertenece a la allowlist de `ApiErrorCode`.
+- `message` es seguro para mostrar al administrador y está limitado a 240
+  caracteres; nunca incluye SQL, tokens, cabeceras ni PII innecesaria.
+- `request_id` permite correlacionar el fallo con logs sin enviar el cuerpo de
+  la solicitud.
+- `issues` es opcional y solo aparece en `VALIDATION_ERROR`; cada incidencia
+  identifica un `field`, una `rule` (`required`, `format`, `range`, `length`,
+  `unsupported` o `conflict`) y un mensaje accionable. Se limita a 20 entradas.
+- Los consumidores deben tolerar que `issues` no exista y no deben inferir un
+  guardado exitoso a partir de una respuesta de error.
+- El Worker filtra y acota las incidencias antes de serializarlas; las rutas no
+  exponen detalles internos del repositorio.
+
 # 4. Escritorio, tablet y móvil por web
 
 ## 4.1 Una aplicación responsive
@@ -165,7 +214,10 @@ No crear aplicación móvil nativa ni servidor LAN. La misma aplicación web usa
 
 - `staging`: cuenta personal, datos ficticios o sanitizados y URLs temporales.
 - `production`: cuenta empresarial Publiex, datos reales, secretos nuevos y dominio final.
-- Cada entorno tiene Worker, proyecto, Turso y bucket R2 independientes.
+- Cada entorno tiene un Worker público y otro administrativo, con assets,
+  configuración, credenciales y URLs independientes. Dentro del entorno ambos
+  coordinan el Turso autoritativo y los buckets R2 aprobados; staging y
+  producción nunca comparten bases, buckets o secretos.
 - La infraestructura debe recrearse desde configuración versionada; los secretos no se exportan.
 
 ---
@@ -375,7 +427,8 @@ Campos recomendados:
 - document_type;
 - document_number;
 - phone;
-- whatsapp_phone;
+- whatsapp_available;
+- whatsapp_phone (legacy, solo lectura/compatibilidad);
 - email;
 - address;
 - city;
@@ -383,6 +436,22 @@ Campos recomendados:
 - updated_at.
 
 La creación rápida debe pedir lo mínimo.
+
+Regla canónica de contacto V1:
+
+- `phone` es el único teléfono nuevo y se persiste normalizado en formato
+  E.164;
+- `whatsapp_available` expresa la declaración operativa de que ese teléfono se
+  usa en WhatsApp;
+- `whatsapp_phone` queda como campo legacy de lectura/compatibilidad y no se
+  duplica ni se escribe en altas o ediciones nuevas;
+- V1 no verifica que una cuenta exista en WhatsApp: la acción solo construye el
+  enlace manual aprobado cuando hay teléfono válido y disponibilidad declarada.
+
+El archivo masivo de contactos del dueño será un corte posterior, únicamente
+cuando la aplicación esté terminada. Deberá incluir preview, normalización,
+deduplicación, reporte de excepciones y confirmación explícita antes de escribir;
+no puede sobrescribir datos silenciosamente ni forma parte del corte actual.
 
 Ficha calculada:
 
@@ -395,6 +464,88 @@ Ficha calculada:
 - notas;
 - notas importantes;
 - actividad reciente.
+
+### CUS-A1 — Resumen operativo de la lista (local)
+
+La lista privada de clientes expone un resumen calculado server-side junto con
+los campos básicos de identificación. Cada `CustomerSummary` incluye:
+
+- `order_count`: cantidad de pedidos asociados al cliente;
+- `total_spend_minor`: suma histórica de `orders.total_minor` en centésimos de
+  USD;
+- `balance_minor`: suma de saldos pendientes en centésimos de USD;
+- `last_purchase_date`: la última `business_date` de sus pedidos o `null` si no
+  tiene pedidos.
+
+El Worker agrega estas métricas desde `orders` por `customer_id` y solo lista
+clientes no archivados. La respuesta de resumen no incluye dirección, ciudad,
+notas ni otros datos privados de la ficha. Los valores monetarios permanecen en
+enteros y la UI los presenta con la moneda activa; cero se muestra como
+`Sin saldo` en la columna correspondiente. Las pestañas `Con saldo` y
+`+6 meses sin comprar` usan esos mismos campos y conservan el estado vacío
+cuando no hay coincidencias.
+
+Este corte está verificado únicamente en local con datos sintéticos y sin
+migración nueva: no cambia la ficha de detalle, no crea una base local, no
+despliega a staging ni modifica la web pública.
+
+### CUS-A2 — Filtros avanzados de la lista (local)
+
+La lista privada permite combinar filtros server-side sin alterar el resumen de
+la ficha ni exponer datos privados. La consulta admite:
+
+- `balance=positive` para clientes cuyo saldo agregado sea mayor que cero;
+- `inactive_months=3|6|12`, calculado con la fecha UTC del Worker;
+- `inactive_before=AAAA-MM-DD` para un corte de inactividad personalizado;
+- `min_spend_minor` en centésimos de USD y `min_orders` como enteros no
+  negativos.
+
+Todos los filtros presentes se combinan con `AND`. Las pestañas `Con saldo` y
+`+6 meses sin comprar` usan los mismos parámetros; un filtro avanzado de
+inactividad sustituye el umbral de seis meses de la pestaña. Un cliente sin
+pedidos tiene `last_purchase_date = null` y se considera inactivo para estos
+filtros. `inactive_months` y `inactive_before` son mutuamente excluyentes.
+
+El parser rechaza parámetros desconocidos o duplicados, fechas imposibles,
+umbrales fuera de rango y valores monetarios no enteros. Los valores se
+normalizan antes de llegar al repositorio y los archivados quedan excluidos.
+La UI presenta chips con estado seleccionado, campos de umbral y fecha solo
+cuando corresponde; no usa `<select>` nativo para este conjunto de filtros.
+En móvil los controles se apilan y los botones conservan un objetivo táctil de
+44 px como mínimo.
+
+Este corte conserva el límite/paginación existentes y no persiste preferencias
+de filtros, no añade exportes ni migraciones y está verificado únicamente en
+local con datos sintéticos. Staging, producción, la web pública y el archivo
+masivo de contactos permanecen fuera de alcance.
+
+### CUS-A3 — Insights calculados de la ficha (local)
+
+La pestaña `Resumen` consulta `GET /api/v1/customers/:id/insights` mediante
+Access y muestra datos derivados de relaciones históricas sin permitir
+escrituras ni exponer credenciales. La respuesta cerrada contiene:
+
+- `units_purchased`: suma entera y no negativa de `order_items.quantity` de
+  los pedidos asociados al cliente;
+- `frequent_products`: hasta cinco nombres de producto de los snapshots de
+  pedido, ordenados por unidades descendentes, pedidos descendentes y nombre
+  estable; cada elemento incluye `product_name`, `units_purchased` y
+  `order_count`;
+- `important_note`: la nota activa marcada como importante y actualizada más
+  recientemente, o `null`.
+
+El Worker calcula los agregados server-side desde `orders`, `order_items` y
+`customer_notes`; no crea una tabla ni duplica datos. Los pedidos sin líneas
+devuelven cero y una lista vacía. Las notas archivadas no se consideran. La
+respuesta es privada y allowlisted, y el cliente rechaza formas o números
+fuera de contrato.
+
+La UI conserva estados de carga, error con reintento y vacío; el resumen
+presenta las unidades, una lista compacta de productos frecuentes y la nota
+importante solo cuando existe. El bloque se reorganiza a una columna en móvil
+sin scroll horizontal. Este corte está verificado únicamente en local con
+datos sintéticos; staging, producción, R2 y la web pública permanecen fuera de
+alcance.
 
 ### Venta/pedido sin cliente registrado
 
@@ -410,7 +561,8 @@ Cotización sí debe tener al menos un contacto/datos identificables.
 
 ## 10.1 Administración
 
-Toda administración de productos/categorías pasa al administrativo local.
+Toda administración de productos/categorías pasa a la aplicación web
+administrativa. No se administra desde la web pública.
 
 La página pública deja de ser lugar principal para:
 
@@ -461,7 +613,11 @@ Preservar al migrar:
 
 No hay slugs duplicados ni relaciones huérfanas en el XLSX.
 
-El código actual confirma variantes, especificaciones, precios gratuitos, descuentos fijos por unidad, categorías, keywords, imágenes y disponibilidad. Todavía deben confirmarse policies/functions de Supabase, defaults de publicación, uso exacto de keywords y storage.
+El código actual confirma variantes, especificaciones, precios gratuitos,
+descuentos fijos por unidad, categorías, keywords, imágenes y disponibilidad.
+El inventario Supabase/storage está en
+`docs/spikes/current-supabase-inventory.md`; continúan abiertos únicamente los
+defaults de importación/publicación y las excepciones listadas en la sección 48.
 
 ## 10.3 Tamaños y variantes
 
@@ -822,6 +978,39 @@ Debe incluir:
 
 Plantilla final de recibo: `TODO/DECISION` si no existe referencia definitiva.
 
+## Implementación local vigente
+
+El preview de recibo cuenta con un exportador local determinista que consume
+únicamente el snapshot inmutable del recibo. Genera un PDF 1.4 en formato A4
+con encabezado Publiex, columnas numéricas alineadas, totales, pie y
+paginación; la descarga usa un nombre sanitizado y no confirma ninguna
+escritura en servicios remotos. El navegador puede aportar el logo de la
+interfaz; si no está disponible se usa un fallback vectorial para que el
+documento siga siendo válido.
+
+Este exportador no guarda Base64 ni binarios en Turso, no sube objetos a R2 y
+no cambia la secuencia ni el snapshot del recibo. La persistencia del PDF, la
+selección de portada/imagen desde R2 y el envío por correo o WhatsApp quedan
+para un corte online aprobado con el Worker como intermediario.
+
+El corte local F5-B2f-online añade `document_files` como metadata de artefactos
+privados y conecta el preview con una acción explícita de `Guardar en
+documentos`. El panel de documentos permite listar los PDFs activos, abrir el
+contenido mediante el Worker y retirarlo con confirmación propia; no elimina el
+documento comercial ni expone `r2_key`. La aplicación de la migración en
+staging, el smoke remoto y la reconciliación de tombstones requieren su gate
+operativo separado.
+
+El preview local de presupuestos permite seleccionar hasta cuatro imágenes
+listas de los productos incluidos mediante sus rutas privadas de contenido, o
+adjuntar temporalmente una imagen autorizada desde el dispositivo. La selección
+es opt-in y vive solo mientras el preview está abierto: al exportar o guardar el
+PDF se añade una segunda página de referencias visuales y el archivo local no
+se incorpora al catálogo ni se persiste como media. Si una imagen no puede
+cargarse, se omite sin invalidar el PDF principal. La selección remota de
+portada, su reconciliación y cualquier migración masiva de archivos siguen
+requiriendo el gate online correspondiente.
+
 ---
 
 # 17. Numeración
@@ -935,6 +1124,28 @@ Credenciales y secretos nunca se persisten en Turso ni se envían al navegador.
 Usar secretos del entorno de Cloudflare Worker y referencias no sensibles cuando
 una entidad de configuración deba indicar qué integración está activa.
 
+`MKT-A4` local queda definido con una política explícita: solo el estado de
+consentimiento `subscribed` permite encolar; `unknown` y `unsubscribed` se
+excluyen y se vuelven a comprobar antes de llamar al proveedor. Los eventos de
+entrega se conservan 90 días. Hay tres intentos totales, con espera de 5 minutos
+antes del segundo y 30 minutos antes del tercero. El primer adaptador es
+`test`, determinista y sin red.
+
+El subcorte MKT-A4a dejó los contratos internos del Worker para esa frontera:
+`EmailProvider`, mensaje normalizado, resultado aceptado/rechazado,
+consentimiento explícito y metadatos de outbox. MKT-A4b añade localmente la
+migración `0024_email_outbox.sql`, repositorios de consentimiento/outbox,
+transiciones persistidas, retención y el adaptador `test`. Estos componentes no
+exponen secretos, no realizan solicitudes externas y no habilitan envíos reales.
+MKT-A4c añade localmente endpoints privados para listar/actualizar el
+consentimiento y preparar una campaña desde sus snapshots, además del cliente y
+una UI que muestra estados de carga/error/vacío, opciones `unknown`/`subscribed`/
+`unsubscribed` y el resultado de preparación. Preparar solo inserta filas
+`queued` elegibles en el outbox; no llama a un proveedor ni envía correo. La
+UI/API de envío, el proveedor real, la recuperación de filas `sending`, la
+atribución y el smoke online siguen siendo trabajo posterior y requieren
+aprobación separada.
+
 ---
 
 # 22. Marketing
@@ -988,6 +1199,87 @@ Guardar:
 Permitir todos / segmento / selección manual.
 
 Dashboard puede mostrar pocas oportunidades con acción a Marketing.
+
+## Vista previa de audiencia (MKT-A2)
+
+Antes de guardar o enviar una campaña, el administrativo puede consultar una
+audiencia calculada por el backend. La consulta acepta `todos`, inactividad de
+3/6/12 meses calendario o días personalizados, gasto histórico mínimo y
+cantidad mínima de pedidos; los filtros se pueden combinar y paginar. El
+servidor usa la fecha UTC propia, excluye clientes archivados y exige un correo
+utilizable para la lista de destinatarios potenciales.
+
+Esta vista previa es de solo lectura: no persiste el segmento, no crea
+destinatarios, no envía mensajes y no atribuye respuestas o compras. La
+confirmación, snapshots, consentimiento, proveedor y outbox se implementan en
+cortes posteriores.
+
+## Persistencia de segmentos y snapshots (MKT-A3)
+
+Una campaña en borrador puede seleccionar `all`, `segment` o `manual`:
+
+- `all` resuelve todos los clientes activos que tengan un correo utilizable;
+- `manual` conserva los clientes escogidos explícitamente;
+- `segment` conserva un filtro normalizado con segmento de inactividad, gasto
+  mínimo y pedidos mínimos. La paginación de la vista previa nunca se guarda.
+
+Al crear o actualizar una campaña segmentada, el Worker vuelve a resolver el
+  filtro completo con la fecha UTC del servidor y congela en
+  `campaign_recipients` los clientes activos con correo válido, junto con su
+  nombre y correo de ese momento. Los cambios posteriores del cliente no
+  alteran el snapshot existente; una actualización explícita de la campaña
+  vuelve a resolverlo y reemplaza sus destinatarios dentro de la misma
+  transacción. El navegador no calcula destinatarios ni accede directamente a
+  Turso.
+
+Este corte no incluye proveedor de correo, outbox, consentimiento, envío,
+resultados de entrega, atribución comercial, infraestructura R2, staging ni
+producción.
+
+## Plantillas reutilizables (MKT-A5 local)
+
+Las plantillas son contenido reutilizable para campañas en borrador. El Worker
+mantiene la tabla `email_templates` y expone una superficie privada para listar,
+crear, editar, activar/desactivar y archivar lógicamente plantillas. Cada fila
+conserva `name`, `subject_template`, `body_template`, `is_active`, `revision`,
+`created_at`, `updated_at` y `archived_at`; las respuestas nunca incluyen
+secretos ni credenciales.
+
+- Las altas y cambios exigen validación server-side, `Idempotency-Key` UUID y
+  auditoría; las ediciones y el archivo exigen `ETag`/`If-Match` para evitar
+  sobrescribir cambios concurrentes.
+- Solo se listan plantillas no archivadas. Archivar es reversible únicamente
+  mediante una decisión posterior; no se destruyen filas ni se borran datos en
+  cascada.
+- El asunto y el cuerpo pueden contener texto multilínea y marcadores literales
+  para una futura interpolación, pero MKT-A5 no los evalúa, no ejecuta HTML ni
+  realiza sustitución de variables. El contenido se presenta como texto y se
+  conserva su salto de línea.
+- `Usar en campaña` copia asunto y cuerpo al borrador del navegador; no crea
+  destinatarios, no cambia snapshots y no envía mensajes. La campaña sigue
+  siendo la autoridad de sus destinatarios y estados.
+- El corte es local y sin red externa: no incluye proveedor, credenciales,
+  envío, resultados, atribución, R2, staging ni producción.
+
+## Resultados de campañas (MKT-A6 local)
+
+El Worker expone un resumen privado por campaña a partir de las tablas
+`campaign_recipients`, `email_outbox` y `email_delivery_events`. La respuesta
+incluye el total de destinatarios y la partición consistente entre `queued`,
+`sending`, `sent`, `error` y `not_queued`, además de los eventos aceptados,
+fallos temporales, fallos permanentes y la última actividad registrada.
+
+- La consulta exige una campaña existente, identidad de Access y una respuesta
+  allowlisted; el navegador nunca recibe credenciales ni accede directamente a
+  Turso.
+- `not_queued` representa destinatarios del snapshot que todavía no tienen una
+  fila de outbox, por ejemplo por consentimiento no elegible o porque la
+  preparación aún no se ejecutó.
+- Marketing muestra los contadores en un panel responsive con estados de carga,
+  error/reintento y sin prometer envío externo.
+- El corte es local: no incorpora proveedor real, aperturas, clics, respuestas,
+  compras atribuidas, R2, staging ni producción. Los eventos de entrega siguen
+  sujetos a la retención definida por MKT-A4.
 
 ---
 
@@ -1094,6 +1386,7 @@ Tabs:
 - Analíticas
 - Tasa de cambio
 - Publicación
+- Banners
 
 ## Resumen
 
@@ -1134,6 +1427,56 @@ Acciones:
 
 No mostrar logs técnicos salvo diagnóstico.
 
+## Corte WEB-A1 implementado localmente
+
+La pantalla consume contratos privados del Worker para el resumen, la tasa y
+la preferencia de publicación automática. La tasa se persiste en centésimas de
+BsF por USD (`10050` representa `100.50 BsF`) y cada cambio conserva historial,
+fuente, fecha, revisión optimista y auditoría. El estado y las métricas de
+publicación se derivan server-side desde Turso.
+
+Analíticas y publicación real permanecen como cortes posteriores y sus pestañas
+siguen mostrando un estado explicativo, nunca datos simulados. El corte local
+WEB-A2a conecta la pestaña Banners con el CRUD de metadatos y el reordenamiento;
+F4-A2c añade la primera carga y preview privados mediante R2; F4-A2e añade el
+reemplazo y la retirada coordinados de media existente. Las URLs anónimas y la
+publicación pública siguen condicionadas a cortes posteriores.
+
+## Banners — WEB-A2a y F4-A2c local
+
+El panel privado administra una lista ordenada de banners no eliminados. Cada
+registro conserva título, subtítulo opcional, producto opcional, enlace seguro,
+posición, visibilidad, revisión y fechas. Las rutas privadas permiten listar,
+crear, editar, activar/ocultar, eliminar lógicamente y reordenar; las mutaciones
+usan `Idempotency-Key`, `If-Match` cuando corresponde y dejan auditoría.
+
+El corte F4-A2c añade carga mediada para la primera imagen de un banner mediante
+`POST /api/v1/web/banners/{banner_id}/media`. El Worker exige Access, valida
+`multipart/form-data`, MIME real, dimensiones, tamaño, nombre, checksum e
+idempotencia; genera la clave `banners/{banner_id}/{media_id}/{filename}` y
+persiste en Turso los metadatos y la asociación `banners.media_id` dentro de la
+misma transacción. Si la metadata no se puede confirmar, elimina el objeto R2
+recién creado.
+
+F4-A2e permite reemplazar la imagen con
+`PUT /api/v1/web/banners/{banner_id}/media` e `If-Match`, o retirarla con
+`DELETE /api/v1/web/banners/{banner_id}/media/{media_id}`; ambas operaciones
+exigen idempotencia UUID. La relación nueva se confirma junto con el
+`pending_delete` de la anterior y el Worker intenta borrar el binario anterior
+solo después del commit. Si R2 falla, conserva `delete_failed` y responde 503
+para que el mismo request pueda reintentarse sin duplicar la mutación. El
+borrado lógico del banner usa el mismo protocolo.
+
+El administrativo entrega esa imagen únicamente mediante
+`GET /api/v1/web/banners/{banner_id}/media/{media_id}/content`, también
+protegido por Access y limitado a la relación activa. La UI ofrece un selector
+accesible cuando no hay imagen, una vista previa lazy con ALT y fallback cuando
+la hay, y controles compactos para reemplazar o retirar la media existente.
+Este avance está verificado localmente con stores simulados; no publica URLs
+anónimas, no migra binarios desde Supabase y no modifica la web pública ni
+producción. La verificación remota del protocolo, la reconciliación durable y
+la política pública de imágenes siguen pendientes.
+
 ---
 
 # 25. Turso como fuente operativa
@@ -1168,10 +1511,13 @@ La web:
 - tasa pública;
 - analíticas actuales.
 
-Destino aprobado: Cloudflare. La interfaz se sirve desde Pages o Workers Static
-Assets y la API desde Worker. Staging puede usar el nivel gratuito en la cuenta
-personal; producción pertenece a la cuenta empresarial aunque inicialmente se
-mantenga dentro de límites gratuitos.
+Destino aprobado: aplicación independiente en `Alegark/CatalogoPubliex`, servida
+mediante Cloudflare Workers Static Assets y su Worker/API público en el mismo
+origen. Este origen es distinto al administrativo y no está protegido por
+Cloudflare Access. Staging usa `publiex-web-staging` en la cuenta personal y
+producción usa `publiex-web-production` en la cuenta empresarial, con dominio
+`https://www.publiexmaracaibo.com` aunque inicialmente permanezca dentro de
+límites gratuitos.
 
 Baseline técnica actual a preservar durante la migración:
 
@@ -1188,8 +1534,74 @@ administrativo online cubra sus funciones y el cutover tenga rollback.
 
 No contiene el panel principal de administración final.
 
+La ruta `/catalog` que existe temporalmente en
+`App_Administracion_Publiex/apps/admin-ui` es una superficie de compatibilidad y
+smoke local/staging. Antes del cutover, su UI y comportamiento público se
+extraen o adaptan a `CatalogoPubliex`; la producción administrativa no publica
+esa ruta y la web pública no incluye el shell administrativo.
+
+El despliegue se realiza en este orden: administrativo staging, web pública
+staging, R2 con lote pequeño, Workers empresariales en hostnames temporales,
+smoke y restauración, dominio administrativo y finalmente dominio público. La
+web/Supabase vigentes se conservan como rollback durante el período aprobado.
+El plan completo y los rollbacks independientes están en
+`docs/decisions/0011-separated-public-admin-deployments.md`.
+
 No exponer credenciales directas de Turso o R2 en navegador. Usar Worker/API y,
 si se aprueba, URLs firmadas limitadas para cargas.
+
+## PUB-A1 — Lectura pública controlada del catálogo (local)
+
+El Worker puede exponer una superficie anónima de solo lectura para que la web
+pública consuma el catálogo sin acceder directamente a Turso:
+
+- `GET /api/v1/catalog/categories` devuelve únicamente categorías activas;
+- `GET /api/v1/catalog/products` devuelve productos activos y
+  `is_web_visible=true`, con búsqueda opcional por nombre/slug/keywords,
+  filtro por categoría y paginación limitada;
+- `GET /api/v1/catalog/products/:slug` devuelve el detalle publicado, variantes
+  y ofertas activas y metadatos de medios activos/listos;
+- `GET /api/v1/catalog/exchange-rate` devuelve la tasa vigente en unidades
+  menores de VES/BsF por USD, sin fuente ni identificadores internos.
+
+Las respuestas usan una allowlist estricta: no incluyen revisiones, auditoría,
+claves R2, keywords, campos de administración, credenciales ni datos privados.
+Los parámetros desconocidos, repetidos o fuera de límite producen un error de
+validación; los slugs inexistentes producen 404 y la ausencia de Turso produce
+503. La ruta pública no usa Cloudflare Access, pero el Worker sigue siendo el
+único que consulta Turso. Las URLs de imágenes se mantienen en `null` hasta
+integrar una política de entrega R2 controlada.
+
+Este corte está verificado solo en local con SQLite en memoria para pruebas. No
+conecta la web pública actual, no crea recursos R2, no despliega a staging o
+producción y no cambia el contrato de carrito o de cutover.
+
+## PUB-A4 — Banners públicos desde metadatos administrables (local)
+
+La superficie pública puede leer los banners activos que administra el panel
+privado sin exponer datos internos ni depender todavía de R2:
+
+- `GET /api/v1/catalog/banners` no acepta parámetros de consulta y devuelve como
+  máximo 50 banners activos y no eliminados, ordenados por `position` e `id`;
+- un banner genérico se publica sin producto; uno vinculado solo se publica si
+  el producto está activo, visible en la web y pertenece a una categoría activa;
+- la allowlist contiene `id`, `title`, `subtitle`, `product_slug`,
+  `product_name`, `link_url`, `position` e `image_url`;
+- `product_id`, `media_id`, claves/URLs R2, revisiones, auditoría y cualquier
+  campo de administración quedan fuera de la respuesta;
+- `link_url` solo admite rutas relativas seguras o HTTPS; `image_url` permanece
+  en `null` hasta que exista una política de entrega R2 controlada.
+
+En `/catalog`, los banners válidos sustituyen el carrusel de promoción y sus
+CTA llevan al detalle del producto o a un enlace seguro. Si la ruta no está
+disponible, falla o no devuelve banners, la UI conserva el carrusel de marca y
+portadas públicas anterior para mantener compatibilidad con Workers antiguos.
+El endpoint sigue siendo anónimo y de solo lectura; el Worker continúa siendo
+el único componente que consulta Turso.
+
+Este corte está verificado solo en local con datos sintéticos. No crea buckets,
+bindings, URLs firmadas ni objetos R2, no conecta la web pública actual, no
+despliega y no cambia el cutover.
 
 ---
 
@@ -1219,7 +1631,22 @@ documents/{document_type}/{document_id}/{file_id}.pdf
 
 Reordenar o cambiar portada modifica metadatos. Eliminar debe ser auditable y
 coordinar DB/objeto sin referencias rotas. La carga valida formato, MIME,
-tamaño, dimensiones y checksum.
+tamaño, dimensiones y checksum. Para reemplazo, retirada o borrado lógico, la
+transacción de Turso marca la media anterior como `pending_delete`; después del
+commit el Worker intenta `R2.delete`. Un fallo pasa a `delete_failed` y puede
+reintentarse con la misma clave de idempotencia. Sin binding R2 la marca queda
+pendiente para una reconciliación posterior; no se borran objetos desde el
+navegador.
+
+El administrativo entrega imágenes privadas únicamente mediante
+`GET /api/v1/products/{product_id}/media/{media_id}/content` o
+`GET /api/v1/web/banners/{banner_id}/media/{media_id}/content`. Las rutas exigen
+la sesión de Cloudflare Access, comprueban que la relación producto-imagen o
+banner-imagen siga activa, resuelven `r2_key` en el Worker y responden con el
+MIME persistido, `X-Content-Type-Options: nosniff` y caché privada corta. El
+navegador nunca recibe credenciales R2 ni utiliza una URL pública del bucket.
+Estas rutas privadas no definen todavía la política anónima de imágenes para la
+web pública.
 
 La exportación contiene 59 referencias (34 PNG, 18 JPG, 7 WEBP), de una a cinco por producto. Que un enlace Supabase no funcione no debe bloquear la importación de metadata; los binarios se exportarán después.
 
@@ -1432,15 +1859,14 @@ Backup de DB y exportaciones de informes son cosas distintas.
 V1:
 
 - un administrador;
-- login web contra una ruta protegida del Worker;
-- password con hash fuerte;
-- cookie de sesión `HttpOnly`, `Secure` y `SameSite` apropiado;
-- expiración, rotación y revocación de sesión;
-- protección CSRF y limitación de intentos de acceso;
-- cerrar sesión;
-- recuperación de acceso mediante procedimiento administrativo seguro.
+- Cloudflare Access OTP protege el administrativo y el Worker valida su JWT;
+- sesión, expiración, revocación y recuperación se administran mediante Access;
+- el navegador no recibe secretos ni implementa una segunda contraseña propia;
+- cerrar sesión usa el flujo de Cloudflare Access;
+- las rutas privadas fallan cerradas cuando falta o no valida la identidad.
 
-Preparar tablas de usuarios/roles/permisos, pero no editor complejo V1.
+V1 no crea tablas propias de usuarios, contraseñas o sesiones. Si en el futuro
+se requieren roles internos, necesitan una decisión nueva de esquema y seguridad.
 
 En futuro los roles podrán limitar modificaciones históricas.
 
@@ -1524,8 +1950,13 @@ No crear lógica distinta móvil vs desktop.
 ## Plataforma
 - aplicación web/PWA responsive;
 - React + TypeScript;
-- frontend mediante Workers Static Assets en el mismo origen del Worker/API;
-- API y controles de seguridad en Cloudflare Worker;
+- frontend público y frontend administrativo independientes, cada uno mediante
+  Workers Static Assets en el mismo origen de su propio Worker/API;
+- Workers, dominios, pipelines y telemetría separados para público y
+  administrativo;
+- Cloudflare Access solo delante del administrativo; API pública anónima
+  limitada a la allowlist de catálogo;
+- API y controles de seguridad en Cloudflare Workers;
 - Turso Cloud como única base operativa;
 - Cloudflare R2 para imágenes, banners y documentos;
 - migración reversible desde Supabase;
@@ -1713,22 +2144,10 @@ Determinar si el generador existente de `Presupuesto-00004.pdf` es reutilizable.
 
 ---
 
-# 44. Orden de implementación sugerido
+# 44. Orden de implementación
 
-1. Cerrar inventario y decisiones de arquitectura.
-2. Spike Cloudflare + Turso + R2 + seguridad.
-3. Preparar staging reproducible con datos ficticios.
-4. Definir contratos de dominio, API y esquema Turso.
-5. Implementar autenticación y shell web responsive.
-6. Migrar catálogo y medios a staging con validación.
-7. Clientes/productos básicos.
-8. Cotizaciones + PDF.
-9. Pedidos + pagos.
-10. Página web, tasa y publicación.
-11. Informes, analíticas y marketing/email.
-12. Backups y restauración Turso/R2.
-13. Ensayo integral de migración y rollback.
-14. Recrear producción en la cuenta empresarial y ejecutar cutover aprobado.
+El único orden vigente, sus dependencias y gates están en `ROADMAP.md`. Esta
+especificación define qué debe cumplir cada módulo, no cuándo se implementa.
 
 ---
 
@@ -1759,25 +2178,25 @@ Evitar dependencias circulares.
 
 ---
 
-# 46. Referencias a incorporar
+# 46. Referencias
 
-Pendiente:
-
-- esquema Supabase;
-- screenshots del admin actual;
-- `Presupuesto-00004.pdf`;
-- plantilla final de recibo;
-- assets/logos oficiales.
-
-Incorporado:
+Incorporado al repositorio:
 
 - `Exportacion_Datos/export-productos-publiex-2026-08-10.xlsx`;
 - `docs/data/PRODUCT_CATALOG_MODEL.md`;
-- `https://www.publiexmaracaibo.com/`;
-- `https://github.com/Alegark/CatalogoPubliex`;
-- `docs/spikes/current-publiex-audit.md`.
+- `docs/references/Presupuesto-00004.pdf`;
+- `docs/references/brand/` y capturas del shell;
+- `docs/spikes/current-publiex-audit.md`;
+- `docs/spikes/current-supabase-inventory.md`.
 
-Cuando el repo esté disponible, actualizar este documento solo si revela decisiones existentes que deban preservarse y no contradigan requisitos explícitos.
+Referencias externas vigentes:
+
+- `https://www.publiexmaracaibo.com/`;
+- `https://github.com/Alegark/CatalogoPubliex`.
+
+Pendiente: plantilla final del recibo y archivos físicos de imágenes legacy.
+
+Actualizar esta lista únicamente cuando cambie la disponibilidad real del repo.
 
 ---
 
@@ -1820,247 +2239,11 @@ Cuando el repo esté disponible, actualizar este documento solo si revela decisi
 - resolver excepciones de precio/variante del XLSX;
 - defaults de activo/visibilidad web para importación;
 - archivos físicos faltantes y correspondencia de imágenes legacy;
-- proveedor/mecanismo definitivo de autenticación y recuperación;
-- Workers Static Assets como runtime aprobado;
 - retención, exportación y restauración exactas de Turso/R2;
 - nombre, dominio, miembros y permisos de la cuenta Cloudflare empresarial;
-- ejecutar setup/build/test del nuevo corte cuando sea autorizado.
 
-# 49. Referencia de metodología para agentes — addyosmani/agent-skills
+# 49. Metodología de agentes
 
-Repositorio de referencia:
-
-```text
-https://github.com/addyosmani/agent-skills
-```
-
-> Nota: el enlace originalmente compartido `addyosmani/agent-skillsmira` no corresponde al repositorio real. La referencia válida es `addyosmani/agent-skills`.
-
-## Rol dentro de Publiex
-
-Este repositorio **NO define la arquitectura técnica de Publiex** y no sustituye este `SPECS.md`.
-
-Se utiliza como referencia de **metodología de trabajo para agentes de programación**, especialmente cuando GPT-5.6 Sol orqueste trabajo delegado a otros modelos.
-
-Las decisiones técnicas y de negocio de `SPECS.md` siempre tienen prioridad.
-
-## Principios adoptados
-
-### 1. Spec antes de implementación
-
-Para features, cambios arquitectónicos o tareas de tamaño significativo:
-
-```text
-SPECIFY -> PLAN -> TASKS -> IMPLEMENT
-```
-
-No comenzar a modificar código si los requisitos relevantes no están claros.
-
-Antes de implementar:
-- consultar la sección relevante de `SPECS.md`;
-- consultar `STYLE.md` si hay UI;
-- inspeccionar el código existente relacionado;
-- identificar supuestos o decisiones faltantes.
-
-Si existe una ambigüedad que puede cambiar comportamiento, datos o arquitectura:
-- no inventarla;
-- registrarla como `TODO/DECISION`;
-- resolverla antes de una implementación irreversible.
-
----
-
-### 2. Planificación por dependencias
-
-Antes de dividir trabajo:
-- identificar dependencias;
-- identificar contratos compartidos;
-- identificar qué puede ejecutarse en paralelo;
-- identificar qué debe ser secuencial.
-
-Ordenar tareas por dependencia técnica, no solo por importancia visual.
-
----
-
-### 3. Preferir vertical slices
-
-Evitar planes del tipo:
-
-```text
-crear toda la DB
--> crear toda la API
--> crear todo el frontend
--> conectar al final
-```
-
-Preferir slices verificables de extremo a extremo.
-
-Ejemplo:
-
-```text
-Cliente:
-schema/migration
--> repository/service
--> API
--> UI
--> tests
--> verificación
-```
-
-Después continuar con el siguiente flujo.
-
-Puede existir trabajo fundacional compartido cuando sea necesario, pero cada fase debe llegar pronto a una funcionalidad ejecutable y verificable.
-
----
-
-### 4. Tareas pequeñas y verificables
-
-Cada tarea delegada a un modelo debe contener:
-
-```markdown
-## Task: [nombre]
-
-### Objetivo
-[qué logra]
-
-### Contexto requerido
-- secciones de SPECS.md
-- secciones de STYLE.md si aplica
-- archivos fuente relevantes
-
-### Acceptance Criteria
-- [ ] condición verificable
-- [ ] condición verificable
-
-### Verification
-- [ ] test
-- [ ] typecheck/build
-- [ ] comprobación manual si aplica
-
-### Dependencias
-[...]
-
-### Archivos probables
-[...]
-```
-
-Evitar tareas demasiado amplias como:
-- “crear el módulo de clientes completo”;
-- “hacer todo el frontend”;
-- “refactorizar toda la arquitectura”.
-
----
-
-### 5. Context engineering selectivo
-
-No cargar todo el proyecto a cada subagente.
-
-Para cada tarea, proporcionar principalmente:
-
-1. reglas persistentes del proyecto;
-2. sección relevante de `SPECS.md`;
-3. sección relevante de `STYLE.md`, si aplica;
-4. archivos fuente que va a modificar;
-5. tests relacionados;
-6. un ejemplo existente del patrón que debe seguir;
-7. errores/resultados concretos durante iteración.
-
-Evitar context flooding.
-
-El orquestador debe entregar a cada modelo el **mínimo contexto suficiente y correcto**.
-
----
-
-### 6. Inspeccionar antes de crear
-
-Antes de generar una solución nueva:
-
-- buscar un patrón similar en el código;
-- comprobar si ya existe utilidad/componente/service;
-- revisar tests relacionados;
-- reutilizar contratos existentes cuando corresponda.
-
-No duplicar componentes, utilidades o patrones porque el subagente no recibió suficiente contexto.
-
----
-
-### 7. Checkpoints frecuentes
-
-Después de un pequeño grupo de tareas:
-
-- tests relevantes;
-- build;
-- typecheck;
-- lint;
-- smoke test del flujo;
-- revisar que no se haya ampliado alcance;
-- revisar `SPECS.md`/`STYLE.md` si surgió una decisión nueva.
-
-No acumular decenas de cambios antes de verificar integración.
-
----
-
-### 8. Riesgo temprano
-
-Los spikes/riesgos definidos en este documento deben resolverse temprano.
-
-Especialmente:
-- migración Supabase -> Turso/R2;
-- runtime, entornos y seguridad Cloudflare;
-- generación de PDF;
-- autenticación y recuperación;
-- estrategia, transferencia y restauración de imágenes;
-- cutover reproducible entre cuentas Cloudflare.
-
-Una incertidumbre de arquitectura debe comprobarse antes de construir muchas features encima.
-
----
-
-## Uso con múltiples modelos
-
-GPT-5.6 Sol actúa como orquestador principal previsto.
-
-Cuando delegue:
-
-1. divide el trabajo en una unidad pequeña;
-2. adjunta solo el contexto relevante;
-3. señala explícitamente los archivos permitidos/probables;
-4. incluye acceptance criteria;
-5. exige verificación;
-6. revisa el diff/resultado;
-7. integra solo cuando respeta `SPECS.md` y `STYLE.md`.
-
-Un modelo delegado **no obtiene autoridad para cambiar arquitectura o alcance** únicamente porque encuentre una alternativa técnicamente válida.
-
----
-
-## Qué NO adoptar automáticamente del repositorio externo
-
-No copiar de forma automática:
-- stack de ejemplo;
-- estructura de carpetas;
-- comandos;
-- herramientas;
-- límites exactos de tamaño de tarea;
-- convenciones específicas de otros proyectos.
-
-Adoptar el principio, no necesariamente sus números o ejemplos literales.
-
-Este proyecto debe adaptar la metodología a su código real.
-
----
-
-## Prioridad
-
-En caso de conflicto:
-
-```text
-Requisito explícito del dueño
-    >
-SPECS.md
-    >
-STYLE.md para UX/UI
-    >
-arquitectura/patrones ya aprobados del repo Publiex
-    >
-agent-skills como referencia metodológica
-```
+El protocolo de lectura, planificación, skills, delegación y verificación vive
+exclusivamente en `AGENTS.md`. Mantenerlo fuera de la especificación evita que
+un cambio de modelo o herramienta altere los requisitos del producto.

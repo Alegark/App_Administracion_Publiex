@@ -88,6 +88,12 @@ describe("verifyAccessRequest", () => {
     expect(identity).toEqual({ subject: "user-1", email: "owner@publiex.test" });
   });
 
+  it("acepta aud como array (token de identidad real)", async () => {
+    const token = await signToken({ aud: [AUD] });
+    const identity = await verifyAccessRequest(requestWithToken(token), context());
+    expect(identity).toEqual({ subject: "user-1", email: "owner@publiex.test" });
+  });
+
   it("rechaza un token expirado", async () => {
     const token = await signToken({ exp: NOW_SECONDS });
     await expect(verifyAccessRequest(requestWithToken(token), context())).resolves.toBeUndefined();

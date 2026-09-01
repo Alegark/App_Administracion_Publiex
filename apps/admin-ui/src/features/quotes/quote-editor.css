@@ -1,0 +1,181 @@
+.quote-editor {
+  gap: var(--space-5);
+}
+.quote-editor__form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.quote-editor__header {
+  align-items: flex-end;
+}
+.quote-editor__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-4);
+  align-items: start;
+}
+.quote-editor__main {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.quote-editor__section {
+  display: grid;
+  gap: var(--space-4);
+}
+.quote-editor__section h2,
+.quote-editor__summary h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.quote-editor__fields {
+  display: grid;
+  gap: var(--space-3);
+}
+.quote-editor__fields--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quote-editor__fields--line {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.quote-editor__picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quote-editor__picker .publiex-button {
+  min-height: 40px;
+}
+.quote-editor__selected {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.quote-editor__custom {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.quote-editor__lines {
+  display: grid;
+  gap: var(--space-3);
+}
+.quote-editor__line {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.quote-editor__line-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.quote-editor__line-head > div {
+  display: grid;
+  gap: 3px;
+}
+.quote-editor__line-head span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+.quote-editor__variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quote-editor__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.quote-editor__summary {
+  display: grid;
+  gap: var(--space-4);
+  position: sticky;
+  top: var(--space-4);
+}
+.quote-editor__summary dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.quote-editor__summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.quote-editor__summary dt {
+  color: var(--text-secondary);
+}
+.quote-editor__summary dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.quote-editor__total {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+  font-size: 1.08rem;
+}
+.quote-editor__summary p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.quote-editor__error {
+  color: var(--danger, #a33);
+}
+.quote-editor__error p,
+.quote-editor__error ul {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .quote-editor__layout {
+    grid-template-columns: 1fr;
+  }
+  .quote-editor__summary {
+    position: static;
+    order: 2;
+  }
+  .quote-editor__header .page__actions {
+    width: 100%;
+  }
+  .quote-editor__header .page__actions .publiex-button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 520px) {
+  .quote-editor__fields--two,
+  .quote-editor__fields--line {
+    grid-template-columns: 1fr;
+  }
+  .quote-editor__selected {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .quote-editor__selected .publiex-button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .quote-editor__picker .publiex-button {
+    width: 100%;
+    min-height: 44px;
+  }
+}

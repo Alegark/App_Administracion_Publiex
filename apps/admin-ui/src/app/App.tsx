@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   BarChart3,
@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Drawer, SearchInput, ServiceStatusIndicator } from "@publiex/ui";
+import { Drawer, ServiceStatusIndicator } from "@publiex/ui";
 
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { CustomersPage } from "../features/customers/CustomersPage";
@@ -24,16 +24,45 @@ import { NewOrderPage } from "../features/orders/NewOrderPage";
 import { OrdersPage } from "../features/orders/OrdersPage";
 import { PaymentsPage } from "../features/payments/PaymentsPage";
 import { ProductsPage } from "../features/products/ProductsPage";
+import {
+  resolveProductNavigation,
+  type ProductNavigationIntent,
+} from "../features/products/product-navigation";
 import { QuotesPage } from "../features/quotes/QuotesPage";
+import { QuoteEditorPage } from "../features/quotes/QuoteEditorPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
+import { PublicCatalogApp } from "../features/public-catalog/PublicCatalogApp";
 import { ModulePlaceholder } from "./ModulePlaceholder";
 import { QuickMenu } from "./QuickMenu";
+import { GlobalSearch } from "./GlobalSearch";
+import type { SearchModule } from "./global-search-state";
 import { useCurrency } from "./currency-utils";
+import { useSession, type SessionStatus } from "./useSession";
 import { useServiceHealth } from "./useServiceHealth";
+import { adminModuleFromPath, adminPathForModule, isPublicCatalogPath } from "./app-routes";
 import "./App.css";
 import "../features/page.css";
+
+const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
+  checking: "Verificando sesión",
+  authorized: "Sesión activa",
+  unauthorized: "Sesión no validada",
+};
+
+function SessionStatusIndicator({ status }: { status: SessionStatus }) {
+  return (
+    <span
+      className={`session-status session-status--${status}`.trim()}
+      role="status"
+      aria-live="polite"
+    >
+      <span className="session-status__dot" aria-hidden="true" />
+      <span>{SESSION_STATUS_LABELS[status]}</span>
+    </span>
+  );
+}
 
 const NAV_GROUPS = [
   { label: "Operación", items: ["Pedidos", "Cotizaciones", "Clientes"] },
@@ -63,16 +92,66 @@ const MOBILE_PRIMARY = [
   { id: "Clientes", label: "Clientes", icon: Users },
 ] as const;
 
-export function App() {
-  const [active, setActive] = useState("Dashboard");
+type RecordNavigationIntent = { readonly module: SearchModule; readonly id: string };
+
+function isSearchModule(module: string): module is SearchModule {
+  return (
+    module === "Clientes" ||
+    module === "Pedidos" ||
+    module === "Cotizaciones" ||
+    module === "Productos"
+  );
+}
+
+function AdminApp() {
+  const [active, setActive] = useState(() =>
+    typeof window === "undefined" ? "Dashboard" : adminModuleFromPath(window.location.pathname),
+  );
+  const [productIntent, setProductIntent] = useState<ProductNavigationIntent | null>(null);
+  const [recordIntent, setRecordIntent] = useState<RecordNavigationIntent | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const { currency, setCurrency } = useCurrency();
+  const session = useSession();
   const serviceStatus = useServiceHealth();
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = adminModuleFromPath(window.location.pathname);
+      setActive(next);
+      setProductIntent(null);
+      setRecordIntent(null);
+      setMoreOpen(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const updatePath = (module: string) => {
+    if (typeof window === "undefined") return;
+    const nextPath = adminPathForModule(module);
+    if (window.location.pathname === nextPath) return;
+    window.history.pushState({ publiexModule: module }, "", nextPath);
+  };
+
   const navigate = (module: string) => {
-    setActive(module);
+    const target = resolveProductNavigation(module);
+    updatePath(target.module);
+    setActive(target.module);
+    setProductIntent(target.intent);
+    setRecordIntent(null);
     setMoreOpen(false);
   };
+
+  const navigateToRecord = (module: SearchModule, id: string) => {
+    const target = resolveProductNavigation(module);
+    updatePath(target.module);
+    setActive(target.module);
+    setProductIntent(target.intent);
+    setRecordIntent(isSearchModule(target.module) ? { module: target.module, id } : null);
+    setMoreOpen(false);
+  };
+
+  const consumeProductIntent = useCallback(() => setProductIntent(null), []);
 
   const goHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -115,15 +194,15 @@ export function App() {
             <a className="brand" href="#inicio" onClick={goHome}>
               Publiex
             </a>
-            <ServiceStatusIndicator status={serviceStatus} />
+            <div className="topbar__mobile-status">
+              <ServiceStatusIndicator status={serviceStatus} />
+              <SessionStatusIndicator status={session.status} />
+            </div>
           </div>
-          <SearchInput
-            className="topbar__search"
-            placeholder="Buscar cliente, pedido, teléfono, RIF..."
-            aria-label="Búsqueda global"
-          />
+          <GlobalSearch enabled={session.status === "authorized"} onNavigate={navigateToRecord} />
           <div className="topbar__actions">
             <ServiceStatusIndicator status={serviceStatus} className="topbar__sync-desktop" />
+            <SessionStatusIndicator status={session.status} />
             <div className="topbar__currency" role="group" aria-label="Cambiar moneda">
               <button
                 type="button"
@@ -156,21 +235,34 @@ export function App() {
               onSaved={() => navigate("Pedidos")}
             />
           ) : active === "Nueva cotizacion" ? (
-            <NewOrderPage
-              mode="cotizacion"
+            <QuoteEditorPage
+              mode="create"
               onBack={() => navigate("Cotizaciones")}
               onSaved={() => navigate("Cotizaciones")}
             />
           ) : active === "Pedidos" ? (
-            <OrdersPage onNavigate={navigate} />
+            <OrdersPage
+              onNavigate={navigate}
+              initialOrderId={recordIntent?.module === "Pedidos" ? recordIntent.id : null}
+            />
           ) : active === "Cotizaciones" ? (
-            <QuotesPage onNavigate={navigate} />
+            <QuotesPage
+              onNavigate={navigate}
+              initialQuoteId={recordIntent?.module === "Cotizaciones" ? recordIntent.id : null}
+            />
           ) : active === "Clientes" ? (
-            <CustomersPage onNavigate={navigate} />
+            <CustomersPage
+              onNavigate={navigate}
+              initialCustomerId={recordIntent?.module === "Clientes" ? recordIntent.id : null}
+            />
           ) : active === "Productos" ? (
-            <ProductsPage />
+            <ProductsPage
+              initialIntent={productIntent}
+              initialProductId={recordIntent?.module === "Productos" ? recordIntent.id : null}
+              onIntentConsumed={consumeProductIntent}
+            />
           ) : active === "Pagos" ? (
-            <PaymentsPage />
+            <PaymentsPage onNavigate={navigate} />
           ) : active === "Marketing" ? (
             <MarketingPage />
           ) : active === "Página web" ? (
@@ -178,7 +270,7 @@ export function App() {
           ) : active === "Informes" ? (
             <ReportsPage />
           ) : active === "Configuración" ? (
-            <SettingsPage />
+            <SettingsPage session={session} />
           ) : (
             <ModulePlaceholder module={active} onBack={() => navigate("Dashboard")} />
           )}
@@ -232,4 +324,9 @@ export function App() {
       </Drawer>
     </div>
   );
+}
+
+export function App() {
+  const pathname = typeof window === "undefined" ? "" : window.location.pathname;
+  return isPublicCatalogPath(pathname) ? <PublicCatalogApp /> : <AdminApp />;
 }

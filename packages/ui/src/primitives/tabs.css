@@ -49,5 +49,8 @@
     padding: var(--space-2, 8px) var(--space-2, 8px);
     text-align: center;
     white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
   }
 }

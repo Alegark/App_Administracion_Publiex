@@ -37,4 +37,11 @@ for (const source of ["SPECS.md", "STYLE.md", "ROADMAP.md"]) {
   }
 }
 
+// The root template is staging-only. Keep it aligned with the guarded
+// migration target without reading or validating any real .env secret.
+const envExample = await readFile(resolve(root, ".env.example"), "utf8");
+if (!envExample.includes("TURSO_DATABASE_URL=libsql://publiex-admin-staging-v2")) {
+  throw new Error(".env.example must point to the isolated publiex-admin-staging-v2 database");
+}
+
 console.log(`Scaffold verified: ${requiredPaths.length} required paths present.`);

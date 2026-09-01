@@ -1,7 +1,7 @@
 # STYLE.md — Publiex Administrativo
 
 > **Estado:** Guía de referencia UX/UI V1 — diseño final aún abierto  
-> **Fecha:** 2026-08-10  
+> **Última revisión:** 2026-08-31
 > **Propósito:** Fuente de verdad visual para modelos/agentes que creen componentes.  
 > **Especificación funcional/técnica:** `SPECS.md`.
 
@@ -18,7 +18,8 @@
 7. La interfaz debe reducir tiempo operativo.
 8. Toda acción frecuente debe ser fácil de localizar.
 9. Claridad antes que decoración.
-10. Si se proporciona el repositorio GitHub actual, auditar tipografía, componentes, radios, iconografía, espaciado y responsive antes de modificar esta baseline.
+10. La web y el repositorio actuales ya fueron auditados; consultar el informe
+    citado en `AGENTS.md` solo cuando una tarea dependa de esa baseline.
 
 ---
 
@@ -71,7 +72,7 @@ La app debe sentirse clara, limpia y con mucho blanco.
 
 # 2. Neutros baseline
 
-Hasta revisar el repositorio actual:
+Neutros vigentes de la aplicación administrativa:
 
 ```css
 --bg: #ffffff;
@@ -88,7 +89,7 @@ Hasta revisar el repositorio actual:
 
 No hardcodear por componente; usar tokens.
 
-Estos neutros pueden ajustarse después de auditar la web actual.
+Cambiar esta escala requiere una decisión visual explícita, no otra auditoría.
 
 ---
 
@@ -381,6 +382,23 @@ Compacta y automática:
 - cotización convertida;
 - entregado.
 
+## Insights de ficha de cliente
+
+En el tab Resumen, después de la actividad reciente, mostrar un bloque
+compacto con:
+
+- una métrica visible de **Unidades compradas**;
+- hasta cinco productos frecuentes, con nombre a la izquierda y
+  `unidades · pedidos` alineados a la derecha;
+- una nota importante con fondo amarillo suave únicamente cuando exista.
+
+El bloque usa el mismo ancho máximo legible del contenido comercial, bordes y
+radios del sistema, y no se convierte en una tarjeta gigante. Los nombres
+largos deben envolver sin romper la cuadrícula. En móvil se apila en una sola
+columna y los metadatos de cada producto pasan debajo del nombre, alineados a
+la izquierda. Los estados de carga y error ocupan el mismo bloque y ofrecen un
+reintento táctil de al menos 44 px.
+
 ## Oportunidades
 
 Máximo pocas sugerencias.
@@ -476,6 +494,29 @@ Móvil:
 - target táctil mínimo aproximado 44 px;
 - botones primarios full-width cuando convenga;
 - suficiente separación.
+
+## Selectores visuales y listboxes
+
+Los campos con un conjunto finito de opciones usan el selector compartido de
+Publiex (`Select`), no el menú desplegable nativo del navegador cuando exista
+una superficie visual propia (por ejemplo, Productos, Pagos e Informes).
+
+Reglas del control:
+
+- el disparador visible se presenta como un `combobox` con borde, foco y
+  chevron coherentes con los demás campos;
+- las opciones se muestran en un `listbox` propio, con estados `hover`, activo,
+  seleccionado y deshabilitado; el menú debe quedar por encima de tarjetas y
+  modales sin recortarse;
+- debe poder abrirse y confirmarse con ratón, teclado (flechas, Home/End,
+  Enter/Espacio y Escape) y lectores de pantalla mediante ARIA;
+- el área táctil mínima es de 40 px en escritorio y 44 px en móvil; las
+  opciones móviles conservan también 44 px para evitar errores de selección;
+- el `<select>` nativo, si se conserva para compatibilidad de formularios, se
+  mantiene oculto y fuera del orden de foco: nunca deben aparecer dos
+  controles visibles para el mismo campo;
+- el ancho sigue la grilla del formulario, permite texto largo con elipsis y
+  no provoca desplazamiento horizontal en 393 px.
 
 ---
 
@@ -776,6 +817,26 @@ Saldo: $60
 
 Evitar 12 columnas si una fila rica funciona mejor.
 
+La lista puede abrir un panel de `Filtros avanzados` debajo de los tabs. El
+panel usa chips segmentados para `Cualquier actividad`, `3 meses`, `6 meses`,
+`1 año` y `Personalizada`; al elegir la última opción muestra una fecha
+`Sin compras desde`. Los umbrales `Gasto mínimo (USD)` y `Pedidos mínimos` se
+presentan como campos compactos, con `Aplicar filtros`, `Cancelar` y `Limpiar`.
+
+Reglas visuales:
+
+- el botón del panel comunica su estado con `aria-expanded` y el número de
+  filtros activos aparece como badge discreto;
+- los chips seleccionados usan el color de marca y `aria-pressed`, mientras
+  los no seleccionados mantienen contraste y borde neutro;
+- no usar el `<select>` nativo para este grupo; los controles deben seguir la
+  capa visual de la aplicación;
+- en escritorio los campos se distribuyen en una grilla de tres columnas sin
+  estirar el panel; en móvil pasan a una sola columna y las acciones ocupan el
+  ancho disponible;
+- el estado vacío explica cuándo no hay coincidencias por filtros y conserva
+  un reintento visible para errores.
+
 ---
 
 # 30. Ficha del cliente
@@ -876,7 +937,7 @@ Ejemplo:
 
 ```text
 [img] Hablador L
-Habladores · Desde $3
+Habladores · $4.00
 Activo · Web ON
 ```
 
@@ -910,6 +971,7 @@ Resumen
 Analíticas
 Tasa de cambio
 Publicación
+Banners
 ```
 
 ## Resumen
@@ -954,6 +1016,24 @@ Estados:
 
 No mostrar stack traces.
 
+En WEB-A1, Analíticas y Publicación real se muestran como estados explicativos.
+WEB-A2a conecta Banners con una lista de tarjetas y un editor responsive para
+metadatos, estado y orden. La imagen debe mostrar `Imagen pendiente` hasta que
+R2 entregue una miniatura real; no usar recuadros rotos ni datos de demostración
+para aparentar carga o publicación.
+
+### Banners — reglas responsive WEB-A2a
+
+- Escritorio: tarjeta en tres zonas estables (placeholder de imagen, contenido,
+  acciones); título/subtítulo no empujan los botones fuera del panel.
+- Tablet: la tarjeta puede apilar acciones debajo del contenido sin scroll
+  horizontal.
+- Móvil (393 px): imagen arriba, contenido debajo y acciones en una cuadrícula
+  de botones de ancho uniforme; el editor usa una sola columna y conserva los
+  campos etiquetados.
+- El orden se comunica con botones `Subir banner`/`Bajar banner` accesibles;
+  activar/ocultar y eliminar mantienen el mismo eje visual.
+
 ---
 
 # 37. Marketing
@@ -988,6 +1068,23 @@ Producto frecuente: Portateléfonos
 [Ver] [WhatsApp] [Correo]
 ```
 
+La vista previa server-side de audiencia puede mostrarse como un bloque previo
+con el título `Vista previa de audiencia`. Sus filtros se presentan como chips
+combinables (inactividad, gasto y pedidos), nunca como un `<select>` nativo. Las
+filas deben mantener cuatro ejes compactos en escritorio (cliente/correo,
+última compra, gasto histórico y pedidos) y pasar a tarjetas de dos columnas en
+móvil, con paginación visible y sin scroll horizontal.
+
+Cuando la vista previa se use para una campaña, el editor muestra tres opciones
+visibles y equivalentes: `Todos`, `Segmento` y `Selección manual`. `Segmento`
+debe mostrar el resumen de filtros elegido y el número de destinatarios
+congelados en el borrador; no debe mostrar un selector nativo ni permitir que el
+navegador edite la lista de destinatarios resuelta por el servidor. El botón
+`Usar en campaña` conserva únicamente el filtro (sin paginación) y abre el
+editor con ese segmento seleccionado. En móvil, las opciones ocupan el ancho
+disponible en una sola columna, el resumen se apila y el conteo permanece
+legible sin desbordamiento.
+
 ## Campaña
 
 ```text
@@ -1007,6 +1104,53 @@ Mensaje
 ```
 
 Siempre mostrar número de destinatarios antes de envío masivo.
+
+## Plantillas reutilizables
+
+El panel de `Plantillas` usa una colección de tarjetas compactas dentro del
+contenedor de Marketing. Cada tarjeta mantiene el mismo eje para nombre,
+estado, fecha de actualización y acciones; `Usar en campaña`, `Editar`,
+`Activar`/`Desactivar` y `Archivar` son botones de tamaño consistente y nunca
+se sustituyen por controles nativos del navegador.
+
+- El estado de carga, error y vacío ocupa el mismo ancho del panel y ofrece un
+  único reintento visible cuando corresponde.
+- `Nueva plantilla` y `Editar` abren un modal con nombre interno, asunto,
+  cuerpo multilínea y switch de activación. Los campos tienen etiquetas,
+  mensajes de validación y foco inicial; el cuerpo envuelve palabras largas y
+  conserva saltos de línea sin desbordar.
+- `Archivar` requiere confirmación explícita y explica que la plantilla dejará
+  de aparecer en la lista. Las acciones destructivas usan el estilo de peligro
+  compacto, alineado con las demás acciones del sistema.
+- En escritorio, la tarjeta muestra detalles y acciones en una cuadrícula
+  estable. En tablet y 393 px, los detalles pasan a una columna y las acciones
+  se apilan o se distribuyen a ancho uniforme sin scroll horizontal; el modal
+  respeta los márgenes del viewport y mantiene el pie de acciones visible.
+- `Usar en campaña` solo precarga el editor; la UI no interpola marcadores ni
+  promete envío. Los avisos de éxito/error usan el toast global y no desplazan
+  el contenido.
+
+## Resultados de campañas
+
+Cada campaña puede abrir un panel/modal de `Resultados` sin abandonar el centro
+de Marketing. El resumen debe separar visualmente:
+
+- total de destinatarios;
+- en cola, en proceso, enviados, con error y no preparados;
+- eventos aceptados, fallos temporales y fallos permanentes;
+- fecha y hora de la última actividad.
+
+El panel usa una cuadrícula de tarjetas compactas con etiquetas explícitas,
+alineación uniforme y números legibles. En escritorio se permiten tres
+columnas; en tablet se reducen a dos y en 393 px se apilan a una columna. Los
+eventos secundarios se presentan como una lista de pares etiqueta/valor, con
+los valores alineados a la derecha y sin desbordamiento horizontal.
+
+Durante la consulta se muestra un estado de carga accesible; ante un fallo se
+muestra un mensaje breve y `Reintentar` en el mismo panel. El pie conserva
+`Cerrar` visible y el modal respeta márgenes del viewport. El texto aclara que
+son resultados del procesamiento local del outbox y no métricas de apertura,
+respuesta o compra atribuida.
 
 ---
 
@@ -1190,7 +1334,7 @@ Desktop: densidad moderada, no excesivamente aireada.
 
 # 42. Radios y sombras
 
-Hasta revisar la web:
+Baseline vigente:
 
 - radio moderado;
 - no usar pills para todo;
@@ -1270,14 +1414,14 @@ Mostrar discreto:
 
 ```text
 Sin conexión
-No se guardarán cambios hasta recuperar la conexión.
+Este cambio aún no se guardó. Recupera la conexión y vuelve a intentarlo.
 
 [Reintentar]
 ```
 
 No prometer operación offline ni sincronización posterior. Conservar en memoria
-el formulario actual cuando sea seguro y bloquear únicamente las acciones que
-escriben datos.
+el formulario actual cuando sea seguro. Bloquear escrituras y mostrar un estado
+accionable cuando una lectura operativa tampoco pueda completarse.
 
 ---
 
@@ -1349,6 +1493,54 @@ Acciones:
 Página referencial opcional.
 
 PDF final en formato de impresión/A4 según plantilla.
+
+## Referencias visuales del presupuesto
+
+- El preview ofrece un bloque opcional de `Imágenes de referencia` separado de
+  las acciones principales; el contador muestra `seleccionadas/máximo` y no
+  altera el total ni el snapshot comercial.
+- Las portadas y demás media lista de los productos se muestran como opciones
+  con miniatura, nombre, dimensiones y casilla accesible. Solo se incluyen
+  imágenes con estado listo; media pendiente o retirada no aparece.
+- `Adjuntar imagen` permite usar un archivo autorizado de forma temporal para
+  ese PDF. El archivo no se guarda como media del catálogo, y el texto cercano
+  debe aclarar esa consecuencia.
+- Escritorio: opciones en una cuadrícula de dos columnas con la miniatura,
+  casilla y texto en ejes estables. Móvil (393 px): una columna, botón de
+  adjuntar a ancho completo y ningún scroll horizontal.
+- Exportar o guardar el presupuesto con al menos una referencia añade una
+  segunda página A4 titulada `Referencias visuales`; si una URL privada falla,
+  el PDF principal se conserva y se comunica el estado sin mostrar recuadros
+  rotos.
+
+## Exportación local de recibos
+
+- El preview ofrece `Guardar PDF`, `Imprimir / PDF` y `Cerrar` en una barra
+  flexible; los controles pueden envolver sin desbordar el modal.
+- `Guardar PDF` comunica el estado `Generando PDF…`, se desactiva durante la
+  operación y muestra un mensaje de error accesible si el navegador no puede
+  iniciar la descarga.
+- En móvil la barra pasa a varias filas y el recibo conserva scroll horizontal
+  únicamente dentro de la tabla cuando las seis columnas A4 no caben; el resto
+  del modal no crea overflow de página.
+- La plantilla mantiene ejes consistentes para cantidad, precio, descuento y
+  total, usa cifras tabulares y conserva la jerarquía de marca del recibo.
+- La exportación local puede usar el logo de la interfaz o el fallback
+  vectorial; no mostrar recuadros de imagen rotos ni contenido de demostración.
+
+## Gestión de PDFs guardados
+
+- El preview muestra un panel compacto de `Documentos guardados` solo cuando el
+  documento está abierto; el contador, nombre, tamaño, fecha y estado quedan
+  alineados en un eje estable.
+- `Abrir PDF` usa la ruta privada del Worker en una pestaña nueva. La UI no
+  construye URLs R2 ni muestra claves de almacenamiento.
+- `Retirar` es una acción de peligro compacta y alineada con `Abrir PDF`; exige
+  un diálogo propio de la aplicación que explica que solo se retira el archivo
+  y no el recibo/presupuesto. Nunca usar `window.confirm`.
+- En 393 px cada artefacto pasa a una columna y sus acciones ocupan el ancho
+  disponible sin scroll horizontal. Carga, vacío, error y reintento conservan
+  el mismo ancho del panel y un mensaje accesible.
 
 ---
 
@@ -1495,35 +1687,12 @@ Antes de generar:
 
 ---
 
-# 57. Repositorio GitHub pendiente
+# 57. Baseline web auditada
 
-**Sí, el link del proyecto actual de Publiex es muy útil.**
-
-Debe usarse para:
-
-- extraer tipografía real;
-- revisar colores secundarios actuales;
-- inspeccionar componentes;
-- espaciado;
-- editor de productos;
-- responsive;
-- plantilla de presupuesto;
-- lógica reutilizable;
-- iconografía;
-- analytics;
-- evitar reconstruir lo que ya funciona.
-
-Cuando se proporcione:
-
-1. auditar primero;
-2. actualizar `STYLE.md`;
-3. distinguir entre:
-   - identidad a conservar;
-   - UI antigua que puede mejorarse;
-   - lógica reutilizable;
-   - componentes a reemplazar.
-
-No copiar errores de la web solo por consistencia.
+La web actual ya fue auditada. Sus conclusiones y límites están en
+`docs/spikes/current-publiex-audit.md`; no repetir la auditoría en cada tarea.
+Usarla como referencia secundaria de identidad y lógica migrable, nunca como
+obligación de copiar errores visuales o contratos legacy.
 
 ---
 
@@ -1564,195 +1733,12 @@ Una pantalla está bien diseñada si:
 - la marca Publiex está presente sin saturar;
 - la UI ayuda a trabajar.
 
-# 60. Referencia de workflow de diseño — Open Design
+# 60. Metodología de diseño
 
-Repositorio:
-
-```text
-https://github.com/nexu-io/open-design
-```
-
-Plugins oficiales de referencia:
-
-```text
-https://github.com/nexu-io/open-design/tree/main/plugins/_official
-```
-
-## Rol dentro de Publiex
-
-Open Design se utiliza como **referencia de proceso para diseñar, revisar y refinar componentes**, no como una librería visual obligatoria ni como fuente del diseño final.
-
-`STYLE.md` sigue siendo la fuente de coherencia visual del proyecto.
-
-La web actual de Publiex sigue siendo una referencia secundaria de identidad.
-
-## Workflow recomendado para componentes nuevos
-
-Para una pantalla/componente significativo:
-
-```text
-DISCOVER
--> DIRECTION
--> IMPLEMENT
--> CRITIQUE
--> REFINE
-```
-
-### DISCOVER
-
-Antes de diseñar:
-
-- leer el objetivo funcional en `SPECS.md`;
-- leer la sección relevante de `STYLE.md`;
-- inspeccionar componentes existentes equivalentes;
-- identificar desktop/mobile behavior;
-- identificar la acción principal del usuario;
-- identificar restricciones de espacio/datos.
-
-No diseñar primero y buscar la justificación después.
-
----
-
-### DIRECTION
-
-Elegir una dirección visual coherente antes de generar muchas variantes.
-
-Definir brevemente:
-
-- jerarquía;
-- layout;
-- acción principal;
-- densidad;
-- comportamiento responsive;
-- componentes existentes a reutilizar.
-
-Si todavía no existe un patrón aprobado, se puede proponer uno nuevo, pero debe poder reutilizarse posteriormente.
-
----
-
-### IMPLEMENT
-
-Construir el componente con:
-
-- design tokens;
-- componentes base;
-- estados loading/error/empty;
-- responsive real;
-- accesibilidad;
-- reglas funcionales de `SPECS.md`.
-
-No añadir un nuevo lenguaje visual local a una sola pantalla.
-
----
-
-### CRITIQUE
-
-Antes de considerar el componente terminado, revisar al menos:
-
-- claridad;
-- jerarquía;
-- consistencia;
-- densidad;
-- accesibilidad;
-- responsive;
-- fidelidad a la intención;
-- cantidad de clics;
-- campos innecesarios;
-- coherencia con componentes vecinos.
-
-La crítica debe buscar el problema de mayor impacto, no producir una lista infinita de cambios cosméticos.
-
----
-
-### REFINE
-
-Preferir el **cambio mínimo que mejora claramente el componente**.
-
-No rediseñar toda una pantalla cuando el problema es:
-- jerarquía;
-- spacing;
-- un CTA;
-- responsive;
-- accesibilidad;
-- densidad.
-
-Después del cambio:
-- volver a revisar;
-- parar cuando el resultado sea coherente.
-
----
-
-## Workflow para refinar componentes existentes
-
-Cuando el componente ya existe:
-
-1. inspeccionarlo;
-2. identificar el mayor problema;
-3. elegir **una dirección principal de refinamiento**:
-   - claridad;
-   - jerarquía;
-   - polish;
-   - accesibilidad;
-   - responsive;
-   - fidelidad;
-4. hacer un patch pequeño y revisable;
-5. comprobar contra `STYLE.md`;
-6. verificar desktop y móvil;
-7. evitar introducir un lenguaje visual nuevo.
-
----
-
-## No usar Open Design como
-
-- catálogo de componentes que debamos copiar;
-- obligación de instalar sus plugins;
-- sustituto de `STYLE.md`;
-- sustituto de revisión humana;
-- justificación para rediseñar componentes aprobados;
-- fuente automática de colores, tipografías o tokens de Publiex.
-
----
-
-## Uso por subagentes de UI
-
-Cuando GPT-5.6 Sol delegue un componente visual, el prompt del subagente debería incluir:
-
-```text
-1. Objetivo funcional / SPECS
-2. Sección STYLE relevante
-3. Componentes existentes de referencia
-4. Breakpoints/estados necesarios
-5. Acción principal
-6. Restricciones
-7. Acceptance criteria
-```
-
-Al finalizar, el subagente debe indicar:
-
-- qué patrón reutilizó;
-- qué decisiones visuales tomó;
-- comportamiento desktop;
-- comportamiento móvil;
-- estados implementados;
-- comprobaciones realizadas.
-
----
-
-## Prioridad visual
-
-En caso de conflicto:
-
-```text
-Requisito explícito del dueño
-    >
-SPECS.md para comportamiento
-    >
-STYLE.md
-    >
-componentes/patrones ya aprobados de Publiex
-    >
-Open Design como referencia de workflow
-```
+El proceso de agentes y skills vive en `AGENTS.md`. Open Design u otras
+herramientas pueden ayudar a explorar y criticar, pero no son dependencias ni
+fuentes de estilo. Para diseño externo usar `docs/design/`; para implementación
+mandan esta guía, los componentes aprobados y la regla funcional de `SPECS.md`.
 
 ---
 

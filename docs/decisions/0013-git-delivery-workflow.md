@@ -1,0 +1,63 @@
+# 0013 — Entrega Git obligatoria por corte
+
+Fecha: 2026-09-01  
+Estado: aceptada por el dueño
+
+## Contexto
+
+`main` permaneció en el scaffold inicial mientras
+`codex/f3a-clientes-core` acumuló Clientes, Productos, Marketing, operación
+comercial, R2, documentos y UI. `codex/f3b2-products` quedó abierta con una
+implementación anterior de Productos y media. No había pull requests, por lo
+que el nombre de las ramas dejó de representar su alcance y varios cortes
+verificados solo se respaldaban cuando el dueño lo solicitaba manualmente.
+
+## Decisión
+
+- `main` será la fuente integrada y verificada del repositorio administrativo.
+  No equivale a producción ni activa un despliegue por sí sola.
+- Cada plan o corte aprobado usa una rama corta creada desde `main` con el
+  formato `codex/<id-del-corte>-<slug>`.
+- La definición de terminado incluye: revisión del diff, ausencia de secretos y
+  artefactos, documentación/evidencia necesaria, `pnpm check`, verificación de
+  navegador cuando exista UI, commit convencional, push y pull request.
+- Existe autorización permanente del dueño para que Luna complete commit, push,
+  creación/actualización del PR, integración sin squash y eliminación de la
+  rama cuando el PR corresponde exactamente al plan aprobado, no tiene
+  conflictos y todos los gates están verdes.
+- No existe autorización permanente para `force-push`, rebase destructivo,
+  descarte de cambios, mezcla de trabajo ajeno, deploy, migraciones remotas,
+  infraestructura, datos, credenciales o secretos.
+- Staging y producción se promueven por SHA exacto mediante sus propios gates.
+  El estado de una rama no demuestra el estado de un entorno.
+
+## Cierre de las ramas históricas
+
+1. Integrar `codex/f3a-clientes-core` en `main` mediante pull request después de
+   revalidar el pipeline.
+2. Conservar el commit `42e6165` de `codex/f3b2-products` mediante una etiqueta
+   de archivo antes de retirar la rama. Su editor, select personalizado,
+   alineación responsive, motion y media están sustituidos por implementaciones
+   posteriores; su migración de media antigua no se fusiona.
+3. Eliminar las ramas local y remota solo después de comprobar la integración y
+   las referencias de respaldo.
+4. Retomar los pendientes de Clientes, Productos u otros módulos en ramas nuevas
+   creadas desde `main`; no reabrir las ramas históricas.
+
+## Motivo
+
+- Evitar que una rama con nombre de módulo se convierta en integración general.
+- Mantener GitHub actualizado aunque el dueño deje un corte ejecutándose solo.
+- Hacer revisable cada conjunto de cambios y conservar un punto de rollback.
+- Separar versionado del código de despliegues y operaciones externas.
+
+## Fallos y rollback
+
+- Si el pipeline, la revisión visual o el PR fallan, la rama permanece abierta y
+  no se integra.
+- Si `main` diverge o hay conflictos, Luna se detiene y reporta; no fuerza la
+  historia.
+- Un merge incorrecto se revierte con un commit nuevo. No se usa `reset --hard`
+  ni se reescribe una rama compartida.
+- La etiqueta de archivo permite recuperar la rama antigua de Productos sin
+  incorporarla al código vigente.

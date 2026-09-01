@@ -1,14 +1,20 @@
 # Spike de plataforma online — Cloudflare + Turso + R2
 
 > Fecha: 2026-08-13  
-> Estado: propuesta técnica lista para decisión; no implementada  
+> Estado: evidencia histórica; la propuesta central fue aprobada e implementada
+> parcialmente. El estado vigente está en `../../ROADMAP.md` y la decisión en
+> `../decisions/0002-online-cloudflare-turso-r2.md`. La frase histórica "una
+> sola aplicación desplegable" se refiere al administrativo; la topología final
+> de web pública + administrativo fue sustituida por
+> `../decisions/0011-separated-public-admin-deployments.md`.
 > Alcance: administrativo nuevo. La web pública, Supabase y Vercel actuales no se
 > modifican.  
 > Autoridad: desarrolla `SPECS.md`, `ROADMAP.md` y ADR-0002; no los reemplaza.
 
 ## 1. Resultado ejecutivo
 
-Se recomienda una sola aplicación desplegable en Cloudflare Workers:
+La propuesta inicial recomendaba una sola aplicación desplegable para el
+administrativo en Cloudflare Workers:
 
 ```text
 React/Vite SPA (Workers Static Assets)

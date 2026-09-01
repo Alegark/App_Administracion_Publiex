@@ -5,18 +5,33 @@
 1. El requisito explícito del dueño prevalece.
 2. `SPECS.md` define alcance, arquitectura, datos y reglas de negocio.
 3. `STYLE.md` define UX/UI y responsive.
-4. `ROADMAP.md` define dependencias, gates y orden de implementación.
-5. `README.md` resume el producto y el estado del repositorio.
+4. `ROADMAP.md` define dependencias, gates y el único estado vigente.
+5. `README.md` orienta a personas; no reemplaza el estado del roadmap.
+
+`docs/decisions/` conserva decisiones y motivos. `docs/verification/` contiene
+evidencia fechada y `docs/spikes/` investigación; ninguno define por sí solo el
+trabajo siguiente. Los documentos `docs/tasks/T-xxx` son registros de ejecución,
+no una cola vigente.
 
 No crear `SPEC.md`, `PROJECT_CONTEXT.md` ni `CONVERSATION_CONTEXT.md`; esas
 fuentes duplicarían la documentación vigente.
 
-## Estado y decisión vigente
+## Decisión vigente
 
 - El 2026-08-13 el dueño aprobó cambiar V1 de local-first/Tauri/SQLite a una
   aplicación web online.
 - Arquitectura objetivo: Workers Static Assets + Worker/API en el mismo origen,
   Turso Cloud como única base operativa y Cloudflare R2 para archivos.
+- "Mismo origen" aplica por aplicación. La web pública y el administrativo son
+  frontends, Workers, orígenes, dominios y pipelines separados según
+  `docs/decisions/0011-separated-public-admin-deployments.md`.
+- `Alegark/CatalogoPubliex` es la aplicación pública y este repositorio es el
+  administrativo. `/catalog` en `apps/admin-ui` es transitorio: debe
+  extraerse/adaptarse antes del cutover y no pertenece al bundle administrativo
+  final.
+- Producción pública usa `www.publiexmaracaibo.com`; producción administrativa
+  usa `admin.publiexmaracaibo.com` y Cloudflare Access deny-by-default. Access
+  no se coloca delante de la web pública.
 - V1 requiere Internet para leer o escribir datos operativos. PWA puede cachear
   el shell, pero no convierte la app en offline-first.
 - El scaffold Tauri/Rust/SQLite y la base `migration-staging/publiex-catalog.db`
@@ -29,7 +44,9 @@ fuentes duplicarían la documentación vigente.
 - Supabase y la web publicada siguen intactos como producción actual/rollback.
   No cambiar RLS, policies, datos, buckets o privilegios sin aprobación.
 - El XLSX ya fue analizado; usar `docs/data/PRODUCT_CATALOG_MODEL.md`.
-- Aún no existen recursos Cloudflare/Turso productivos creados desde este repo.
+- El estado comprobado, la diferencia entre local y staging y el próximo corte
+  se mantienen exclusivamente en `ROADMAP.md`. No copiar aquí números de tests,
+  migraciones, versiones desplegadas ni tareas siguientes.
 
 ## Límites de arquitectura
 
@@ -74,8 +91,16 @@ Reglas de catálogo que permanecen:
 - Antes de modificar código, dependencias, contratos, esquema, datos,
   configuración, infraestructura o servicios externos, presentar cambio exacto,
   impacto, alternativas, riesgos, verificación y rollback; esperar aprobación.
-- Esta aprobación documental no autoriza crear buckets, bases, Workers,
-  proyectos Pages, tokens, DNS, commits, pushes o deploys.
+- La aprobación de un corte sí incluye su cierre Git ordinario después de pasar
+  todos los gates: commit convencional, push de su rama corta y creación o
+  actualización del pull request. La integración y eliminación de la rama
+  también están autorizadas cuando el PR corresponde exactamente al corte,
+  `main` no presenta una divergencia incompatible y todas las verificaciones
+  están aprobadas. Ver `docs/decisions/0013-git-delivery-workflow.md`.
+- Esta autorización permanente no incluye `force-push`, reescritura de
+  historial, mezcla de cambios ajenos, despliegues, migraciones remotas,
+  buckets, bases, Workers, proyectos Pages, tokens, DNS, secretos ni otros
+  cambios de infraestructura o servicios externos.
 - Una aprobación aplica únicamente al cambio consultado.
 - La inspección de solo lectura y la documentación están permitidas.
 - Leer solo las secciones relevantes de `SPECS.md` y `STYLE.md`.
@@ -88,6 +113,103 @@ Reglas de catálogo que permanecen:
 - Los documentos de spikes anteriores son evidencia histórica. Si contradicen
   la arquitectura vigente, manda `SPECS.md` y debe constar que fueron
   sustituidos, no deben reinterpretarse como tareas activas.
+
+### Entrega Git obligatoria por corte
+
+- `main` es la fuente integrada y verificada del código; no representa por sí
+  sola un despliegue a producción.
+- Cada corte nuevo parte de `main` en una rama corta
+  `codex/<id-del-corte>-<slug>`. Una rama no permanece abierta para recibir
+  módulos o planes distintos.
+- Antes del commit: revisar el diff y el estado del árbol, excluir secretos y
+  artefactos, actualizar la evidencia necesaria y ejecutar `pnpm check`; si hay
+  UI, completar además la revisión responsive por navegador indicada por el
+  corte.
+- Al completar el plan, Luna debe considerar commit, push y pull request parte
+  de la definición de terminado aunque el dueño no esté presente. No debe dejar
+  un corte verificado únicamente en el disco local.
+- El PR se integra sin squash para conservar los commits del corte, salvo que
+  el dueño pida otra estrategia. Después del merge se comprueba que `main` y
+  `origin/main` coincidan y se elimina la rama local y remota.
+- Si `main` avanzó de forma incompatible, aparecen conflictos, el árbol incluye
+  cambios ajenos o falla un gate, detener la entrega y reportar el estado; no
+  mezclar, descartar, forzar ni crear ramas de recuperación automáticamente.
+- Staging y producción se despliegan por SHA exacto y conservan sus gates y
+  autorizaciones independientes. Un push o merge nunca implica un deploy.
+
+## Contexto mínimo por tarea
+
+No leer todos los documentos por defecto. Empezar con `AGENTS.md` y la sección
+`Estado vigente y siguiente corte` de `ROADMAP.md`; después cargar solo esto:
+
+| Tipo de tarea | Lectura adicional mínima |
+|---|---|
+| Regla funcional, dominio o API | Sección relacionada de `SPECS.md` y código/tests afectados |
+| UI o responsive | Sección relacionada de `STYLE.md`, matriz del `ROADMAP.md` y componente equivalente |
+| Catálogo o migración | `docs/data/PRODUCT_CATALOG_MODEL.md` y auditoría indicada por `SPECS.md` |
+| Arquitectura o seguridad | ADR vigente y sección relacionada de `SPECS.md` |
+| Verificación de un corte | Nota más reciente de `docs/verification/` citada por `ROADMAP.md` |
+| Diseño externo | `docs/design/` únicamente; no gobierna implementación ni estado |
+
+Si un documento fechado contradice `ROADMAP.md`, tratarlo como evidencia
+histórica y registrar la discrepancia; no reabrir trabajo terminado por su cuenta.
+
+## Uso de skills y subagentes
+
+- Las skills son protocolos de trabajo, no nuevas fuentes de requisitos.
+- Usar solo la skill pertinente; no encadenar metodologías para una tarea simple.
+- En el flujo vigente de Codex cada corte usa una sola identidad Luna `max` para
+  implementar y revisar. No crear agentes auxiliares para auditoría,
+  recuperación, briefs, documentación o segundas opiniones; esas tareas
+  pertenecen al agente principal o a Sol documental cuando el dueño lo pida.
+- Luna completa el módulo, conserva el contexto, revisa código/pruebas/UI,
+  aplica sus correcciones y vuelve a comprobar el mismo diff. No crear un
+  implementador o revisor nuevo por cada task o fix.
+- La revisión entra después de la implementación, valida código, pruebas y la UI
+  mediante navegador cuando exista superficie visual, y revalida el mismo diff
+  después de las correcciones. No crear revisores técnicos y visuales separados.
+- Orden obligatorio: implementar → verificar localmente → revisar por web/código
+  → corregir con el mismo implementador → comprobar → actualizar documentación.
+- No mantener subagentes auxiliares activos. Si Luna falla o pierde contexto,
+  detener el corte y reportarlo; no encadenar agentes de recuperación de forma
+  automática. Un reemplazo requiere una decisión explícita del agente principal.
+- No usar un protocolo genérico que exija agentes frescos por task cuando
+  contradiga este límite; la política de este repositorio prevalece.
+- Cada subagente recibe objetivo, archivos permitidos, secciones exactas de
+  contexto, criterios de aceptación y verificación; no recibe todos los `.md`.
+- El agente principal revisa resultados, resuelve conflictos y ejecuta la
+  verificación integrada.
+- Un subagente puede auditar o implementar contra contratos cerrados, pero no
+  decide seguridad, esquema, migración, infraestructura, cutover ni secretos.
+
+### Ejecución vigente en Codex
+
+- Codex es el único entorno activo de implementación. La configuración `.omp/`
+  se conserva como evidencia histórica y no gobierna cortes nuevos.
+- GPT-5.6 Luna con razonamiento `max` es el único modelo autorizado para
+  implementar código, corregirlo, ejecutar verificaciones y revisar el mismo
+  corte. No usar Luna `high` como implementador mientras esta decisión siga
+  vigente.
+- Sol no implementa código, no ejecuta pruebas, no despliega y no administra
+  Cloudflare, Turso, R2, Supabase, secretos o datos. Sol `medium` se reserva para
+  preparar o corregir documentación y planes cuando el dueño lo solicite de
+  forma expresa.
+- No invocar Luna y Sol en cadena por rutina. El plan debe quedar cerrado antes
+  de cambiar a Luna `max`; después Luna conserva el contexto hasta implementar,
+  revisar, corregir y comprobar el corte.
+- No crear subagentes auxiliares. Si se delega dentro de Codex, como máximo hay
+  una identidad Luna `max` activa para el corte. El agente principal conserva
+  integración, aprobaciones, revisión del árbol y operaciones externas.
+- Luna recibe objetivo cerrado, archivos permitidos, dependencias, criterios de
+  aceptación, pruebas, riesgos, rollback y fuera de alcance. Si falta una
+  decisión de seguridad, esquema, migración, infraestructura, cutover o
+  secretos, debe detenerse y devolverla al agente principal.
+- Commit, push, pull request e integración del corte siguen la autorización
+  permanente y los gates de `docs/decisions/0013-git-delivery-workflow.md`.
+  Despliegue, migraciones remotas, creación de recursos y cambios de secretos
+  requieren aprobación separada del dueño.
+- La revisión final de UI usa navegador y visión en escritorio y móvil; una
+  prueba automática o un build no aprueban por sí solos la apariencia.
 
 ## Verificación
 
@@ -102,17 +224,9 @@ Reglas de catálogo que permanecen:
 Una tarea no está terminada si rompe móvil, escritorio, precisión monetaria,
 snapshots, privacidad, autenticación, aislamiento de entornos o rollback.
 
-## Próxima tarea
+## Estado y próxima tarea
 
-Continuar la Fase 2 desde el primer corte local ya aprobado e implementado:
-
-1. revisar `docs/verification/2026-08-13-online-foundations.md` y confirmar que
-   el estado del repositorio coincide;
-2. conservar como gate el smoke local SPA → `/api/v1/health` ya aprobado;
-3. preparar para aprobación separada la autenticación mínima con Cloudflare
-   Access OTP y las rutas `/api/v1/session` y `/api/v1/control`;
-4. no crear cuentas, recursos, secretos ni desplegar sin aprobación específica.
-
-Una IA menor puede ejecutar cargas mecánicas o UI contra contratos cerrados,
-pero no decidir seguridad, esquema, migración, infraestructura, cutover ni
-gestión de secretos.
+Consultar únicamente `ROADMAP.md`. Antes de afirmar que un avance local está en
+staging, exigir evidencia del despliegue o smoke correspondiente. Un archivo
+presente, una prueba unitaria o una pantalla visible no demuestran por sí solos
+que el flujo remoto esté operativo.

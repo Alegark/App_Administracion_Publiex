@@ -13,7 +13,7 @@ const QUICK_ACTIONS: Array<{ module: string; label: string; icon: LucideIcon }> 
   { module: "Pagos", label: "Registrar pago", icon: CreditCard },
   { module: "Clientes", label: "Nuevo cliente", icon: UserPlus },
   { module: "Nueva cotizacion", label: "Nueva cotización", icon: FileText },
-  { module: "Productos", label: "Nuevo producto", icon: Boxes },
+  { module: "Nuevo producto", label: "Nuevo producto", icon: Boxes },
 ];
 
 export function QuickMenu({ onNavigate }: QuickMenuProps) {

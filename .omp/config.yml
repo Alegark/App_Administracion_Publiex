@@ -1,0 +1,14 @@
+modelRoles:
+  default: opencode-go/deepseek-v4-pro
+  task: opencode-go/ox-alpha-free
+
+task:
+  batch: true
+  maxConcurrency: 2
+  maxRecursionDepth: 1
+  isolation:
+    mode: auto
+    apply: false
+    merge: patch
+  agentModelOverrides:
+    publiex-implementer: opencode-go/ox-alpha-free

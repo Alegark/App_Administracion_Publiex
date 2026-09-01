@@ -4,6 +4,18 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-08-13",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "MEDIA_BUCKET_SCOPE": "staging-private",
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "publiex-admin-staging-private",
+    },
+  ],
+  "triggers": {
+    "crons": ["*/5 * * * *"],
+  },
   "assets": {
     "directory": "../admin-ui/dist",
     "binding": "ASSETS",

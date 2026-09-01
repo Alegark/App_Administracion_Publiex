@@ -1,0 +1,119 @@
+.categories-panel {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.categories-panel__head {
+  margin-bottom: var(--space-3);
+}
+
+.categories-panel__message {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-6) var(--space-2);
+  color: var(--text-secondary);
+}
+
+.categories-panel__message p {
+  margin: 0;
+}
+
+.categories-list {
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.categories-list__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, auto) minmax(200px, auto);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.categories-list__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.categories-list__main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.categories-list__main code {
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+}
+
+.categories-list__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.categories-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.categories-form .publiex-switch {
+  justify-self: start;
+}
+
+@media (max-width: 760px) {
+  .categories-list__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
+  }
+
+  .categories-list__row > .publiex-badge {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .categories-list__actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .categories-list__actions .publiex-button {
+    flex: 1 1 140px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 420px) {
+  .categories-list__row {
+    grid-template-columns: 1fr;
+  }
+
+  .categories-list__row > .publiex-badge {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .categories-list__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .categories-list__actions .publiex-button {
+    min-width: 0;
+    padding-inline: var(--space-2);
+  }
+}

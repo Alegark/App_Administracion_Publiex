@@ -1,7 +1,7 @@
 # UI/UX Blueprint — Publiex Administrativo y catálogo público
 
 > Estado: especificación maestra para diseño visual y prototipado.  
-> Plataforma: aplicación web/PWA administrativa responsive para escritorio, tablet y móvil, con catálogo público coordinado.  
+> Plataforma: dos aplicaciones web/PWA coordinadas: administrativo privado y catálogo público, cada una responsive para escritorio, tablet y móvil.
 > Fuentes de verdad: `SPECS.md` para reglas funcionales, `STYLE.md` para identidad y UX, `ROADMAP.md` para implementación.  
 > Uso: entregar este archivo completo a Figma, Lovable, Base44, v0 u otra herramienta de diseño.  
 > Importante: este documento describe pantallas e interacción; no sustituye contratos técnicos ni autoriza funciones fuera de V1.
@@ -655,6 +655,9 @@ Toolbar externa: Volver a editar, Guardar PDF, Enviar correo, Compartir WhatsApp
 - Resumen: total, con saldo y por contactar.
 - CTA Nuevo cliente.
 - Filtros Todos, Con saldo, +6 meses sin comprar, y filtros avanzados.
+- Filtros avanzados en panel desplegable: chips de actividad (cualquier
+  actividad, 3 meses, 6 meses, 1 año o fecha personalizada), gasto mínimo y
+  pedidos mínimos; Aplicar, Cancelar y Limpiar con estado accesible.
 - Sección Clientes para contactar con WhatsApp y Ver ficha.
 - Lista principal desktop con columnas uniformes: Cliente, Pedidos, Comprado, Saldo, Última compra, Acciones.
 - Cliente incluye tipo y teléfono.
@@ -695,6 +698,11 @@ Desktop: contenido de tab con ancho máximo legible, sin esparcir tres datos por
 - Encabezados claros: Pedido, Total y pago, Estado.
 - Productos frecuentes, unidades compradas y nota importante cuando existan.
 - Ver historial.
+- El bloque de datos destacados mantiene el ancho máximo del panel: métrica de
+  unidades, lista de hasta cinco productos con `unidades · pedidos` y nota
+  importante en amarillo suave cuando exista.
+- En móvil se apila en una columna, envuelve nombres largos y conserva estados
+  de carga/error con reintento accesible.
 
 #### CUS-05 — Tab Pedidos
 
@@ -989,19 +997,22 @@ Usar navegación lateral interna desktop y lista de secciones móvil.
 
 - Ver sesiones activas y recientes.
 - Revocar sesión.
-- Recuperar acceso mediante procedimiento seguro.
-- Nombre de red/dispositivo y URL local.
-- QR de emparejamiento.
-- Dispositivos conectados con fecha, nombre y Revocar.
-- Estado de servidor y guía de conexión.
+- Mostrar identidad autorizada, último acceso y expiración cuando Cloudflare
+  Access los exponga de forma segura.
+- Cerrar la sesión actual mediante el flujo de Cloudflare Access.
+- Recuperar acceso mediante procedimiento administrativo seguro.
+- No mostrar red local, URL LAN, QR de emparejamiento ni pairing: no pertenecen
+  a la arquitectura web online V1.
 
 #### SET-07 — Backups
 
-- Backup automático diario.
-- Última copia local/Drive.
-- Crear backup ahora.
-- Lista de hasta siete copias diarias.
-- Restaurar con flujo de validación y confirmación fuerte.
+- Estado de backups/exports de Turso y manifest de R2 por entorno.
+- Última copia verificada y resultado de integridad.
+- Crear export/backup ahora cuando el proveedor y permisos lo permitan.
+- Historial y retención configurada, sin prometer una cantidad no confirmada.
+- Restaurar primero en base/branch aislada con validación y confirmación fuerte.
+- Google Drive o copia local pueden ser destinos de exportación opcionales, no
+  fuente operativa ni requisito V1.
 
 #### SET-08 — Exportaciones
 
@@ -1033,7 +1044,11 @@ Usar navegación lateral interna desktop y lista de secciones móvil.
 
 ## 10. Catálogo público coordinado
 
-El diseño también debe cubrir la web pública porque comparte marca, productos, tasa, imágenes y banners. No incluye el panel administrativo final.
+El diseño también debe cubrir la web pública porque comparte marca, productos,
+tasa, imágenes y banners. Es una aplicación y despliegue independiente en
+`www.publiexmaracaibo.com`: no incluye shell, navegación, sesión ni componentes
+del panel administrativo. El administrativo vive en
+`admin.publiexmaracaibo.com` y Cloudflare Access solo protege ese origen.
 
 ### PUB-01 — Inicio del catálogo
 
