@@ -124,8 +124,8 @@
     minmax(112px, 0.9fr)
     minmax(110px, 0.85fr)
     minmax(120px, 0.95fr)
-    minmax(88px, 0.6fr);
-  gap: var(--space-4);
+    minmax(104px, 0.75fr);
+  gap: var(--space-3);
   align-items: center;
 }
 
@@ -140,6 +140,11 @@
 .data-list__head.customers-list__row > span:nth-child(4),
 .data-list__head.customers-list__row > span:last-child {
   text-align: right;
+}
+
+.customers-list__row > .data-row__actions {
+  justify-self: end;
+  min-width: 0;
 }
 
 .customers-list__meta {

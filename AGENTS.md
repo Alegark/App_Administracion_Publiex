@@ -22,6 +22,16 @@ fuentes duplicarían la documentación vigente.
   aplicación web online.
 - Arquitectura objetivo: Workers Static Assets + Worker/API en el mismo origen,
   Turso Cloud como única base operativa y Cloudflare R2 para archivos.
+- "Mismo origen" aplica por aplicación. La web pública y el administrativo son
+  frontends, Workers, orígenes, dominios y pipelines separados según
+  `docs/decisions/0011-separated-public-admin-deployments.md`.
+- `Alegark/CatalogoPubliex` es la aplicación pública y este repositorio es el
+  administrativo. `/catalog` en `apps/admin-ui` es transitorio: debe
+  extraerse/adaptarse antes del cutover y no pertenece al bundle administrativo
+  final.
+- Producción pública usa `www.publiexmaracaibo.com`; producción administrativa
+  usa `admin.publiexmaracaibo.com` y Cloudflare Access deny-by-default. Access
+  no se coloca delante de la web pública.
 - V1 requiere Internet para leer o escribir datos operativos. PWA puede cachear
   el shell, pero no convierte la app en offline-first.
 - El scaffold Tauri/Rust/SQLite y la base `migration-staging/publiex-catalog.db`

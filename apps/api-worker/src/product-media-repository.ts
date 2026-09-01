@@ -10,6 +10,7 @@ import {
 
 import { inTransaction, RecordNotFoundError, systemClock, TursoUnavailableError } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+import type { MediaDeletionTarget } from "./media-cleanup";
 
 export class ProductMediaValidationError extends Error {
   constructor() {
@@ -227,6 +228,10 @@ export class ProductMediaRepository {
     return this.list(productId);
   }
 
+  async getActive(productId: string, mediaId: string): Promise<ProductMedia | undefined> {
+    return this.getActiveById(this.executor, productId, mediaId);
+  }
+
   async reorder(
     productId: string,
     mediaIds: readonly string[],
@@ -346,8 +351,8 @@ export class ProductMediaRepository {
     mediaId: string,
     actor: string,
     requestId: string,
-  ): Promise<void> {
-    await inTransaction(this.executor, async (transaction) => {
+  ): Promise<MediaDeletionTarget> {
+    return inTransaction(this.executor, async (transaction) => {
       const target = await this.getActiveById(transaction, productId, mediaId);
       if (!target) throw new RecordNotFoundError();
       const remaining = (await this.activeRows(transaction, productId)).filter(
@@ -376,6 +381,7 @@ export class ProductMediaRepository {
         );
       }
       await this.audit(actor, mediaId, "delete", requestId, now, transaction);
+      return { media_id: target.media_id, r2_key: target.media.r2_key };
     });
   }
 
@@ -384,7 +390,7 @@ export class ProductMediaRepository {
     mediaId: string,
     actor: string,
     requestId: string,
-  ): Promise<void> {
+  ): Promise<MediaDeletionTarget> {
     return this.softDelete(productId, mediaId, actor, requestId);
   }
 

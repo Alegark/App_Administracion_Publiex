@@ -1,14 +1,16 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-08-30, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F5-B2f-PDF, MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3 y F8-A1, y de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-01, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
 > Marketing, el contrato F2 residual, WEB-A1, F5-B2e, F3-A Comercial, F6-A
 > Dashboard, F6-B Informes, F6-C exportación CSV/XLSX local y
 > SET-A1/SET-A2/SET-A3/SET-A4 Configuración, en la rama de integración.
-> Decisión vigente: Workers Static Assets + Worker/API en el mismo origen,
-> Turso Cloud como base única y Cloudflare R2 para archivos. El scaffold local-first queda congelado. La web y
+> Decisión vigente: web pública y administrativo son aplicaciones, Workers,
+> orígenes y pipelines separados; cada frontend comparte origen solo con su
+> propio Worker/API. Turso Cloud es la base única y Cloudflare R2 almacena
+> archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
 
 ## Reglas de ejecución
@@ -43,10 +45,13 @@
 ## Estado vigente y siguiente corte
 
 Separar siempre **local** de **staging**: la rama de integración contiene los
-cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
-demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-migraciones `0001`–`0026` y permanece sin datos de negocio; el Worker y el smoke
-autenticado se mantienen como gates separados. Producción sigue sin cambios.
+  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
+  demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
+  migraciones `0001`–`0027` y solo contiene fixtures ficticios/sintéticos de smoke;
+  `0027` se aplicó en el gate remoto F5-B2f-online y el fixture de cotización se
+  retiró por identificador exacto. No contiene datos reales. El Worker de staging,
+  la reconciliación de media y el smoke de mutaciones se mantienen como gates
+  separados. Producción sigue sin cambios.
 
 - [x] Flujo de implementación actualizado a Codex-only el 2026-08-28: Luna
   `max` es el único modelo que implementa, prueba, revisa y corrige cada corte;
@@ -55,6 +60,13 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   flujo vigente. Commit, push, despliegue, infraestructura y secretos conservan
   aprobación separada. Decisión: `docs/decisions/0009-codex-luna-max-workflow.md`.
 
+- [x] Arquitectura de despliegue separada aprobada el 2026-08-30: la web
+  pública permanece en `Alegark/CatalogoPubliex` y el administrativo en este
+  repositorio; cada uno tendrá Worker, dominio, Access/política y pipeline
+  propios. `/catalog` es transitorio y debe extraerse antes del cutover.
+  Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
+  Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y
@@ -62,17 +74,29 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   conflicto optimista y conversión Cotización → Pedido. Evidencia en
   `docs/verification/2026-08-25-f5b1d-orders-staging.md`.
 - [x] Shell y módulos visuales recorridos en escritorio y viewport 393x852.
-- [x] Última verificación local del 2026-08-30, después de los cortes MKT-A3,
+- [x] Smoke local responsive del panel y `/catalog` repetido el 2026-08-30:
+  DOM completo, consola sin errores/avisos y sin overflow horizontal en
+  1280x720 y 393x852; el panel sin sesión conserva sus 401 esperados y el
+  catálogo público sus lecturas 200. Evidencia:
+  `docs/verification/2026-08-30-local-responsive-smoke.md`.
+- [x] Última verificación local del 2026-08-31, después de los cortes MKT-A3,
   MKT-A4a/MKT-A4b/MKT-A4c y Shell-A3 de persistencia de segmentos, contrato,
   outbox, consentimiento y preparación local de correo, conectividad del shell,
   MKT-A2 de audiencia de Marketing, F3-A de correo, F2 residual y Shell-A1/A2
   búsqueda global, F4-A1b de metadatos de imágenes, F4-A2a de preparación local
-  de carga mediada, WEB-A2a de metadatos de banners, F5-B2f-PDF de exportación
+  de carga mediada, F4-A2b de lectura privada y vista previa, F4-A2c de media
+  privada de banners, WEB-A2a de
+  metadatos de banners, F5-B2f-PDF de exportación de recibos, F5-B2g-PDF de
+  exportación de presupuestos y F5-B2f-online de gestión local de artefactos
+  PDF, incluido el panel de documentos
   local y Shell-A4 de bloqueo de mutaciones sin conexión, PUB-A1 de lectura
   pública controlada del catálogo, PUB-A2/PUB-A3 de UI pública local y F8-A1 de
-  hardening de origen/cabeceras, CUS-A2 y CUS-A3: 632 pruebas, lint, formato, typecheck, builds, Wrangler dry-run, escaneo del
-  bundle y verificación de estructura aprobados. Lint conserva únicamente el
-  warning preexistente no bloqueante de Fast Refresh en `CustomerDetailPage.tsx`.
+  hardening de origen/cabeceras, CUS-A2 y CUS-A3, F4-A2c, F4-A2d y F4-A2e:
+  681 pruebas del workspace y 2 del manifest de inventario (683 comprobaciones), lint, formato,
+  typecheck, builds, Wrangler dry-run, escaneo del bundle y verificación de
+  estructura aprobados; el pipeline completo fue revalidado el mismo día y
+  conserva esos 683 resultados. El coordinador de
+  archivado quedó aislado en `customer-archive.ts` y lint ya no reporta warnings.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
   contratos estrictos, rutas privadas de resumen/tasa/publicación, historial
   auditable en centésimas de BsF, revisión optimista, cliente API y UI
@@ -86,10 +110,14 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   contratos estrictos y rutas privadas para listar, crear, editar, activar,
   ocultar, eliminar lógicamente y reordenar banners con revisión optimista,
   idempotencia y auditoría. La pestaña Banners dejó de ser un placeholder y
-  ofrece un editor y tarjetas responsive para escritorio, tablet y móvil; la
-  imagen conserva un estado explícito de pendiente hasta integrar R2. No crea
-  binding, bucket, URL firmada, carga binaria ni publicación pública. Evidencia
-  en `docs/verification/2026-08-28-web-a2a-banners-local.md`.
+  ofrece un editor y tarjetas responsive para escritorio, tablet y móvil.
+  Evidencia en `docs/verification/2026-08-28-web-a2a-banners-local.md`.
+- [x] Corte local F4-A2c verificado el 2026-08-30: carga multipart de la primera
+  imagen del banner mediante store R2, clave generada por Worker, metadatos y
+  asociación transaccional en Turso, compensación ante segunda carga y lectura
+  privada con `<img>` lazy, ALT y fallback accesible. No publica URLs anónimas,
+  no reemplaza/elimina binarios y no migra Supabase. Evidencia en
+  `docs/verification/2026-08-30-f4a2-banner-media-local.md`.
 - [x] Estado local de F3-A del 2026-08-20: 21 paths de estructura, 13 tests de
   contrato, 4 de dominio, 17 de UI, 81 de admin-ui y 48 del Worker; total 163.
 - [x] Smoke visual local directo en 1440x900 y 393x852: Clientes carga el
@@ -110,15 +138,58 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   devuelve `200 { authorized: true, request_id }` y conserva `401`/`405` para
   acceso o método inválido. El smoke remoto de staging continúa separado.
 - [x] Turso staging aprovisionado y enlazado al Worker (base + migraciones +
-  secretos). R2 staging sigue pendiente de su fase.
+  secretos). R2 staging está habilitado y el bucket privado
+  `publiex-admin-staging-private` existe; el binding y el despliegue histórico
+  del Worker están comprobados. El smoke directo R2 pasó y una carga multipart
+  manual confirmó el archivo y sus metadatos Turso. La lectura privada y la
+  vista previa del release remoto previamente publicado están documentadas;
+  el diagnóstico actual del bundle requiere una nueva promoción antes de
+  repetir el smoke. Evidencia:
+  `docs/verification/2026-08-30-f4a2-r2-live-smoke.md`.
 - [x] Revalidación remota de solo lectura de `publiex-admin-staging-v2` el
   2026-08-29: `schema_migrations` registra `0001`–`0026`, el inventario de
   tablas esperado está presente y las tablas de negocio revisadas permanecen
   vacías. No se leyeron datos personales ni objetos binarios. Evidencia en
   `docs/verification/2026-08-29-stg-a1-migrations-readonly.md`.
-- [x] Preflight R2 de solo lectura revalidado el 2026-08-29: `wrangler r2
-  bucket list` continúa respondiendo Cloudflare `10042` (R2 no habilitado).
-  No se crearon ni modificaron recursos; F4-A2 sigue bloqueado por la cuenta.
+- [x] Preflight R2 de solo lectura revalidado el 2026-08-30: tras habilitar R2,
+  `wrangler r2 bucket list` muestra `publiex-admin-staging-private`; luego el
+  binding se desplegó y se comprobó un roundtrip directo con SHA-256 en staging.
+  Evidencias:
+  `docs/verification/2026-08-30-r2-preflight.md`.
+- [x] Promoción y smoke autenticado F4-A2 (UTC 2026-09-01): se publicó el
+  Worker de staging y se verificaron portada privada, fallback y diálogo propio
+  de eliminación con fixtures sintéticos. Una sesión posterior aceptó el
+  selector multipart real (`multiple=false`), mostró la vista previa y confirmó
+  la asociación de la imagen al producto; la eliminación dejó el tombstone
+  esperado y la clave R2 ausente. Después del ajuste de lint se publicó la
+  versión estable `f1810700-756f-4e36-b928-31d15044b1b0` con cron
+  `*/5 * * * *`, conservando `5cb23f2a-ad3e-4901-9bb1-b072b1aeb620` como
+  rollback inmediato. Evidencia en
+  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`.
+- [x] Reconciliación durable F4-A2 autorizada (UTC 2026-09-01): un Worker
+  temporal con scope aislado ejecutó el cron real y el tail remoto registró
+  `scanned=1`, `completed=1`, `failed=0`, `deferred=0`; el lote está acotado a
+  25 tombstones y no cruza `MEDIA_BUCKET_SCOPE`. Las pruebas focales cubren
+  orden estable, scopes ajenos, `delete_failed`, ausencia de binding y captura
+  de transporte Turso (6 tests). El fixture y sus idempotencias/auditorías se
+  limpiaron; los 4 tombstones preexistentes permanecen intactos. Una caída de
+  red/servicio Turso no se inyectó porque la configuración disponible no expone
+  un bloqueo seguro de lecturas/escrituras.
+- [x] Smoke adicional de compensación/idempotencia Turso (UTC 2026-09-01):
+  una conexión real a `publiex-admin-staging-v2` ejecutó el handler primero con
+  un fallo controlado en el adaptador antes de persistir media y después con una
+  colisión controlada de clave primaria devuelta por Turso durante la transacción.
+  En ambos casos la primera carga devolvió `503`, compensó el `put` con `delete`
+  y dejó cero filas huérfanas; el reintento con la misma clave creó una sola
+  media `ready` y el replay no repitió el `put`. El fixture, relación,
+  auditoría y clave se limpiaron. El transporte/servicio Turso y el selector
+  multipart real del navegador no se interrumpieron, por lo que esos dos casos,
+  junto con el selector multipart real y la reconciliación programada, cierran
+  las comprobaciones implementadas de este subcorte; la indisponibilidad de
+  red/servicio y el lote/migración masiva siguen fuera de alcance.
+- [x] Protección de borrado activada el 2026-09-01 en
+  `publiex-admin-staging-v2` y en la base histórica `publiex-admin-staging`;
+  ambos recursos conservan lecturas/escrituras habilitadas.
 - [x] Local contiene las migraciones base y notas de clientes, repositorio/API
   para buscar, listar, obtener, crear, editar, archivar e idempotencia, y las
   pruebas del corte servidor F3-A.
@@ -176,6 +247,47 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   repositorio transaccional y gestor responsive integrado en el editor de
   Productos. No sube binarios ni crea binding/bucket R2. Evidencia en
   `docs/verification/2026-08-28-f4a1b-product-media-api-ui-local.md`.
+- [x] Corte local F4-A2b verificado el 2026-08-30: el Worker ofrece lectura
+  privada autenticada del binario asociado a un producto, valida la relación
+  activa antes de consultar R2 y responde con MIME, `nosniff`, ETag y caché
+  privada. El editor renderiza la imagen con carga diferida, ALT y fallback de
+  error sin exponer `r2_key`. El pipeline local aprobó 637 comprobaciones; la
+  lectura remota de una versión previa quedó documentada por separado y debe
+  repetirse después de promover este corte. Evidencias en
+  `docs/verification/2026-08-30-f4a2-private-media-preview-local.md` y
+  `docs/verification/2026-08-30-f4a2-r2-live-smoke.md`.
+- [x] Seguimiento local F4-A2 del 2026-08-31: el listado administrativo de
+  Productos incluye la portada mediante metadatos seguros y URL privada de
+  contenido, conserva fallback accesible y el gestor de imágenes usa un
+  diálogo propio para confirmar eliminaciones, sin `window.confirm`. Se
+  verificaron pruebas de contrato, Worker y UI, typecheck, lint, formato,
+  build y detector visual. La promoción y el smoke remoto acotado confirmaron
+  la portada privada, el fallback, el diálogo propio y la limpieza del fixture;
+  la carga multipart del selector real, banners y fallos remotos siguen fuera
+  del subcorte. Evidencias en
+  `docs/verification/2026-08-31-f4a2-product-list-media-confirmation-local.md`,
+  `docs/verification/2026-08-31-f4a2-product-list-media-remote-diagnostic.md` y
+  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`.
+- [x] Corte local de rutas profundas del administrativo verificado el
+  2026-08-31: `/products` y las rutas administrativas principales cargan el
+  módulo correcto al abrirse directamente; la navegación actualiza el path y
+  atrás/adelante restaura el estado. `/catalog` permanece reservado para el
+  catálogo público transitorio. No cambia contratos, datos ni servicios
+  externos. Evidencia en
+  `docs/verification/2026-08-31-admin-deep-links-local.md`.
+- [x] Corte local del selector visual compartido verificado el 2026-08-31:
+  Productos, Pagos, Informes y la selección de método en Configuración usan un
+  combobox/listbox de Publiex con teclado,
+  cierre explícito, estados accesibles y targets táctiles de 44 px, sin mostrar
+  el menú nativo del navegador. El `<select>` oculto conserva compatibilidad de
+  formulario. No cambia contratos ni servicios externos. Evidencia en
+  `docs/verification/2026-08-31-ui-select-listbox-local.md`.
+- [x] Corte local de confirmaciones UI del 2026-08-31: Página web y Banners
+  sustituyen las confirmaciones nativas para guardar la tasa, eliminar banners
+  y retirar media por un `Modal` propio con consecuencia explícita, cancelar,
+  confirmación y bloqueo durante la mutación. Productos mantiene el mismo
+  patrón. No cambia contratos ni servicios externos. Evidencia en
+  `docs/verification/2026-08-31-ui-confirmation-dialogs-local.md`.
 - [x] Corte local MKT-A2 de vista previa de audiencia verificado el 2026-08-28:
   contrato estricto, filtros combinables de inactividad/gasto/pedidos,
   agregación server-side desde clientes y pedidos, fecha de corte del servidor,
@@ -262,9 +374,13 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   consultas server-side agregadas desde Turso, ventas diarias completas,
   pedidos pendientes, alertas explicables, actividad y oportunidades. Admin UI
   consume el cliente API sin fixtures, conserva estados de carga/error/vacío,
-  reintento y moneda USD/VES. No incluye staging, R2, informes, marketing ni
-  analítica de visitas. Evidencia en
-  `docs/verification/2026-08-26-dashboard-local.md`.
+  reintento y moneda USD/VES. El eje mensual conserva una barra por día y marca
+  semanas en 1/7/14/21/28 más el último día real del mes, sin duplicar el 28 en
+  febrero. El ajuste del eje está verificado localmente; el smoke de la versión
+  actual en staging permanece pendiente; no incluye
+  informes, marketing ni analítica de visitas. Evidencias en
+  `docs/verification/2026-08-26-dashboard-local.md` y
+  `docs/verification/2026-08-30-dashboard-weekly-axis-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
@@ -449,15 +565,50 @@ autenticado se mantienen como gates separados. Producción sigue sin cambios.
   persistencia online del artefacto ni la selección de portada R2. Evidencia en
   `docs/verification/2026-08-28-f5b2f-pdf-local.md`.
 
-**Siguiente corte propuesto:** definir y aprobar F5-B2f-online para la
-persistencia del artefacto PDF y la selección de imagen/portada sobre
-referencias R2. F6-C ya
-cubrió CSV, XLSX real y salida de impresión para guardar como PDF; el staging y
-el smoke autenticado de Informes siguen pendientes. No provisionar
-R2, migrar archivos, desplegar ni enviar correo/WhatsApp sin una aprobación
-específica. F4-A2 continúa separado y bloqueado por la reconciliación aditiva
-del drift remoto de `0011_product_media.sql` y la aprobación de infraestructura
-R2.
+- [x] Complemento local F5-B2g-PDF verificado el 2026-08-31: el detalle de una
+  cotización abre una vista previa responsive y genera un PDF A4 determinista
+  desde su snapshot inmutable. Conserva logo/fallback, cliente, vigencia,
+  estado, líneas con cantidad y ejes monetarios alineados, descuentos, IVA,
+  total, dirección y condiciones; ofrece exportación, impresión y enlaces de
+  contacto cuando existen datos válidos. Sus acciones usan una distribución
+  estable en escritorio, tablet y móvil. No persiste el artefacto ni consulta
+  R2. Evidencia en
+  `docs/verification/2026-08-31-f5b2g-quote-pdf-local.md`.
+
+- [x] Subcorte local F5-B2f-online verificado el 2026-08-31: migración aditiva
+  `0027_document_files`, contrato seguro, carga multipart mediada por Worker,
+  checksum, idempotencia, compensación ante fallo, persistencia de metadata en
+  Turso, lectura privada y limpieza posterior al commit en R2. Recibos y
+  presupuestos ofrecen **Guardar en documentos** desde su snapshot inmutable.
+  La clave R2 nunca se devuelve al navegador. No se aplicó la migración remota,
+  no se desplegó esta versión y la selección de portada queda separada.
+  Evidencia en
+  `docs/verification/2026-08-31-f5b2f-online-document-files-local.md`.
+
+- [x] Complemento local F5-B2h verificado el 2026-08-31: el preview de
+  presupuestos lista la media privada en estado listo de los productos incluidos, permite
+  seleccionar hasta cuatro referencias y admite un archivo de imagen temporal
+  autorizado. Exportar o guardar el PDF añade una segunda página A4 de
+  referencias; fallos de carga se omiten sin invalidar el documento principal.
+  La selección no se persiste como media de catálogo ni cambia el snapshot.
+  Evidencia en `docs/verification/2026-08-31-f5b2h-quote-reference-images-local.md`.
+
+- [x] Complemento local de alineación de listados verificado el 2026-08-31:
+  Clientes, Pedidos, Cotizaciones, Pagos, Categorías y campañas de Marketing
+  comparten separaciones proporcionales, una columna de acciones contenida y
+  controles alineados al extremo en escritorio. Tablet y móvil conservan sus
+  tarjetas etiquetadas y targets táctiles. Banners, Plantillas, staging y el
+  smoke autenticado siguen pendientes. Evidencia en
+  `docs/verification/2026-08-31-list-alignment-local.md`.
+
+**Siguiente gate propuesto:** cerrar el residuo operativo de F4-A2 solo si se
+necesita una prueba de indisponibilidad de red/servicio Turso y aprobar el
+lote/migración de archivos. El selector multipart real, el fallback, el modal
+propio, la compensación/idempotencia y la reconciliación durable con lote
+acotado y filtro de scope ya están verificados en staging. Después se podrá
+aplicar y verificar F5-B2f-online (`0027`) con un PDF sintético. No migrar
+archivos, enviar correo/WhatsApp ni alterar producción sin aprobación
+específica.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -561,9 +712,14 @@ R2.
 - [x] Actualizar documentación raíz y registrar ADR del cambio.
 - [x] Entregar propuesta del spike online en
   `docs/spikes/online-platform-architecture.md`.
-- [ ] Incorporar de forma controlada logos, PDF y assets de referencia al repo.
-- [ ] Verificar flujos actuales de WhatsApp, PDF, uploads y analítica como
-  baseline antes de reemplazarlos.
+- [x] Incorporar de forma controlada logos, PDF y assets de referencia al repo.
+  `docs/references/README.md` inventaría el PDF de presupuesto, los logos de
+  Publiex y las capturas de shell; no contiene credenciales, backups ni datos
+  personales sin sanitizar.
+- [x] Verificar flujos actuales de WhatsApp, PDF, uploads y analítica como
+  baseline antes de reemplazarlos. La auditoría de la web y el walkthrough QA
+  registran el comportamiento observado, sus límites y los flujos que deben
+  revalidarse con acceso controlado antes del cutover.
 
 Gate:
 
@@ -589,6 +745,9 @@ Gate:
 - [x] Definir configuración reproducible de `staging` y `production`.
 - [x] Definir nombres de proyectos, buckets y variables sin crear recursos.
 - [x] Definir Web Analytics, Workers Logs y eventos comerciales propios.
+- [x] Definir web pública y administrativo como dos despliegues independientes,
+  con mismo origen frontend/API dentro de cada aplicación y Access solo en el
+  administrativo.
 
 ### Seguridad
 
@@ -677,8 +836,13 @@ Gate:
 - [ ] Definir rutas `products/`, `banners/` y `documents/`.
 - [ ] Implementar optimización de imagen y límites de formato/tamaño.
 - [ ] Implementar carga segura, checksum, reordenamiento, portada y eliminación.
-- [ ] Implementar gestión de banners desde el administrativo.
-- [ ] Crear manifest reproducible de objetos y reporte de faltantes.
+- [x] Implementar gestión de banners desde el administrativo en local: CRUD,
+  orden, carga de la primera imagen en R2 privado, preview autenticado y ciclo
+  de vida coordinado de reemplazo/retirada. La migración y publicación pública
+  permanecen en los cortes siguientes.
+- [x] Crear manifest reproducible de objetos y reporte de faltantes mediante
+  `scripts/export-inventory/create-manifest.mjs`; el corte es local, no copia
+  binarios ni sustituye el backup o la reconciliación de la fuente.
 - [ ] Probar un lote pequeño; autorizar después la migración masiva.
 
 Gate:
@@ -695,7 +859,8 @@ Gate:
 - [ ] Implementar pagos multimoneda, saldo y tasa histórica.
 - [ ] Implementar secuencias e idempotencia seguras en entorno online.
 - [ ] Implementar presupuesto y recibo con preview y PDF.
-- [ ] Permitir elegir imagen del producto/R2 o archivo autorizado para presupuesto.
+- [x] Permitir elegir imagen lista del producto/R2 o archivo autorizado temporal
+  para presupuesto en el preview local; la selección no se persiste como media.
 - [ ] Verificar todos los flujos en escritorio y móvil.
 
 Gate:
@@ -728,18 +893,56 @@ Gate:
 - [ ] Transformar Supabase → Turso staging con reporte de excepciones.
 - [ ] Copiar Storage → R2 staging y verificar checksums.
 - [ ] Comparar catálogo, tasa, banners, carrito, WhatsApp, PDF y analítica.
+- [ ] Extraer o adaptar `/catalog` hacia `Alegark/CatalogoPubliex`, conservando
+  la identidad y contratos PUB-A1/PUB-A4 sin incluir el shell administrativo.
+- [ ] Desplegar `publiex-admin-staging` y `publiex-web-staging` como Workers
+  distintos; ejecutar sus smokes y rollbacks de forma independiente.
 - [ ] Crear cuenta/recursos de producción únicamente tras aprobación.
 - [ ] Recrear secretos; nunca copiarlos desde staging o Git.
 - [ ] Migrar Turso y R2 a producción mediante scripts repetibles.
-- [ ] Vincular la integración Git de producción y configurar el dominio.
+- [ ] Crear `publiex-admin-production` y `publiex-web-production` con
+  configuración, bindings, telemetría e integración Git independientes.
+- [ ] Configurar `admin.publiexmaracaibo.com` con Access deny-by-default y
+  validar el administrativo antes de conectar el dominio público.
+- [ ] Configurar `www.publiexmaracaibo.com` para la web pública sin Access,
+  limitada a la API anónima allowlisted.
 - [ ] Ejecutar smoke, seguridad, responsive, carga y restauración.
 - [ ] Conservar Supabase/Vercel como rollback durante el período acordado.
+- [ ] Retirar `/catalog` del bundle administrativo y `/admin` del repositorio
+  público solo después del período de observación aprobado.
 - [ ] Retirar producción anterior solo con aprobación final separada.
+
+### Plan de despliegue separado
+
+1. **DEP-A1 — contratos:** congelar las respuestas públicas allowlisted y las
+   rutas privadas; el Worker público no compila ni enruta mutaciones
+   administrativas.
+2. **DEP-A2 — administrativo staging:** desplegar el panel con Access, Turso
+   staging y datos ficticios; verificar autenticación, CRUD, responsive y
+   rollback de versión/bindings.
+3. **DEP-A3 — web staging:** desplegar desde `CatalogoPubliex` en otro Worker,
+   consumir solo `GET /api/v1/catalog/*` y verificar catálogo, detalle, carrito,
+   WhatsApp, moneda, banners e imágenes.
+4. **DEP-A4 — R2 staging:** copiar un lote pequeño, verificar conteos, bytes y
+   SHA-256 y completar la copia solo tras aprobación separada.
+5. **DEP-A5 — producción temporal:** recrear en la cuenta empresarial dos
+   Workers, secretos/bindings y pipelines; probar ambos en hostnames temporales
+   sin cambiar DNS.
+6. **DEP-A6 — administrativo:** conectar
+   `admin.publiexmaracaibo.com`, confirmar Access y observar antes del cutover
+   público.
+7. **DEP-A7 — web pública:** ejecutar backup/import incremental, conectar
+   `www.publiexmaracaibo.com` y conservar Vercel/Supabase como rollback.
+8. **DEP-A8 — retiro:** después del período aprobado, retirar `/admin` legacy,
+   `/catalog` transitorio y la plataforma anterior mediante aprobaciones
+   destructivas separadas.
 
 Gate:
 
 - [ ] Conteos, integridad, bytes y checksums coinciden.
 - [ ] Producción pertenece a la cuenta empresarial, no a la personal.
+- [ ] Web pública y administrativo tienen Workers, dominios, pipelines y
+  rollbacks independientes; Access protege únicamente el administrativo.
 - [ ] DNS/SSL y rollback fueron ensayados.
 - [ ] Existen backups y restauración demostrada.
 
@@ -765,20 +968,20 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda están verificadas localmente, pero el smoke autenticado remoto sigue pendiente | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
-| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | Local: GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; smoke visual de staging pendiente | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
+| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de la versión actual en staging pendiente | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; despliegue/smoke del resumen comercial pendientes | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
-| Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; faltan imágenes/R2 | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
-| Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial local: metadatos Turso y gestor del editor para listar, ALT, reordenar, portada y borrado lógico; la carga de binarios queda bloqueada por R2 | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; imagen y PDF pendientes | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF añade descarga local desde snapshot, sin persistencia R2 | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
+| Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview/PDF local desde snapshot; F5-B2f-online añade contrato, rutas locales y panel para persistir/abrir/retirar el artefacto en R2/Turso, aún sin migración o smoke remoto; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF y F5-B2f-online cubren generación, persistencia y panel local del PDF desde snapshot, sin despliegue remoto de `0027` | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Local: API privada, detalle, listado global sin fixtures, filtros/paginación, registro USD/VES y recibo preview; staging/deploy y smoke siguen pendientes | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, staging, envío y atribución de respuesta/compra | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
-| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: WEB-A1 local conecta resumen, tasa manual con historial y preferencia de publicación; WEB-A2a conecta CRUD/reordenamiento local de metadatos de Banners; Analíticas y publicación real siguen explicativas | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
+| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: WEB-A1 local conecta resumen, tasa manual con historial y preferencia de publicación; WEB-A2a conecta CRUD/reordenamiento y F4-A2c carga/preview privada local de media de Banners; Analíticas y publicación real siguen explicativas | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Local: consultas privadas y preview de las cuatro categorías; filtros de período y categoría; CSV/XLSX reales y salida de impresión para guardar como PDF | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Local: SET-A1–SET-A4 conectan empresa, documentos, backup, recordatorios, métodos/cuentas de pago y preferencia de exportes a endpoints privados, con validación, conflictos, auditoría y UI responsive; Access muestra la identidad y ofrece cierre de sesión; integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
-| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` aislado con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Las imágenes administrables siguen pendientes de R2 y no conecta la web actual | Lee Turso/R2 mediante API pública controlada, integra la UI pública con imágenes y conserva la web actual hasta cutover aprobado |
+| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
 
@@ -803,19 +1006,36 @@ Reglas de cierre transversal:
    decidir y configurar retención, consulta/alertas de Workers Logs por entorno;
    no se implementará una cola local y el reintento continúa siendo explícito.
 3. **F3-B, catálogo:** F3-B.1 está verificado localmente y F3-B.2 Productos
-   cerró su smoke autenticado en staging. PRO-03 queda preparado para R2 sin
-   guardar Base64.
+   cerró su smoke autenticado en staging. PRO-03 muestra una portada mediante
+   R2 privado en la tarjeta remota, con fallback, selector multipart real y
+   diálogo propio de eliminación comprobados; la reconciliación programada
+   conserva los tombstones y filtra por scope. F4-A2c añade la carga/preview
+   privada de la primera imagen de cada banner en local. El lote real,
+   migración y publicación pública permanecen pendientes.
 4. **F4, archivos:** F4-A1b y el subcorte local F4-A2a dejaron listo el gestor
    de metadatos y la política de carga mediada con store inyectable, checksum e
-   idempotencia. El cierre online F4-A2 requiere R2 staging, adaptador real,
-   carga de un lote pequeño y autorización separada de infraestructura.
+   idempotencia. F4-A2b y el smoke remoto de producto tienen adaptador R2,
+   preview privado, fallback, modal, selector multipart real y limpieza
+   sintética verificados en staging; F4-A2c completa localmente la primera
+   carga/preview de banners, F4-A2d prueba la compensación/idempotencia con
+   fallos controlados y F4-A2e cubre reemplazo/retirada coordinados con
+   limpieza posterior al commit. El reconciliador programado se verificó con
+   cron real, lote acotado y aislamiento por scope. Sigue pendiente, si se
+   exige, una indisponibilidad de red/servicio Turso reproducible, además del
+   lote/migración y la política pública.
 5. **F5, operación comercial:** Cotizaciones, Pedidos y su conversión están
    verificados en staging; pagos y recibos están cerrados localmente en F5-B2a/e.
-   F5-B2f-PDF ya entrega un PDF local descargable desde el snapshot; falta el
-   despliegue/smoke autorizado y la persistencia/selección de imagen online.
+   F5-B2f-PDF genera el PDF local desde el snapshot y F5-B2f-online ya tiene
+   contrato, migración `0027`, rutas privadas, persistencia mediada y UI local
+   verificadas. F5-B2h permite elegir referencias de productos o un archivo
+   autorizado temporal para una segunda página del presupuesto, sin persistir
+   media. Falta aplicar la migración, desplegar y hacer el smoke autenticado en
+   staging; la selección persistente de portada R2 y su reconciliación permanecen
+   separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
-   quedaron cerrados con contrato, consultas y UI sin fixtures. Faltan smoke
-   autenticado en staging, marketing, analítica y web.
+   quedaron cerrados con contrato, consultas y UI sin fixtures. El eje semanal
+   del dashboard ya tiene smoke autenticado en staging; faltan los smokes
+   completos de Informes/exportación, marketing, analítica y web.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
    endpoints privados, cliente y UI responsive quedaron verificados en local.
    Staging, R2, Turso remoto y el resto de Configuración siguen pendientes.
@@ -830,13 +1050,15 @@ Reglas de cierre transversal:
    preferencia de carpeta no accede al sistema de archivos y el cierre de
    sesión delega en Cloudflare Access; el smoke autenticado en staging y las
    integraciones de infraestructura siguen pendientes.
-10. **WEB-A1/WEB-A2a, control privado y banners de Página web:** contrato,
+10. **WEB-A1/WEB-A2a/F4-A2c/F4-A2e, control privado y banners de Página web:** contrato,
     migraciones `0022`/`0025`, repositorios, rutas privadas, cliente y UI
     responsive quedaron verificados en local. La tasa manual conserva historial
     y auditoría; la preferencia de publicación automática solo se persiste y no
-    ejecuta un job. Banners ya permite CRUD, activación, borrado lógico y orden
-    de metadatos, pero la imagen binaria sigue pendiente de R2. Analíticas,
-    publicación real, R2, staging y producción siguen pendientes.
+    ejecuta un job. Banners permite CRUD, activación, borrado lógico, orden de
+    metadatos, carga/preview privado de su primera imagen y reemplazo/retirada
+    coordinados con limpieza posterior al commit mediante R2 en local.
+    Analíticas, publicación real, reconciliación remota, migración pública,
+    staging integral y producción siguen pendientes.
 11. **Shell-A2, selección profunda:** cada resultado de búsqueda global abre el
     registro solicitado mediante su identificador estable; Clientes, Pedidos,
     Cotizaciones y Productos conservan sus estados de carga/error. La prueba
@@ -948,9 +1170,9 @@ la verificación del flujo completo.
 - **Fuera de alcance:** decisiones no delegables.
 - **Entrega:** diff, resultados, riesgos y evidencia.
 
-## Próximo corte propuesto
+## Corte STG-A1 ejecutado y preflight
 
-### STG-A1 — Promoción controlada del estado local a Cloudflare staging
+### STG-A1 — Promoción controlada del estado local a Cloudflare staging (cerrado)
 
 **Modelo de ejecución:** Luna `max` implementa, verifica, revisa y corrige el
 mismo corte. Sol no participa en código, pruebas ni despliegue; su trabajo de
@@ -986,8 +1208,10 @@ Storage de rollback.
    migración; el plan devolvió las 26 migraciones pendientes sin escrituras.
    La credencial permanece solo local.
 3. [x] Aplicar `0001`–`0026` a v2 y verificar esquema/FKs/índices y checksums.
-   La base queda sin datos de negocio; el smoke con datos ficticios sigue
-   pendiente.
+   La base se creó sin datos reales; el smoke R2 posterior dejó únicamente
+   fixtures sintéticos inactivos y una imagen de prueba, documentados en
+   `docs/verification/2026-08-30-f4a2-r2-live-smoke.md` y en la auditoría del
+   2026-08-31.
 4. [x] Hacer commit/push del release candidate aprobado (`4da996e` en
    `codex/f3a-clientes-core`).
 5. [x] Cambiar secretos de staging y desplegar Worker + Static Assets mediante
@@ -997,7 +1221,8 @@ Storage de rollback.
    cargaron sin errores de consola. Evidencia:
    `docs/verification/2026-08-29-stg-a1-authenticated-smoke.md`.
    La persistencia, R2 y una revisión visual manual por viewport quedan para
-   sus cortes específicos.
+   sus cortes específicos. El smoke R2 posterior usó solo datos ficticios y no
+   representa una carga de negocio real.
 7. Corregir con la misma Luna `max`, repetir el pipeline y redeplegar solo si el
    primer smoke encuentra fallos.
 8. Actualizar `ROADMAP.md` y una evidencia fechada diferenciando local, staging
@@ -1023,9 +1248,10 @@ Storage de rollback.
 enviar campañas, cambiar DNS/dominio, desplegar producción, retirar Supabase o
 hacer cutover público. Esos trabajos conservan cortes y aprobaciones separados.
 
-**Corte siguiente después de STG-A1:** F4-A2/R2 staging, con bucket/binding,
-adaptador real, lote pequeño, SHA-256 y rollback; no iniciarlo antes de cerrar el
-smoke de STG-A1.
+**Corte posterior a STG-A1 (histórico):** F4-A2/R2 staging se ejecutó con
+bucket/binding, adaptador real, lote aislado, SHA-256, reconciliación y rollback.
+El residuo operativo y los gates siguientes están descritos en
+`Siguiente gate propuesto` y en la sección F4-A2 ejecutada.
 
 **Preflight local de STG-A1 (2026-08-29):** rama `codex/f3a-clientes-core`,
 `HEAD` `a5882aa`, 232 archivos modificados/no versionados (230 cambios
@@ -1047,7 +1273,66 @@ manifiesto y la decisión en
 solo lectura del 2026-08-29 no encontró cambios; no se ejecutaron escrituras,
 migraciones, deploys ni operaciones de R2.
 
-F3-A Comercial, F5-B2a, F5-B2b, F5-B2c, F5-B2d, F5-B2e, F5-B2f-PDF, F6-A Dashboard y F6-B
+## Próximo corte propuesto
+
+### F4-A2 — Smoke remoto del ciclo R2 en staging (ejecutado)
+
+**Estado:** ejecutado y verificado en staging el 2026-09-01: el bundle quedó
+promovido, el selector multipart real confirmó carga y preview, y los fixtures
+acreditaron fallback, diálogo propio, compensación/idempotencia y reconciliación
+durable con lote acotado y scope aislado. El gate padre sigue abierto solo para
+una indisponibilidad de red/servicio Turso reproducible, lote/migración masiva y
+política pública de imágenes.
+Evidencia del subcorte:
+`docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`.
+
+**Objetivo:** promover el código que ya pasó F4-A2a/b/c/d/e a un Worker de
+staging con su bucket privado, comprobar el flujo extremo a extremo de productos
+y banners, y conservar el Worker/base anteriores como rollback. La web pública,
+Supabase, producción y el dominio definitivo no se tocan.
+
+**Alcance del corte remoto:**
+
+1. Publicar el commit aprobado mediante Wrangler, manteniendo Access,
+   `publiex-admin-staging-v2`, el binding `MEDIA_BUCKET` y los secretos de
+   staging separados.
+2. Con datos ficticios, subir y previsualizar una imagen de producto mediante
+   el selector multipart real; repetir una carga con fallo controlado; eliminarla
+   y confirmar en Turso los estados `pending_delete`/`delete_failed` y la limpieza
+   del objeto R2.
+3. Crear un banner de prueba, subir su imagen, reemplazarla con `If-Match`,
+   retirarla y eliminar lógicamente el banner. Confirmar que cada operación es
+   idempotente, deja auditoría y no expone `r2_key` al navegador.
+4. Comparar conteo, bytes y SHA-256 de los objetos temporales de la prueba;
+   borrar únicamente esos objetos ficticios después de guardar la evidencia.
+5. Ejecutar smoke autenticado en escritorio y móvil, revisar consola y
+   overflow, y repetir el pipeline local antes de cualquier redeploy correctivo.
+6. Ejecutar el cron real con un scope temporal aislado y restaurar el schedule
+   estable después de verificar el lote y limpiar únicamente el fixture.
+
+**Criterios de aceptación:**
+
+- Access sigue siendo deny-by-default y las rutas privadas responden solo con la
+  sesión autorizada.
+- Producto y banner conservan la relación correcta después de recarga; una
+  eliminación o reemplazo no deja referencias activas a objetos ausentes.
+- Un fallo de R2 devuelve `503` sin revertir indebidamente Turso y el reintento
+  con la misma clave completa la limpieza sin duplicar metadata.
+- Los checksums y conteos del lote de prueba coinciden, no quedan objetos
+  huérfanos y la evidencia no contiene credenciales ni PII.
+- La versión anterior del Worker y la base de staging siguen disponibles para
+  rollback; no se marca F4-A2 completo hasta aprobar la indisponibilidad de
+  servicio (si se exige), el lote/migración y la política pública.
+
+**Fuera de alcance:** migración masiva Supabase → R2, política anónima de
+imágenes, extracción de `/catalog`, proveedor de correo, producción, DNS,
+cuenta empresarial y eliminación de recursos de rollback.
+
+**Rollback:** restaurar la versión anterior del Worker y sus bindings, conservar
+la base v2 aislada, eliminar solo los objetos/filas ficticios identificados por
+el manifest y documentar cualquier tombstone pendiente para reconciliación.
+
+F3-A Comercial, F5-B2a, F5-B2b, F5-B2c, F5-B2d, F5-B2e, F5-B2f-PDF, F5-B2g-PDF, F6-A Dashboard y F6-B
 Informes quedan
 cerrados localmente. F3-A Comercial conectó los tabs de la ficha de cliente a consultas
 filtradas, métricas y estados responsive; evidencia en
@@ -1056,14 +1341,17 @@ contrato, migraciones `0015`/`0016` y repositorio transaccional; F5-B2b expuso
 rutas privadas y el cliente API; F5-B2c conectó métodos, saldo, listado por
 pedido y registro USD/VES en el detalle responsive; F5-B2d conectó el listado
 global con filtros y paginación; F5-B2e conectó recibos privados, snapshots y
-preview; F5-B2f-PDF añadió la generación local A4 descargable, paginada y con
-nombre seguro a partir del snapshot. Evidencia en `docs/payments-f5b2a/`, `docs/payments-f5b2b/`,
-`docs/payments-f5b2c/`, `docs/payments-f5b2d/` y `docs/payments-f5b2e/`.
+preview; F5-B2f-PDF añadió la generación local A4 descargable de recibos y
+F5-B2g-PDF hizo lo mismo para presupuestos, ambos paginados y con nombre
+seguro a partir del snapshot. Evidencia en `docs/payments-f5b2a/`, `docs/payments-f5b2b/`,
+`docs/payments-f5b2c/`, `docs/payments-f5b2d/` y `docs/payments-f5b2e/`, además de
+`docs/verification/2026-08-31-f5b2g-quote-pdf-local.md`.
 
 F6-A agregó `GET /api/v1/dashboard`, agregaciones server-side y la UI conectada
 sin fixtures; su evidencia está en
-`docs/verification/2026-08-26-dashboard-local.md`. El smoke autenticado de
-staging y la revisión visual de viewport siguen pendientes.
+`docs/verification/2026-08-26-dashboard-local.md`. El eje semanal está
+verificado localmente; el smoke autenticado de la versión actual en staging y
+la revisión de sus acciones siguen siendo cortes separados.
 
 F6-B agregó `GET /api/v1/reports`, contratos estrictos y consultas server-side
 para ventas, productos, clientes y pagos, además del preview conectado sin
@@ -1073,12 +1361,17 @@ evidencias están en `docs/verification/2026-08-26-reports-local.md`,
 `docs/verification/2026-08-27-reports-export-local.md` y
 `docs/verification/2026-08-27-reports-xlsx-local.md`.
 
-**Corte de infraestructura bloqueado:** F5-B2f-online, dedicado a persistir el
-artefacto PDF y seleccionar imagen/portada, condicionado a una aprobación
-específica de infraestructura R2. El subcorte local F5-B2f-PDF ya genera la
-descarga desde el snapshot, pero no escribe en R2 ni Turso. F6-C ya cubrió
-CSV/XLSX reales y salida de impresión para guardar como PDF; staging y el smoke
-autenticado de Informes siguen pendientes.
+**F5-B2f-online remoto verificado en staging (2026-09-01):** el contrato, la
+  migración `0027`, las rutas del Worker, la persistencia mediada, la lectura
+  privada, la compensación y la limpieza de artefactos PDF quedaron verificados
+  localmente y mediante un smoke autenticado de cotización sintética. La versión
+  `2af8c578-05b1-42df-b1c6-058f9effdb7f` opera con Turso/R2 staging; el PDF se
+  guardó, se leyó con la ruta privada, se comprobó por bytes/checksum, se retiró
+  con modal propio y el fixture se limpió sin dejar filas activas. Evidencia en
+  `docs/verification/2026-09-01-f5b2f-online-document-files-staging.md`. La
+  reconciliación durable de tombstones de documentos, selección remota de
+  portada, migración masiva R2 y staging/smoke de Informes permanecen pendientes.
+  F6-C ya cubrió CSV/XLSX reales y salida de impresión para guardar como PDF.
 
 SET-A1 — Configuración funcional quedó cerrado en local. Evidencia:
 `docs/verification/2026-08-27-settings-local.md`. El corte cubre únicamente
@@ -1113,26 +1406,29 @@ las integraciones de infraestructura siguen pendientes. F5-B2f-online/F4-A2
 continúan bloqueados por la aprobación separada de R2.
 
 F5-A1a a F5-A1f y F5-B1a a F5-B1d están cerrados y operan en staging. F4-A2
-continúa separado porque requiere autorización de infraestructura R2 y
-reconciliar antes el drift histórico de `0011_product_media.sql`.
+continúa separado porque el lote/migración y la política pública requieren una
+decisión operativa distinta; el selector y el reconciliador ya pasaron su smoke
+de staging.
 
 PUB-A1 dejó preparado el contrato y la lectura pública local del catálogo en
 `GET /api/v1/catalog/categories`, `GET /api/v1/catalog/products`,
 `GET /api/v1/catalog/products/:slug` y `GET /api/v1/catalog/exchange-rate`.
 La ruta no usa Access, pero el Worker sigue siendo el único que consulta Turso
 y aplica la allowlist; la web pública actual permanece intacta. PUB-A2 ya añade
-la UI y el carrito aislados en `/catalog`; R2, URLs de entrega, staging y cutover
-requieren cortes y aprobaciones separados. Evidencias:
+la UI y el carrito aislados en `/catalog`; esa ruta es transitoria y debe
+extraerse o adaptarse a `Alegark/CatalogoPubliex` antes del cutover. El Worker
+público, R2, URLs de entrega, staging y cutover requieren cortes y aprobaciones
+separados. Evidencias:
 `docs/verification/2026-08-28-pub-a1-catalog-read-local.md` y
 `docs/verification/2026-08-28-pub-a2-catalog-ui-local.md`.
 
-**Cortes posteriores a STG-A1:** F4-A2/R2 es el siguiente corte técnico cuando
-Cloudflare habilite R2; MKT-A4d es el corte online independiente para proveedor
-y envío controlado. Ninguno se inicia automáticamente: bucket/binding, proveedor,
-secretos, envío, staging o producción requieren una aprobación nueva y explícita,
-además de un smoke controlado. Si R2 sigue bloqueado, solo puede seleccionarse
-otro corte local con contrato cerrado, distinto de los cortes públicos ya cerrados,
-después de aprobar su alcance exacto.
+**Cortes posteriores a STG-A1:** F4-A2/R2 y F5-B2f-online ya superaron sus
+  smoke autorizados de staging. El siguiente corte técnico puede ser el lote de
+  migración R2, el smoke de Informes o la reconciliación durable de documentos,
+  según la aprobación operativa. MKT-A4d es el corte online
+independiente para proveedor y envío controlado. Ninguno se inicia
+automáticamente: lote, proveedor, secretos, envío, staging o producción
+requieren una aprobación nueva y explícita, además de un smoke controlado.
 MKT-A4c ya cerró localmente el registro privado de consentimiento y la
 preparación idempotente del outbox sin envío; MKT-A5 añadió las plantillas
 reutilizables sin interpolación ni envío y MKT-A6 añadió el resumen local del
@@ -1190,8 +1486,10 @@ no activa proveedor ni envía correo. Evidencia:
 - [x] **F6-A — Dashboard operativo local:** contrato y query estrictos,
    agregaciones server-side de métricas/ventas/pendientes/atención/actividad,
    cliente API tipado y UI sin fixtures con estados de carga/error/vacío,
-   reintento y formato USD/VES. Staging y smoke visual quedan fuera de este
-   cierre. Evidencia: `docs/verification/2026-08-26-dashboard-local.md`.
+   reintento y formato USD/VES. El eje X diario usa marcas semanales y conserva
+   el último día del mes. El despliegue y smoke visual de este ajuste quedan
+   fuera del cierre. Evidencias: `docs/verification/2026-08-26-dashboard-local.md`
+   y `docs/verification/2026-08-30-dashboard-weekly-axis-local.md`.
  - [x] **F6-B — Informes local:** contrato y validadores estrictos, consultas
     server-side de ventas/productos/clientes/pagos, filtros de período/categoría,
     comparaciones mensuales, métricas monetarias en enteros, cliente API y
@@ -1251,18 +1549,89 @@ no activa proveedor ni envía correo. Evidencia:
   memoria y un store falso; no crean binding, bucket, URLs firmadas ni selector
   de archivos para la UI. Evidencia:
   `docs/verification/2026-08-28-f4a2-media-upload-policy-local.md`.
+- [x] **F4-A2d — Compensación e idempotencia bajo fallo controlado local:**
+   las rutas de carga de productos y banners se probaron con un fallo de
+   persistencia inyectado después de escribir el objeto; devuelven 503,
+   compensan el objeto, no dejan metadata/relación ni clave completada y
+   aceptan reintentar la misma clave cuando vuelve la persistencia. La caída
+   del borrado sigue cubierta por el motor común. No sustituye un fallo real de
+   Turso/R2 en staging. Evidencia:
+   `docs/verification/2026-08-30-f4a2-compensation-local.md`.
+- [x] **F4-A2e — Ciclo de vida de media local:** el borrado de media de
+   productos y el borrado lógico de banners marcan `pending_delete` dentro de
+   Turso e intentan `R2.delete` después del commit. Los banners permiten
+   reemplazo y retirada con `If-Match`, idempotencia y auditoría; un fallo de R2
+   conserva `delete_failed` y se reintenta con la misma clave. Las respuestas de
+   idempotencia creadas antes de este corte se normalizan al repetirlas después
+   del despliegue. La UI incluye controles compactos de reemplazo/retirada. No
+   sustituye el smoke remoto, la
+   reconciliación durable, el lote/migración Supabase → R2 ni la política pública.
+   Evidencia: `docs/verification/2026-08-31-f4a2-media-lifecycle-local.md` y
+   decisión `docs/decisions/0012-media-lifecycle-cleanup.md`.
 - [x] **Shell-A4 — Bloqueo de mutaciones sin conexión:** guardia común
    `fetchMutation`, error `OFFLINE` accionable, integración en todos los
    clientes de escritura y mensajes UI que conservan el formulario. No crea
    outbox ni reintenta automáticamente. Evidencia:
    `docs/verification/2026-08-28-shell-mutation-guard-local.md`.
-- [ ] **F4-A2 — Adaptador y carga R2 online:** el subcorte local de política y
-  store inyectable está cerrado. El cliente de Productos ya tiene selector y
-  envío multipart local, pero aún requiere aprovisionar el binding/bucket de
-  staging, conectar R2 real, completar carga de banners, compensación
-  operativa y smoke con un lote pequeño. El aprovisionamiento está bloqueado
-  temporalmente porque la cuenta debe habilitar R2 (error Cloudflare 10042).
-  Evidencia local: `docs/verification/2026-08-29-f4a2-product-upload-ui-local.md`.
+- [ ] **F4-A2 — Adaptador y carga R2 online:** el subcorte de imágenes de
+  productos ya tiene política local, store inyectable, bucket privado de
+  staging, binding `MEDIA_BUCKET` con alcance `staging-private`, carga
+  multipart mediada, persistencia `media_objects`/`product_media` y vista
+  previa privada verificadas localmente. El roundtrip directo R2
+  (put/get/hash/delete) pasó con 39 381 bytes y SHA-256 idéntico. En staging se
+  verificaron una portada, fallback, diálogo propio, selector multipart real,
+  compensación/idempotencia ante una restricción real de Turso y limpieza
+  sintética. El reconciliador programado ejecuta lotes de 25, filtra por
+  `MEDIA_BUCKET_SCOPE`, reintenta `delete_failed` y conserva tombstones ante
+  errores; el cron real produjo `scanned=1, completed=1`. F4-A2c cubre la
+  primera imagen y preview privado de banners localmente, F4-A2d cubre
+  compensación e idempotencia bajo fallo controlado local y F4-A2e cubre el
+  reemplazo/retirada coordinados con limpieza posterior al commit. F4-A2 sigue
+  abierto únicamente para una indisponibilidad de red/servicio Turso
+  reproducible, lote/migración y política pública; no se marca todo como
+  operativo hasta aprobar esos gates.
+  Evidencias:
+  `docs/verification/2026-08-29-f4a2-product-upload-ui-local.md`,
+  `docs/verification/2026-08-30-f4a2-r2-binding-dry-run.md` y
+  `docs/verification/2026-08-30-f4a2-r2-live-smoke.md`,
+  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md` y
+  `docs/verification/2026-08-30-f4a2-banner-media-local.md` y
+  `docs/verification/2026-08-30-f4a2-compensation-local.md` y
+  `docs/verification/2026-08-31-f4a2-media-lifecycle-local.md`.
+- [x] **UI-Alineación transversal — Banners y Plantillas:** el complemento
+  local de listados cerró las dos superficies de tarjetas que faltaban:
+  acciones de banners con zona estable y adaptación tablet/móvil, y acciones
+  de plantillas en cuadrícula consistente con targets táctiles. No cambia
+  contratos ni servicios externos. Evidencia:
+  `docs/verification/2026-08-31-list-alignment-banners-templates-local.md`.
+- [x] **Documentación de migración — inventario:** `scripts/export-inventory/README.md`
+  ahora distingue explícitamente el scaffold SQLite histórico del flujo V1
+  online. El flujo vigente queda limitado a snapshots, manifests, migraciones
+  Turso y lotes R2 con aprobación operativa; no se habilitaron escrituras ni
+  credenciales.
+- [x] **Auditoría de cierre del roadmap:** se contrastaron capacidades locales,
+  evidencia de pipeline y gates externos pendientes, diferenciando staging,
+  producción, migración R2, proveedor de correo, extracción pública y
+  persistencia de documentos. Evidencia:
+  `docs/verification/2026-08-31-roadmap-completion-audit.md`.
+- [x] **F8 — Auditoría local de seguridad:** Access/JWT, autorización por ruta,
+  guardia de origen, cabeceras, validación de uploads, secretos y logs sin PII
+  quedaron revisados con 16 pruebas focales y 73 pruebas de fallos/recuperación,
+  verificación de estructura y escaneo del bundle. Rate limiting operativo,
+  HSTS, alertas/retención de logs, proveedor de correo y smoke remoto
+  permanecen en sus gates externos; no se marca F8 completo. Evidencia:
+  `docs/verification/2026-08-31-f8-security-audit-local.md`.
+- [x] **Preflight remoto F4-A2 (2026-09-01):** Wrangler y el bucket
+  `publiex-admin-staging-private` están disponibles y Access mantiene el Worker
+  protegido. El `.env` raíz sigue apuntando a la base histórica
+  `publiex-admin-staging-alegark`, pero las variables del Worker en
+  `apps/api-worker/.dev.vars` apuntan a `publiex-admin-staging-v2`; el plan de
+  migración de solo lectura confirmó `0001`–`0026` aplicadas y sin pendientes.
+  El smoke remoto verificó selector multipart real, portada privada, fallback,
+  diálogo propio, compensación/idempotencia y cron de reconciliación con scope
+  aislado. Se restauró la versión `5cb23f2a-ad3e-4901-9bb1-b072b1aeb620` con
+  cron `*/5 * * * *`; el pipeline final y la evidencia ampliada se mantienen en
+  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`.
 - [x] **MKT-A1a — Contrato, migración y repositorio:** campañas `draft` por
    correo, selección `all`/`manual`, destinatarios concretos con snapshots,
    revisión optimista, auditoría sin PII, resolución atómica y rollback. No

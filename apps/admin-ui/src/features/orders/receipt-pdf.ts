@@ -5,6 +5,7 @@ import { formatOrderMoney, formatOrderPrice, orderStatusLabel } from "./orders-d
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
 const PAGE_MARGIN = 42;
+const MAX_REFERENCE_IMAGES = 4;
 const TEXT_COLOR = [0.08, 0.08, 0.12] as const;
 const MUTED_COLOR = [0.36, 0.36, 0.43] as const;
 const BRAND_COLOR = [0.14, 0, 0.58] as const;
@@ -13,6 +14,25 @@ const ACCENT_COLOR = [0.99, 0.78, 0.12] as const;
 export interface ReceiptPdfOptions {
   readonly logoUrl?: string;
   readonly filename?: string;
+  /** Texto que identifica el documento en el encabezado. */
+  readonly documentLabel?: string;
+  /** Sustituye la segunda columna de metadatos (Pedido) cuando aplica. */
+  readonly secondaryMetaLabel?: string;
+  readonly secondaryMetaValue?: string;
+  readonly statusLabel?: string;
+  /** Los recibos muestran pago/saldo; otros documentos pueden omitirlos. */
+  readonly includePaymentSummary?: boolean;
+  readonly footerMessage?: string;
+  /** Bloque opcional de condiciones y datos adicionales del documento. */
+  readonly documentDetails?: readonly (readonly [string, string])[];
+  /** Imágenes privadas opcionales que se renderizan en una página de referencia. */
+  readonly referenceImages?: readonly ReceiptPdfReferenceImage[];
+}
+
+export interface ReceiptPdfReferenceImage {
+  readonly url: string;
+  readonly label: string;
+  readonly altText?: string;
 }
 
 export interface ReceiptPdfResult {
@@ -33,6 +53,15 @@ interface LogoImage {
   readonly bytes: Uint8Array;
   readonly height: number;
   readonly width: number;
+}
+
+interface LoadedReferenceImage extends LogoImage {
+  readonly label: string;
+}
+
+interface PdfImageAsset {
+  readonly resourceName: string;
+  readonly image: LogoImage;
 }
 
 interface PdfObject {
@@ -218,23 +247,30 @@ function drawFallbackLogo(page: PageModel, x: number, top: number): void {
   addText(page, "P", x + 11, top + 5, "F2", 27, [1, 1, 1]);
 }
 
-function drawHeader(page: PageModel, receipt: Receipt, logoId: string | undefined): void {
+function drawHeader(
+  page: PageModel,
+  receipt: Receipt,
+  logoId: string | undefined,
+  documentLabel: string,
+): void {
   if (logoId) addImage(page, logoId, PAGE_MARGIN, 34, 44, 44);
   else drawFallbackLogo(page, PAGE_MARGIN, 32);
   addText(page, "PUBLIEX", PAGE_MARGIN + 56, 36, "F2", 16, TEXT_COLOR);
   addText(page, "MARACAIBO", PAGE_MARGIN + 56, 57, "F2", 9, BRAND_COLOR);
-  addText(page, "Recibo", PAGE_WIDTH - PAGE_MARGIN - 90, 36, "F2", 11, TEXT_COLOR);
+  addText(page, documentLabel, PAGE_WIDTH - PAGE_MARGIN - 90, 36, "F2", 11, TEXT_COLOR);
   addText(page, receipt.document_number, PAGE_WIDTH - PAGE_MARGIN - 90, 53, "F2", 14, BRAND_COLOR);
   addLine(page, PAGE_MARGIN, 94, PAGE_WIDTH - PAGE_MARGIN, BRAND_COLOR, 2.2);
 }
 
-function drawMeta(page: PageModel, receipt: Receipt): number {
+function drawMeta(page: PageModel, receipt: Receipt, options: ReceiptPdfOptions): number {
   const columns = [PAGE_MARGIN, PAGE_MARGIN + 128, PAGE_MARGIN + 256, PAGE_MARGIN + 384];
+  const secondaryLabel = options.secondaryMetaLabel ?? "Pedido";
+  const secondaryValue = options.secondaryMetaValue ?? receipt.order_document_number;
   const entries: readonly [string, string][] = [
     ["Cliente", receipt.customer_name_snapshot],
-    ["Pedido", receipt.order_document_number],
+    [secondaryLabel, secondaryValue],
     ["Fecha", receipt.business_date],
-    ["Estado", orderStatusLabel[receipt.order_status]],
+    ["Estado", options.statusLabel ?? orderStatusLabel[receipt.order_status]],
   ];
   entries.forEach(([label, value], index) => {
     addText(page, label, columns[index]!, 116, "F1", 8, MUTED_COLOR);
@@ -245,6 +281,14 @@ function drawMeta(page: PageModel, receipt: Receipt): number {
     addText(page, "Dirección", PAGE_MARGIN, top, "F1", 8, MUTED_COLOR);
     addText(page, clampText(receipt.address_snapshot, 104), PAGE_MARGIN + 62, top - 1, "F1", 9.2);
     top += 22;
+  }
+  for (const [label, value] of options.documentDetails ?? []) {
+    const lines = wrapText(value, 96);
+    addText(page, label, PAGE_MARGIN, top, "F1", 8, MUTED_COLOR);
+    lines.forEach((line, index) =>
+      addText(page, line, PAGE_MARGIN + 62, top - 1 + index * 11, "F1", 8.8),
+    );
+    top += Math.max(20, lines.length * 11 + 8);
   }
   return top + 18;
 }
@@ -288,10 +332,15 @@ function drawRow(page: PageModel, item: Receipt["items"][number], top: number): 
   return top + rowHeight + 4;
 }
 
-function drawTotals(page: PageModel, receipt: Receipt, top: number): void {
+function drawTotals(
+  page: PageModel,
+  receipt: Receipt,
+  top: number,
+  includePaymentSummary: boolean,
+): void {
   const left = PAGE_WIDTH - PAGE_MARGIN - 220;
   const valueX = PAGE_WIDTH - PAGE_MARGIN - 2;
-  const rows: readonly (readonly [string, string])[] = [
+  const rows: Array<readonly [string, string]> = [
     ["Subtotal", formatOrderMoney(receipt.items_subtotal_minor)],
     ...(receipt.general_discount_minor > 0
       ? [["Descuento", formatOrderMoney(receipt.general_discount_minor)] as const]
@@ -300,9 +349,13 @@ function drawTotals(page: PageModel, receipt: Receipt, top: number): void {
       ? [["IVA", formatOrderMoney(receipt.tax_minor)] as const]
       : []),
     ["Total", formatOrderMoney(receipt.total_minor)],
-    ["Pagado", formatOrderMoney(receipt.paid_minor)],
-    ["Pendiente", formatOrderMoney(receipt.balance_minor)],
   ];
+  if (includePaymentSummary) {
+    rows.push(
+      ["Pagado", formatOrderMoney(receipt.paid_minor)],
+      ["Pendiente", formatOrderMoney(receipt.balance_minor)],
+    );
+  }
   rows.forEach(([label, value], index) => {
     const rowTop = top + index * 19;
     if (label === "Total") addLine(page, left, rowTop - 4, valueX, [0.86, 0.86, 0.89], 0.8);
@@ -328,9 +381,9 @@ function drawTotals(page: PageModel, receipt: Receipt, top: number): void {
   });
 }
 
-function drawFooter(page: PageModel): void {
+function drawFooter(page: PageModel, message: string): void {
   addLine(page, PAGE_MARGIN, PAGE_HEIGHT - 56, PAGE_WIDTH - PAGE_MARGIN, [0.86, 0.86, 0.89], 0.8);
-  addText(page, "Gracias por su compra", PAGE_MARGIN, PAGE_HEIGHT - 45, "F1", 8, MUTED_COLOR);
+  addText(page, message, PAGE_MARGIN, PAGE_HEIGHT - 45, "F1", 8, MUTED_COLOR);
   addText(
     page,
     "Publiex Maracaibo",
@@ -342,7 +395,82 @@ function drawFooter(page: PageModel): void {
   );
 }
 
-function createPages(receipt: Receipt, logoId: string | undefined): PageModel[] {
+function containSize(
+  width: number,
+  height: number,
+  maxWidth: number,
+  maxHeight: number,
+): { readonly width: number; readonly height: number } {
+  if (width <= 0 || height <= 0) return { width: maxWidth, height: maxHeight };
+  const scale = Math.min(maxWidth / width, maxHeight / height);
+  return { width: width * scale, height: height * scale };
+}
+
+function drawReferencePage(
+  page: PageModel,
+  receipt: Receipt,
+  logoId: string | undefined,
+  references: readonly LoadedReferenceImage[],
+  referenceImageIds: readonly string[],
+  options: ReceiptPdfOptions,
+): void {
+  drawHeader(page, receipt, logoId, options.documentLabel ?? "Presupuesto");
+  addText(page, "Referencias visuales", PAGE_MARGIN, 116, "F2", 13, TEXT_COLOR);
+  addText(
+    page,
+    "Imágenes seleccionadas para orientar la producción.",
+    PAGE_MARGIN,
+    137,
+    "F1",
+    8.8,
+    MUTED_COLOR,
+  );
+
+  const gap = 18;
+  const boxWidth = (PAGE_WIDTH - PAGE_MARGIN * 2 - gap) / 2;
+  const boxHeight = 270;
+  const imageWidth = boxWidth - 20;
+  const imageHeight = 215;
+  references.forEach((reference, index) => {
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const boxX = PAGE_MARGIN + column * (boxWidth + gap);
+    const boxTop = 166 + row * (boxHeight + gap);
+    addRect(page, boxX, boxTop, boxWidth, boxHeight, [0.97, 0.97, 0.99]);
+    const fitted = containSize(reference.width, reference.height, imageWidth, imageHeight);
+    const imageX = boxX + (boxWidth - fitted.width) / 2;
+    const imageTop = boxTop + 10 + (imageHeight - fitted.height) / 2;
+    const imageId = referenceImageIds[index];
+    if (imageId) addImage(page, imageId, imageX, imageTop, fitted.width, fitted.height);
+    addText(
+      page,
+      clampText(reference.label, 42),
+      boxX + 10,
+      boxTop + boxHeight - 36,
+      "F2",
+      8.8,
+      TEXT_COLOR,
+    );
+    addText(
+      page,
+      `${reference.width} × ${reference.height}`,
+      boxX + 10,
+      boxTop + boxHeight - 21,
+      "F1",
+      7.8,
+      MUTED_COLOR,
+    );
+  });
+  drawFooter(page, options.footerMessage ?? "Gracias por su preferencia");
+}
+
+function createPages(
+  receipt: Receipt,
+  logoId: string | undefined,
+  references: readonly LoadedReferenceImage[],
+  referenceImageIds: readonly string[],
+  options: ReceiptPdfOptions,
+): PageModel[] {
   const pages: PageModel[] = [];
   let page: PageModel = { commands: [] };
   let metaBottom = 0;
@@ -351,8 +479,8 @@ function createPages(receipt: Receipt, logoId: string | undefined): PageModel[] 
   const startPage = () => {
     page = { commands: [] };
     pages.push(page);
-    drawHeader(page, receipt, logoId);
-    metaBottom = drawMeta(page, receipt);
+    drawHeader(page, receipt, logoId, options.documentLabel ?? "Recibo");
+    metaBottom = drawMeta(page, receipt, options);
     rowTop = drawTableHeader(page, metaBottom);
   };
 
@@ -374,8 +502,13 @@ function createPages(receipt: Receipt, logoId: string | undefined): PageModel[] 
   if (rowTop + 160 > PAGE_HEIGHT - 70) {
     startPage();
   }
-  drawTotals(page, receipt, rowTop + 18);
-  drawFooter(page);
+  drawTotals(page, receipt, rowTop + 18, options.includePaymentSummary ?? true);
+  drawFooter(page, options.footerMessage ?? "Gracias por su compra");
+  if (references.length > 0) {
+    const referencePage: PageModel = { commands: [] };
+    pages.push(referencePage);
+    drawReferencePage(referencePage, receipt, logoId, references, referenceImageIds, options);
+  }
   return pages;
 }
 
@@ -383,7 +516,10 @@ function streamObject(dict: string, data: Uint8Array): Uint8Array {
   return concatBytes(binaryBytes(`${dict}\nstream\n`), data, binaryBytes("\nendstream"));
 }
 
-function createPdfObjects(pages: readonly PageModel[], image: LogoImage | undefined): PdfObject[] {
+function createPdfObjects(
+  pages: readonly PageModel[],
+  imageAssets: readonly PdfImageAsset[],
+): PdfObject[] {
   const objects: Array<PdfObject | undefined> = [];
   const reserve = () => {
     objects.push(undefined);
@@ -397,7 +533,7 @@ function createPdfObjects(pages: readonly PageModel[], image: LogoImage | undefi
   const pagesId = reserve();
   const fontId = reserve();
   const boldFontId = reserve();
-  const imageId = image ? reserve() : undefined;
+  const imageObjectIds = new Map<string, number>();
   const pageIds: number[] = [];
 
   set(
@@ -412,12 +548,14 @@ function createPdfObjects(pages: readonly PageModel[], image: LogoImage | undefi
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
     ),
   );
-  if (image && imageId) {
+  for (const asset of imageAssets) {
+    const imageObjectId = reserve();
+    imageObjectIds.set(asset.resourceName, imageObjectId);
     set(
-      imageId,
+      imageObjectId,
       streamObject(
-        `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.bytes.length} >>`,
-        image.bytes,
+        `<< /Type /XObject /Subtype /Image /Width ${asset.image.width} /Height ${asset.image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${asset.image.bytes.length} >>`,
+        asset.image.bytes,
       ),
     );
   }
@@ -428,7 +566,14 @@ function createPdfObjects(pages: readonly PageModel[], image: LogoImage | undefi
     pageIds.push(pageId);
     const contentBytes = binaryBytes(page.commands.join("\n"));
     set(contentId, streamObject(`<< /Length ${contentBytes.length} >>`, contentBytes));
-    const xObject = imageId ? ` /XObject << /Im1 ${imageId} 0 R >>` : "";
+    const xObjectEntries = imageAssets
+      .map((asset) => {
+        const imageObjectId = imageObjectIds.get(asset.resourceName);
+        return imageObjectId ? `/${asset.resourceName} ${imageObjectId} 0 R` : "";
+      })
+      .filter(Boolean)
+      .join(" ");
+    const xObject = xObjectEntries ? ` /XObject << ${xObjectEntries} >>` : "";
     set(
       pageId,
       binaryBytes(
@@ -486,10 +631,10 @@ function base64Bytes(value: string): Uint8Array {
   return bytes;
 }
 
-async function loadLogoAsJpeg(logoUrl: string | undefined): Promise<LogoImage | undefined> {
-  if (!logoUrl || typeof document === "undefined" || typeof fetch !== "function") return undefined;
+async function loadImageAsJpeg(imageUrl: string | undefined): Promise<LogoImage | undefined> {
+  if (!imageUrl || typeof document === "undefined" || typeof fetch !== "function") return undefined;
   try {
-    const response = await fetch(logoUrl);
+    const response = await fetch(imageUrl);
     if (!response.ok) return undefined;
     const blob = await response.blob();
     let width = 0;
@@ -542,14 +687,38 @@ async function loadLogoAsJpeg(logoUrl: string | undefined): Promise<LogoImage | 
   }
 }
 
+async function loadReferenceImages(
+  references: readonly ReceiptPdfReferenceImage[] | undefined,
+): Promise<readonly LoadedReferenceImage[]> {
+  if (!references || references.length === 0) return [];
+  const loaded: LoadedReferenceImage[] = [];
+  for (const reference of references.slice(0, MAX_REFERENCE_IMAGES)) {
+    const image = await loadImageAsJpeg(reference.url);
+    if (!image) continue;
+    loaded.push({
+      ...image,
+      label: clampText(reference.label, 120) || "Imagen de referencia",
+    });
+  }
+  return loaded;
+}
+
 export async function buildReceiptPdf(
   receipt: Receipt,
   options: ReceiptPdfOptions = {},
 ): Promise<ReceiptPdfResult> {
-  const logo = await loadLogoAsJpeg(options.logoUrl);
-  const imageId = logo ? "Im1" : undefined;
-  const pages = createPages(receipt, imageId);
-  const bytes = serializePdf(createPdfObjects(pages, logo));
+  const logo = await loadImageAsJpeg(options.logoUrl);
+  const references = await loadReferenceImages(options.referenceImages);
+  const logoId = logo ? "Im1" : undefined;
+  const referenceImageIds = references.map((_, index) => `Im${index + (logo ? 2 : 1)}`);
+  const pages = createPages(receipt, logoId, references, referenceImageIds, options);
+  const imageAssets: PdfImageAsset[] = [];
+  if (logo) imageAssets.push({ resourceName: "Im1", image: logo });
+  references.forEach((reference, index) => {
+    const resourceName = referenceImageIds[index];
+    if (resourceName) imageAssets.push({ resourceName, image: reference });
+  });
+  const bytes = serializePdf(createPdfObjects(pages, imageAssets));
   return {
     bytes,
     filename: safePdfFilename(options.filename ?? `recibo-${receipt.document_number}`),

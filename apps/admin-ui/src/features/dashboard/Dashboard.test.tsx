@@ -55,6 +55,33 @@ describe("DashboardView", () => {
     expect(html).toContain("Pago de $78.00 registrado");
   });
 
+  it("marca el eje mensual cada siete días y conserva el último día del mes", () => {
+    const html = renderToStaticMarkup(
+      <CurrencyProvider>
+        <DashboardView dashboard={dashboard} onNavigate={() => undefined} />
+      </CurrencyProvider>,
+    );
+
+    expect(html).toContain(
+      '<div class="chart__labels" aria-hidden="true"><span>1</span><span>7</span><span>14</span><span>21</span><span>28</span><span>31</span></div>',
+    );
+
+    const february = {
+      ...dashboard,
+      period: { key: "2026-02", label: "Febrero 2026", days: 28 },
+      daily_sales: dashboard.daily_sales.slice(0, 28),
+    };
+    const februaryHtml = renderToStaticMarkup(
+      <CurrencyProvider>
+        <DashboardView dashboard={february} onNavigate={() => undefined} />
+      </CurrencyProvider>,
+    );
+
+    expect(februaryHtml).toContain(
+      '<div class="chart__labels" aria-hidden="true"><span>1</span><span>7</span><span>14</span><span>21</span><span>28</span></div>',
+    );
+  });
+
   it("muestra estados vacíos sin fabricar filas", () => {
     const empty = {
       ...dashboard,

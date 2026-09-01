@@ -5,7 +5,9 @@ import { Button, Modal } from "@publiex/ui";
 import { Download, Printer, X } from "lucide-react";
 
 import { formatOrderMoney, formatOrderPrice, orderStatusLabel } from "./orders-data";
-import { downloadReceiptPdf } from "./receipt-pdf";
+import { buildReceiptPdf, downloadReceiptPdf } from "./receipt-pdf";
+import { uploadDocumentPdf } from "../documents/document-files-api";
+import { DocumentFilesPanel } from "../documents/DocumentFilesPanel";
 import logoUrl from "../../assets/logo-publiex.png";
 import "./receipt-preview.css";
 
@@ -18,6 +20,9 @@ interface ReceiptPreviewProps {
 export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) {
   const [pdfState, setPdfState] = useState<"idle" | "saving">("idle");
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [documentState, setDocumentState] = useState<"idle" | "saving">("idle");
+  const [documentMessage, setDocumentMessage] = useState<string | null>(null);
+  const [documentRefreshKey, setDocumentRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -45,12 +50,40 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
       .finally(() => setPdfState("idle"));
   }
 
+  function saveDocumentPdf() {
+    if (documentState === "saving") return;
+    setDocumentState("saving");
+    setDocumentMessage(null);
+    void buildReceiptPdf(receipt, {
+      logoUrl,
+      filename: `recibo-${receipt.document_number}.pdf`,
+    })
+      .then((result) => uploadDocumentPdf("receipt", receipt.id, result.bytes, result.filename))
+      .then(() => {
+        setDocumentMessage("PDF guardado en documentos.");
+        setDocumentRefreshKey((current) => current + 1);
+      })
+      .catch((error: unknown) => {
+        setDocumentMessage(error instanceof Error ? error.message : "No se pudo guardar el PDF.");
+      })
+      .finally(() => setDocumentState("idle"));
+  }
+
   return (
     <Modal open={open} onClose={onClose} title="Recibo" className="receipt-modal">
       <div className="receipt-toolbar">
         <Button size="sm" onClick={savePdf} disabled={pdfState === "saving"}>
           <Download size={15} aria-hidden="true" />
           {pdfState === "saving" ? "Generando PDF…" : "Guardar PDF"}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={saveDocumentPdf}
+          disabled={documentState === "saving"}
+        >
+          <Download size={15} aria-hidden="true" />
+          {documentState === "saving" ? "Guardando…" : "Guardar en documentos"}
         </Button>
         <Button size="sm" onClick={() => window.print()}>
           <Printer size={15} aria-hidden="true" />
@@ -66,6 +99,18 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
           {pdfError}
         </p>
       ) : null}
+      {documentMessage ? (
+        <p className="receipt-toolbar__status" role="status">
+          {documentMessage}
+        </p>
+      ) : null}
+      <DocumentFilesPanel
+        open={open}
+        type="receipt"
+        documentId={receipt.id}
+        refreshKey={documentRefreshKey}
+        allowDelete
+      />
       <div className="receipt-sheet" id="receipt-sheet">
         <header className="receipt-sheet__head">
           <div className="receipt-brand">

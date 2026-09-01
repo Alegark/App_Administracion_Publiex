@@ -27,6 +27,13 @@ vi.mock("../orders/orders-api", () => ({
   },
 }));
 
+vi.mock("../documents/document-files-api", () => ({
+  listDocumentFiles: vi.fn().mockResolvedValue([]),
+  uploadDocumentPdf: vi.fn(),
+  deleteDocumentFile: vi.fn(),
+  documentFileContentUrl: vi.fn(() => "/api/v1/documents/quote/quote-1/files/file-1/content"),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -252,6 +259,40 @@ describe("QuoteCloseDialog", () => {
       await Promise.resolve();
     });
     expect(vi.mocked(convertQuoteToOrder)).toHaveBeenCalledWith("quote-1");
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("abre la vista previa del presupuesto desde el detalle", async () => {
+    vi.mocked(getQuote).mockResolvedValue(quoteFixture);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    const preview = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Vista previa PDF"),
+    ) as HTMLButtonElement;
+    expect(preview).toBeTruthy();
+    await act(async () => preview.click());
+
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.textContent).toContain("Presupuesto");
+    expect(container.textContent).toContain("Exportar PDF");
 
     await act(async () => root.unmount());
     container.remove();

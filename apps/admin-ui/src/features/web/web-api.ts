@@ -4,6 +4,9 @@ import {
   WEBSITE_ENDPOINT,
   WEBSITE_PUBLICATION_ENDPOINT,
   WEBSITE_RATE_ENDPOINT,
+  websiteBannerMediaContentEndpoint,
+  websiteBannerMediaItemEndpoint,
+  websiteBannerMediaEndpoint,
   isCreateWebsiteBannerRequest,
   isPatchWebsiteBannerRequest,
   isReorderWebsiteBannersRequest,
@@ -138,6 +141,92 @@ export function putWebsitePublication(
 
 export function getWebsiteBanners(): Promise<WebsiteBannerListResponse> {
   return request(WEBSITE_BANNERS_ENDPOINT, isWebsiteBannerListResponse);
+}
+
+export function websiteBannerMediaContentUrl(bannerId: string, mediaId: string): string {
+  return websiteBannerMediaContentEndpoint(bannerId, mediaId);
+}
+
+export async function uploadWebsiteBannerMedia(
+  bannerId: string,
+  file: File,
+): Promise<WebsiteBannerResponse> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const response = await fetchMutation(websiteBannerMediaEndpoint(bannerId), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "Idempotency-Key": idempotencyKey(),
+    },
+    body: form,
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isWebsiteBannerResponse(body)) {
+    throw new WebsiteApiError(
+      "No se pudo guardar la imagen del banner.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body;
+}
+
+export async function replaceWebsiteBannerMedia(
+  bannerId: string,
+  file: File,
+  revision: number,
+): Promise<WebsiteBannerResponse> {
+  if (!Number.isSafeInteger(revision) || revision < 1) {
+    throw new WebsiteApiError("La revisión del banner no es válida.", 400);
+  }
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const response = await fetchMutation(websiteBannerMediaEndpoint(bannerId), {
+    method: "PUT",
+    headers: {
+      accept: "application/json",
+      "Idempotency-Key": idempotencyKey(),
+      "If-Match": `"${revision}"`,
+    },
+    body: form,
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isWebsiteBannerResponse(body)) {
+    throw new WebsiteApiError(
+      "No se pudo reemplazar la imagen del banner.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body;
+}
+
+export async function deleteWebsiteBannerMedia(
+  bannerId: string,
+  mediaId: string,
+  revision: number,
+): Promise<WebsiteBannerResponse> {
+  if (!mediaId || !Number.isSafeInteger(revision) || revision < 1) {
+    throw new WebsiteApiError("La imagen del banner no es válida.", 400);
+  }
+  const response = await fetchMutation(websiteBannerMediaItemEndpoint(bannerId, mediaId), {
+    method: "DELETE",
+    headers: {
+      accept: "application/json",
+      "Idempotency-Key": idempotencyKey(),
+      "If-Match": `"${revision}"`,
+    },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isWebsiteBannerResponse(body)) {
+    throw new WebsiteApiError(
+      "No se pudo retirar la imagen del banner.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body;
 }
 
 export function createWebsiteBanner(

@@ -4,6 +4,7 @@ import {
   isMarketingAudienceFilter,
   type MarketingAudienceFilter,
 } from "./marketing-audience-validators";
+import { WEBSITE_BANNERS_ENDPOINT } from "./banner-validators";
 
 export {
   API_ERROR_CODES,
@@ -60,6 +61,17 @@ export {
   type ReceiptItem,
   type ReceiptResponse,
 } from "./receipt-validators";
+
+export {
+  isDocumentFile,
+  isDocumentFileListResponse,
+  isDocumentFileResponse,
+  type DocumentFile,
+  type DocumentFileListResponse,
+  type DocumentFileResponse,
+  type DocumentFileStatus,
+  type DocumentFileType,
+} from "./document-file-validators";
 
 export {
   COMPANY_PROFILE_ENDPOINT,
@@ -300,6 +312,7 @@ export const ORDERS_ENDPOINT = `${API_V1_PREFIX}/orders` as const;
 export const PAYMENTS_ENDPOINT = `${API_V1_PREFIX}/payments` as const;
 export const PAYMENT_METHODS_ENDPOINT = `${PAYMENTS_ENDPOINT}/methods` as const;
 export const DASHBOARD_ENDPOINT = `${API_V1_PREFIX}/dashboard` as const;
+export const DOCUMENT_FILES_ENDPOINT = `${API_V1_PREFIX}/documents` as const;
 
 export function customerEndpoint(id: string): string {
   return `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -341,6 +354,22 @@ export function productMediaItemEndpoint(productId: string, mediaId: string): st
 
 export function productMediaCoverEndpoint(productId: string, mediaId: string): string {
   return `${productMediaItemEndpoint(productId, mediaId)}/cover`;
+}
+
+export function productMediaContentEndpoint(productId: string, mediaId: string): string {
+  return `${productMediaItemEndpoint(productId, mediaId)}/content`;
+}
+
+export function websiteBannerMediaEndpoint(bannerId: string): string {
+  return `${WEBSITE_BANNERS_ENDPOINT}/${encodeURIComponent(bannerId)}/media`;
+}
+
+export function websiteBannerMediaItemEndpoint(bannerId: string, mediaId: string): string {
+  return `${websiteBannerMediaEndpoint(bannerId)}/${encodeURIComponent(mediaId)}`;
+}
+
+export function websiteBannerMediaContentEndpoint(bannerId: string, mediaId: string): string {
+  return `${websiteBannerMediaItemEndpoint(bannerId, mediaId)}/content`;
 }
 
 export function marketingCampaignEndpoint(id: string): string {
@@ -385,6 +414,26 @@ export function orderReceiptEndpoint(id: string): string {
 
 export function orderFromQuoteEndpoint(quoteId: string): string {
   return `${ORDERS_ENDPOINT}/from-quote/${encodeURIComponent(quoteId)}`;
+}
+
+export function documentFilesEndpoint(documentType: string, documentId: string): string {
+  return `${DOCUMENT_FILES_ENDPOINT}/${encodeURIComponent(documentType)}/${encodeURIComponent(documentId)}/files`;
+}
+
+export function documentFileEndpoint(
+  documentType: string,
+  documentId: string,
+  fileId: string,
+): string {
+  return `${documentFilesEndpoint(documentType, documentId)}/${encodeURIComponent(fileId)}`;
+}
+
+export function documentFileContentEndpoint(
+  documentType: string,
+  documentId: string,
+  fileId: string,
+): string {
+  return `${documentFileEndpoint(documentType, documentId, fileId)}/content`;
 }
 
 export function paymentEndpoint(id: string): string {
@@ -786,6 +835,15 @@ export interface ProductSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly variant_count: number;
+  /** Metadata mínima para cargar la portada mediante la ruta privada de media. */
+  readonly cover_media?: ProductCoverSummary | null;
+}
+
+export interface ProductCoverSummary {
+  readonly media_id: string;
+  readonly alt_text: string | null;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ProductListQuery {
@@ -2655,6 +2713,7 @@ export function isProductSummary(value: unknown): value is ProductSummary {
       "created_at",
       "updated_at",
       "variant_count",
+      "cover_media",
     ]) &&
     typeof candidate.id === "string" &&
     typeof candidate.category_id === "string" &&
@@ -2669,7 +2728,25 @@ export function isProductSummary(value: unknown): value is ProductSummary {
     isNonNullableInteger(candidate.revision, 1) &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
-    isNonNullableInteger(candidate.variant_count, 0)
+    isNonNullableInteger(candidate.variant_count, 0) &&
+    (candidate.cover_media === undefined ||
+      candidate.cover_media === null ||
+      isProductCoverSummary(candidate.cover_media))
+  );
+}
+
+export function isProductCoverSummary(value: unknown): value is ProductCoverSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["media_id", "alt_text", "width", "height"]) &&
+    typeof candidate.media_id === "string" &&
+    candidate.media_id.trim().length > 0 &&
+    isNullableString(candidate.alt_text) &&
+    (candidate.alt_text === null ||
+      candidate.alt_text.length <= PRODUCT_MEDIA_STRING_LIMITS.alt_text) &&
+    isNonNullableInteger(candidate.width, 1) &&
+    isNonNullableInteger(candidate.height, 1)
   );
 }
 

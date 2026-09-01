@@ -1,7 +1,7 @@
 # STYLE.md — Publiex Administrativo
 
 > **Estado:** Guía de referencia UX/UI V1 — diseño final aún abierto  
-> **Última revisión:** 2026-08-16
+> **Última revisión:** 2026-08-31
 > **Propósito:** Fuente de verdad visual para modelos/agentes que creen componentes.  
 > **Especificación funcional/técnica:** `SPECS.md`.
 
@@ -494,6 +494,29 @@ Móvil:
 - target táctil mínimo aproximado 44 px;
 - botones primarios full-width cuando convenga;
 - suficiente separación.
+
+## Selectores visuales y listboxes
+
+Los campos con un conjunto finito de opciones usan el selector compartido de
+Publiex (`Select`), no el menú desplegable nativo del navegador cuando exista
+una superficie visual propia (por ejemplo, Productos, Pagos e Informes).
+
+Reglas del control:
+
+- el disparador visible se presenta como un `combobox` con borde, foco y
+  chevron coherentes con los demás campos;
+- las opciones se muestran en un `listbox` propio, con estados `hover`, activo,
+  seleccionado y deshabilitado; el menú debe quedar por encima de tarjetas y
+  modales sin recortarse;
+- debe poder abrirse y confirmarse con ratón, teclado (flechas, Home/End,
+  Enter/Espacio y Escape) y lectores de pantalla mediante ARIA;
+- el área táctil mínima es de 40 px en escritorio y 44 px en móvil; las
+  opciones móviles conservan también 44 px para evitar errores de selección;
+- el `<select>` nativo, si se conserva para compatibilidad de formularios, se
+  mantiene oculto y fuera del orden de foco: nunca deben aparecer dos
+  controles visibles para el mismo campo;
+- el ancho sigue la grilla del formulario, permite texto largo con elipsis y
+  no provoca desplazamiento horizontal en 393 px.
 
 ---
 
@@ -1471,6 +1494,25 @@ Página referencial opcional.
 
 PDF final en formato de impresión/A4 según plantilla.
 
+## Referencias visuales del presupuesto
+
+- El preview ofrece un bloque opcional de `Imágenes de referencia` separado de
+  las acciones principales; el contador muestra `seleccionadas/máximo` y no
+  altera el total ni el snapshot comercial.
+- Las portadas y demás media lista de los productos se muestran como opciones
+  con miniatura, nombre, dimensiones y casilla accesible. Solo se incluyen
+  imágenes con estado listo; media pendiente o retirada no aparece.
+- `Adjuntar imagen` permite usar un archivo autorizado de forma temporal para
+  ese PDF. El archivo no se guarda como media del catálogo, y el texto cercano
+  debe aclarar esa consecuencia.
+- Escritorio: opciones en una cuadrícula de dos columnas con la miniatura,
+  casilla y texto en ejes estables. Móvil (393 px): una columna, botón de
+  adjuntar a ancho completo y ningún scroll horizontal.
+- Exportar o guardar el presupuesto con al menos una referencia añade una
+  segunda página A4 titulada `Referencias visuales`; si una URL privada falla,
+  el PDF principal se conserva y se comunica el estado sin mostrar recuadros
+  rotos.
+
 ## Exportación local de recibos
 
 - El preview ofrece `Guardar PDF`, `Imprimir / PDF` y `Cerrar` en una barra
@@ -1485,6 +1527,20 @@ PDF final en formato de impresión/A4 según plantilla.
   total, usa cifras tabulares y conserva la jerarquía de marca del recibo.
 - La exportación local puede usar el logo de la interfaz o el fallback
   vectorial; no mostrar recuadros de imagen rotos ni contenido de demostración.
+
+## Gestión de PDFs guardados
+
+- El preview muestra un panel compacto de `Documentos guardados` solo cuando el
+  documento está abierto; el contador, nombre, tamaño, fecha y estado quedan
+  alineados en un eje estable.
+- `Abrir PDF` usa la ruta privada del Worker en una pestaña nueva. La UI no
+  construye URLs R2 ni muestra claves de almacenamiento.
+- `Retirar` es una acción de peligro compacta y alineada con `Abrir PDF`; exige
+  un diálogo propio de la aplicación que explica que solo se retira el archivo
+  y no el recibo/presupuesto. Nunca usar `window.confirm`.
+- En 393 px cada artefacto pasa a una columna y sus acciones ocupan el ancho
+  disponible sin scroll horizontal. Carga, vacío, error y reintento conservan
+  el mismo ancho del panel y un mensaje accesible.
 
 ---
 

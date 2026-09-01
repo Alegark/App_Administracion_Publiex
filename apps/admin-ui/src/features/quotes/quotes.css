@@ -38,10 +38,10 @@
   overflow: hidden;
 }
 .quotes-list__row {
-  grid-template-columns: minmax(100px, 1fr) minmax(110px, 1fr) 90px minmax(110px, 1fr) 120px minmax(
-      170px,
-      1.2fr
-    );
+  grid-template-columns:
+    minmax(100px, 1fr) minmax(115px, 1fr) minmax(86px, 0.7fr)
+    minmax(110px, 0.95fr) minmax(110px, 0.9fr) minmax(176px, 1.2fr);
+  gap: var(--space-3);
 }
 .quotes-list__money {
   font-weight: 700;
@@ -55,6 +55,8 @@
 }
 .quotes-list__row .data-row__actions {
   gap: var(--space-2);
+  min-width: 0;
+  justify-self: end;
 }
 
 @media (max-width: 1100px) {

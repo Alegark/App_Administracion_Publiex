@@ -206,11 +206,10 @@
 .marketing-list__head,
 .marketing-list__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(90px, 0.7fr) minmax(150px, 0.9fr) 110px minmax(
-      90px,
-      0.55fr
-    );
-  gap: var(--space-4);
+  grid-template-columns:
+    minmax(220px, 1.7fr) minmax(90px, 0.8fr) minmax(130px, 1fr)
+    minmax(110px, 0.9fr) minmax(178px, 1.25fr);
+  gap: var(--space-3);
   align-items: center;
 }
 
@@ -306,6 +305,8 @@
   justify-content: flex-end;
   gap: var(--space-2);
   flex-wrap: wrap;
+  min-width: 0;
+  justify-self: end;
 }
 
 .marketing-results-modal {
@@ -940,7 +941,7 @@
 
 .marketing-template-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(248px, 360px);
   gap: var(--space-4);
   min-width: 0;
   padding: var(--space-4);
@@ -1015,11 +1016,20 @@
 }
 
 .marketing-template-card__actions {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  align-items: stretch;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.marketing-template-card__actions .publiex-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  justify-content: center;
+  white-space: normal;
 }
 
 .marketing-template-modal {
@@ -1177,11 +1187,12 @@
   }
 
   .marketing-template-card__actions {
-    justify-content: stretch;
+    width: 100%;
+    max-width: 520px;
   }
 
   .marketing-template-card__actions .publiex-button {
-    flex: 1 1 160px;
+    min-height: 44px;
   }
 }
 
@@ -1291,6 +1302,6 @@
   .marketing-template-card__actions .publiex-button {
     min-width: 0;
     width: 100%;
-    flex: none;
+    min-height: 44px;
   }
 }

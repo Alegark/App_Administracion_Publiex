@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 
 import type { ProductMedia } from "@publiex/api-contract";
-import { Badge, Button, Input, useToast } from "@publiex/ui";
+import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
 import { ArrowDown, ArrowUp, ImageOff, Save, Star, Trash2, Upload } from "lucide-react";
 
 import {
   deleteProductMedia,
   listProductMedia,
+  productMediaContentUrl,
   ProductMediaUpdateError,
   reorderProductMedia,
   setProductMediaCover,
@@ -31,6 +32,35 @@ function mediaTitle(item: ProductMedia): string {
   return item.media.original_filename || `Imagen ${item.sort_order + 1}`;
 }
 
+interface ProductMediaPreviewProps {
+  readonly productId: string;
+  readonly item: ProductMedia;
+}
+
+export function ProductMediaPreview({ productId, item }: ProductMediaPreviewProps) {
+  const [failed, setFailed] = useState(false);
+  const title = mediaTitle(item);
+  const alt = item.alt_text?.trim() || `Vista previa de ${title}`;
+
+  return (
+    <div className={`product-media__preview${failed ? " product-media__preview--error" : ""}`}>
+      {failed ? (
+        <span role="img" aria-label={`No se pudo mostrar ${title}`}>
+          <ImageOff size={24} aria-hidden="true" />
+        </span>
+      ) : (
+        <img
+          src={productMediaContentUrl(productId, item.media_id)}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
+}
+
 export function ProductMediaManager({ productId, readOnly }: ProductMediaManagerProps) {
   const [media, setMedia] = useState<readonly ProductMedia[]>([]);
   const [status, setStatus] = useState<MediaStatus>("idle");
@@ -38,6 +68,7 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
   const [busy, setBusy] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<ProductMedia | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -46,9 +77,11 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
       setStatus("ready");
       setError(null);
       setAltDrafts({});
+      setDeleteTarget(null);
       return;
     }
     let cancelled = false;
+    setDeleteTarget(null);
     setStatus("loading");
     setError(null);
     void listProductMedia(productId)
@@ -133,7 +166,13 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
   }
 
   function remove(item: ProductMedia) {
-    if (!window.confirm(`¿Eliminar “${mediaTitle(item)}” del producto?`)) return;
+    setDeleteTarget(item);
+  }
+
+  function confirmRemove() {
+    if (!deleteTarget) return;
+    const item = deleteTarget;
+    setDeleteTarget(null);
     void runMutation(
       `delete:${item.media_id}`,
       () => deleteProductMedia(productId!, item.media_id),
@@ -152,173 +191,202 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
   }
 
   return (
-    <section
-      className="product-editor__section product-media"
-      aria-labelledby="product-media-title"
-    >
-      <div className="product-editor__section-head">
-        <div>
-          <h3 id="product-media-title">Imágenes</h3>
-          <p>La portada, el orden y el texto alternativo se guardan junto al archivo en R2.</p>
-        </div>
-        {!readOnly && productId ? (
-          <div className="product-media__upload">
-            <label className="publiex-button publiex-button--secondary publiex-button--sm">
-              <Upload size={15} aria-hidden="true" />
-              Elegir imagen
-              <input
-                type="file"
-                accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
-                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-                disabled={Boolean(busy)}
-              />
-            </label>
-            {selectedFile ? (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={uploadSelectedFile}
-                disabled={Boolean(busy)}
-              >
-                Subir {selectedFile.name}
-              </Button>
-            ) : null}
+    <>
+      <section
+        className="product-editor__section product-media"
+        aria-labelledby="product-media-title"
+      >
+        <div className="product-editor__section-head">
+          <div>
+            <h3 id="product-media-title">Imágenes</h3>
+            <p>La portada, el orden y el texto alternativo se guardan junto al archivo en R2.</p>
           </div>
-        ) : null}
-      </div>
-
-      {!productId ? (
-        <p className="product-editor__empty">Guarda el producto para administrar sus imágenes.</p>
-      ) : status === "loading" ? (
-        <p className="product-editor__message" role="status">
-          Cargando imágenes…
-        </p>
-      ) : status === "error" ? (
-        <p className="product-editor__message product-editor__message--error" role="alert">
-          {error ?? "No se pudieron cargar las imágenes."}
-        </p>
-      ) : media.length === 0 ? (
-        <div className="product-media__empty" role="status">
-          <ImageOff size={24} aria-hidden="true" />
-          <p>Aún no hay imágenes asociadas.</p>
-          <small>Formatos permitidos: AVIF, GIF, JPEG, PNG y WebP. Tamaño máximo: 5 MiB.</small>
+          {!readOnly && productId ? (
+            <div className="product-media__upload">
+              <label className="publiex-button publiex-button--secondary publiex-button--sm">
+                <Upload size={15} aria-hidden="true" />
+                Elegir imagen
+                <input
+                  type="file"
+                  accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
+                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                  disabled={Boolean(busy)}
+                />
+              </label>
+              {selectedFile ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={uploadSelectedFile}
+                  disabled={Boolean(busy)}
+                >
+                  Subir {selectedFile.name}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      ) : (
-        <ol className="product-media__list" aria-label="Imágenes del producto">
-          {media.map((item, index) => {
-            const isBusy = busy?.endsWith(item.media_id) || busy === `move:${item.media_id}`;
-            return (
-              <li className="product-media__item" key={item.media_id}>
-                <div className="product-media__preview" aria-hidden="true">
-                  <ImageOff size={24} />
-                </div>
-                <div className="product-media__content">
-                  <div className="product-media__heading">
-                    <div>
-                      <strong>{mediaTitle(item)}</strong>
-                      <span>
-                        {item.media.width} × {item.media.height} ·{" "}
-                        {formatBytes(item.media.size_bytes)}
-                      </span>
+
+        {!productId ? (
+          <p className="product-editor__empty">Guarda el producto para administrar sus imágenes.</p>
+        ) : status === "loading" ? (
+          <p className="product-editor__message" role="status">
+            Cargando imágenes…
+          </p>
+        ) : status === "error" ? (
+          <p className="product-editor__message product-editor__message--error" role="alert">
+            {error ?? "No se pudieron cargar las imágenes."}
+          </p>
+        ) : media.length === 0 ? (
+          <div className="product-media__empty" role="status">
+            <ImageOff size={24} aria-hidden="true" />
+            <p>Aún no hay imágenes asociadas.</p>
+            <small>Formatos permitidos: AVIF, GIF, JPEG, PNG y WebP. Tamaño máximo: 5 MiB.</small>
+          </div>
+        ) : (
+          <ol className="product-media__list" aria-label="Imágenes del producto">
+            {media.map((item, index) => {
+              const isBusy = busy?.endsWith(item.media_id) || busy === `move:${item.media_id}`;
+              return (
+                <li className="product-media__item" key={item.media_id}>
+                  <ProductMediaPreview productId={productId} item={item} />
+                  <div className="product-media__content">
+                    <div className="product-media__heading">
+                      <div>
+                        <strong>{mediaTitle(item)}</strong>
+                        <span>
+                          {item.media.width} × {item.media.height} ·{" "}
+                          {formatBytes(item.media.size_bytes)}
+                        </span>
+                      </div>
+                      {item.is_cover ? (
+                        <Badge tone="brand">
+                          <Star size={13} aria-hidden="true" /> Portada
+                        </Badge>
+                      ) : null}
                     </div>
-                    {item.is_cover ? (
-                      <Badge tone="brand">
-                        <Star size={13} aria-hidden="true" /> Portada
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <div className="product-media__controls">
-                    <Input
-                      label="Texto alternativo"
-                      value={altDrafts[item.media_id] ?? ""}
-                      onChange={(event) =>
-                        setAltDrafts((current) => ({
-                          ...current,
-                          [item.media_id]: event.target.value,
-                        }))
-                      }
-                      maxLength={1000}
-                      disabled={readOnly || Boolean(busy)}
-                    />
-                    {!readOnly ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => saveAltText(item)}
-                        disabled={Boolean(busy)}
-                      >
-                        <Save size={15} aria-hidden="true" />
-                        Guardar ALT
-                      </Button>
-                    ) : null}
-                  </div>
-                  <div className="product-media__actions">
-                    {!readOnly && !item.is_cover ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() =>
-                          void runMutation(
-                            `cover:${item.media_id}`,
-                            () => setProductMediaCover(productId, item.media_id),
-                            "Portada actualizada.",
-                          )
+                    <div className="product-media__controls">
+                      <Input
+                        label="Texto alternativo"
+                        value={altDrafts[item.media_id] ?? ""}
+                        onChange={(event) =>
+                          setAltDrafts((current) => ({
+                            ...current,
+                            [item.media_id]: event.target.value,
+                          }))
                         }
-                        disabled={Boolean(busy)}
-                      >
-                        <Star size={15} aria-hidden="true" /> Portada
-                      </Button>
-                    ) : null}
-                    {!readOnly ? (
-                      <>
+                        maxLength={1000}
+                        disabled={readOnly || Boolean(busy)}
+                      />
+                      {!readOnly ? (
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => move(item, -1)}
-                          disabled={Boolean(busy) || index === 0}
-                          aria-label={`Mover ${mediaTitle(item)} arriba`}
-                        >
-                          <ArrowUp size={15} aria-hidden="true" />
-                          Arriba
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => move(item, 1)}
-                          disabled={Boolean(busy) || index === media.length - 1}
-                          aria-label={`Mover ${mediaTitle(item)} abajo`}
-                        >
-                          <ArrowDown size={15} aria-hidden="true" />
-                          Abajo
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => remove(item)}
+                          onClick={() => saveAltText(item)}
                           disabled={Boolean(busy)}
                         >
-                          <Trash2 size={15} aria-hidden="true" />
-                          Eliminar
+                          <Save size={15} aria-hidden="true" />
+                          Guardar ALT
                         </Button>
-                      </>
-                    ) : null}
+                      ) : null}
+                    </div>
+                    <div className="product-media__actions">
+                      {!readOnly && !item.is_cover ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void runMutation(
+                              `cover:${item.media_id}`,
+                              () => setProductMediaCover(productId, item.media_id),
+                              "Portada actualizada.",
+                            )
+                          }
+                          disabled={Boolean(busy)}
+                        >
+                          <Star size={15} aria-hidden="true" /> Portada
+                        </Button>
+                      ) : null}
+                      {!readOnly ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => move(item, -1)}
+                            disabled={Boolean(busy) || index === 0}
+                            aria-label={`Mover ${mediaTitle(item)} arriba`}
+                          >
+                            <ArrowUp size={15} aria-hidden="true" />
+                            Arriba
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => move(item, 1)}
+                            disabled={Boolean(busy) || index === media.length - 1}
+                            aria-label={`Mover ${mediaTitle(item)} abajo`}
+                          >
+                            <ArrowDown size={15} aria-hidden="true" />
+                            Abajo
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => remove(item)}
+                            disabled={Boolean(busy)}
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                            Eliminar
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-                {isBusy ? (
-                  <span className="product-media__busy" role="status">
-                    Guardando…
-                  </span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {error && status === "ready" ? (
-        <p className="product-editor__form-error" role="alert">
-          {error}
+                  {isBusy ? (
+                    <span className="product-media__busy" role="status">
+                      Guardando…
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {error && status === "ready" ? (
+          <p className="product-editor__form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </section>
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => {
+          if (!busy) setDeleteTarget(null);
+        }}
+        title="Eliminar imagen"
+        className="product-media-confirm-modal"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setDeleteTarget(null)}
+              disabled={Boolean(busy)}
+            >
+              Cancelar
+            </Button>
+            <Button variant="danger" onClick={confirmRemove} disabled={Boolean(busy)} autoFocus>
+              <Trash2 size={15} aria-hidden="true" />
+              {busy ? "Eliminando…" : "Eliminar imagen"}
+            </Button>
+          </>
+        }
+      >
+        <p className="product-media__confirm-copy">
+          {deleteTarget
+            ? `¿Quieres quitar “${mediaTitle(deleteTarget)}” de este producto? El archivo dejará de estar disponible en la aplicación.`
+            : ""}
         </p>
-      ) : null}
-    </section>
+      </Modal>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Button, Input, Switch, Textarea } from "@publiex/ui";
+import { Button, Input, Select, Switch, Textarea } from "@publiex/ui";
 import type {
   CompanyProfileResponse,
   DocumentSettingsResponse,
@@ -427,27 +427,21 @@ export function SettingsView({
                   <fieldset className="settings-account-card" key={account.clientId}>
                     <legend>{account.label || "Nueva cuenta"}</legend>
                     <div className="settings-grid settings-grid--three">
-                      <label className="publiex-field">
-                        <span className="publiex-field__label">Método</span>
-                        <select
-                          className="settings-select"
-                          value={account.methodCode}
-                          aria-label={`Método de ${account.label || "nueva cuenta"}`}
-                          onChange={(event) =>
-                            onPaymentAccountChange(
-                              account.clientId,
-                              "methodCode",
-                              event.target.value,
-                            )
-                          }
-                        >
-                          {values.paymentMethods.map((method) => (
-                            <option key={method.code} value={method.code}>
-                              {method.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <Select
+                        className="settings-account-method"
+                        label="Método"
+                        value={account.methodCode}
+                        aria-label={`Método de ${account.label || "nueva cuenta"}`}
+                        onChange={(event) =>
+                          onPaymentAccountChange(account.clientId, "methodCode", event.target.value)
+                        }
+                      >
+                        {values.paymentMethods.map((method) => (
+                          <option key={method.code} value={method.code}>
+                            {method.label}
+                          </option>
+                        ))}
+                      </Select>
                       <Input
                         label="Nombre de la cuenta"
                         value={account.label}

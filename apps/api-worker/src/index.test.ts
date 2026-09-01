@@ -23,7 +23,7 @@ import type { Jwk } from "./access-auth";
 import { applyMigrations } from "./migrate";
 import { ProductMediaRepository } from "./product-media-repository";
 import type { TursoExecutor } from "./turso";
-import type { MediaObjectStore } from "./media-upload";
+import type { MediaObjectReader, MediaObjectStore } from "./media-upload";
 
 const TEAM = "publiex-test";
 const AUD = "0123456789abcdef0123456789abcdef";
@@ -410,6 +410,30 @@ function sqliteExecutor(): TursoExecutor {
         db.exec("ROLLBACK");
         throw error;
       }
+    },
+  };
+}
+
+/** Injects a deterministic database failure while preserving transaction boundaries. */
+function executorWithFailure(
+  base: TursoExecutor,
+  shouldFail: (sql: string, args: readonly unknown[]) => boolean,
+): TursoExecutor {
+  const wrap = (delegate: TursoExecutor): TursoExecutor => ({
+    async execute(sql, args = []) {
+      if (shouldFail(sql, args)) throw new Error("fallo de persistencia inyectado");
+      return delegate.execute(sql, args);
+    },
+  });
+
+  return {
+    async execute(sql, args = []) {
+      if (shouldFail(sql, args)) throw new Error("fallo de persistencia inyectado");
+      return base.execute(sql, args);
+    },
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+      if (!base.transaction) throw new Error("el executor base no admite transacciones");
+      return base.transaction((transaction) => callback(wrap(transaction)));
     },
   };
 }
@@ -2053,6 +2077,33 @@ describe("product routes (Turso)", () => {
     expect(create.headers.get("etag")).toBe('"1"');
     const created = (await create.json()) as { product: { id: string } };
 
+    await executor.execute(
+      `INSERT INTO media_objects (
+         id, r2_key, bucket_scope, mime_type, size_bytes, width, height,
+         checksum_sha256, original_filename, status, created_by, created_at,
+         updated_at, deleted_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, NULL)`,
+      [
+        "media-list-cover",
+        "products/list-cover.webp",
+        "staging-private",
+        "image/webp",
+        2048,
+        1200,
+        900,
+        "a".repeat(64),
+        "list-cover.webp",
+        "user-1",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO product_media (product_id, media_id, sort_order, is_cover, alt_text)
+       VALUES (?, ?, 0, 1, ?)`,
+      [created.product.id, "media-list-cover", "Portada de prueba"],
+    );
+
     const replay = await handler(
       request("/api/v1/products", token, {
         method: "POST",
@@ -2118,10 +2169,24 @@ describe("product routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(list.status).toBe(200);
-    expect(await list.json()).toMatchObject({
+    const listBody = await list.json();
+    expect(listBody).toMatchObject({
       total: 1,
-      products: [{ id: created.product.id, base_price_minor_usd: 0, variant_count: 1 }],
+      products: [
+        {
+          id: created.product.id,
+          base_price_minor_usd: 0,
+          variant_count: 1,
+          cover_media: {
+            media_id: "media-list-cover",
+            alt_text: "Portada de prueba",
+            width: 1200,
+            height: 900,
+          },
+        },
+      ],
     });
+    expect(JSON.stringify(listBody)).not.toContain("r2_key");
 
     const madeToOrderList = await handler(
       request("/api/v1/products?web_availability=made_to_order&is_web_visible=true", token),
@@ -2453,6 +2518,28 @@ describe("product routes (Turso)", () => {
     expect(deletedBody.media).toHaveLength(1);
     expect(deletedBody.media[0]).toMatchObject({ media_id: first.media_id, is_cover: true });
 
+    // Legacy idempotency rows stored only the response media array. A replay
+    // after the lifecycle cut must preserve that public response shape.
+    await executor.execute(
+      "UPDATE idempotency_keys SET result_json = ? WHERE scope = ? AND key = ?",
+      [
+        JSON.stringify(deletedBody.media),
+        `products:product-media-1:media:${second.media_id}:delete`,
+        "15151515-1515-4151-8151-151515151515",
+      ],
+    );
+    const legacyReplay = await handler(
+      request(`/api/v1/products/product-media-1/media/${second.media_id}`, token, {
+        method: "DELETE",
+        headers: { "Idempotency-Key": "15151515-1515-4151-8151-151515151515" },
+      }),
+      authorizedEnv(),
+    );
+    expect(legacyReplay.status).toBe(200);
+    expect(await legacyReplay.json()).toMatchObject({
+      media: [{ media_id: first.media_id, is_cover: true }],
+    });
+
     const invalidMethod = await handler(
       request("/api/v1/products/product-media-1/media", token, {
         method: "POST",
@@ -2461,6 +2548,76 @@ describe("product routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(invalidMethod.status).toBe(405);
+  });
+
+  it("entrega el binario privado solo cuando pertenece al producto solicitado", async () => {
+    const { executor, token } = await setup();
+    await executor.execute(
+      `INSERT INTO products (id, category_id, name, slug, base_price_minor_usd, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 100, 1, ?, ?)`,
+      [
+        "product-content-1",
+        "category-1",
+        "Producto con contenido",
+        "producto-con-contenido",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    const attached = await new ProductMediaRepository(executor, {
+      nowIso: () => "2026-08-20T00:00:00.000Z",
+      uuid: () => "media-content-1",
+    }).attach(
+      {
+        product_id: "product-content-1",
+        r2_key: "products/product-content-1/media-content-1/foto.png",
+        bucket_scope: "private",
+        mime_type: "image/png",
+        size_bytes: 4,
+        width: 1,
+        height: 1,
+        checksum_sha256: "a".repeat(64),
+        original_filename: "foto.png",
+        alt_text: "Vista frontal",
+      },
+      "owner",
+      "seed-content",
+    );
+    const reads: string[] = [];
+    const mediaReader: MediaObjectReader = {
+      async get(key) {
+        reads.push(key);
+        return key.endsWith("foto.png")
+          ? { body: new Uint8Array([1, 2, 3, 4]), etag: "etag-content-1" }
+          : null;
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaReader,
+      turso: { executor },
+    });
+    const path = `/api/v1/products/product-content-1/media/${attached.media_id}/content`;
+
+    const unauthorized = await handler(new Request(`https://publiex.test${path}`), authorizedEnv());
+    expect(unauthorized.status).toBe(401);
+
+    const response = await handler(request(path, token), authorizedEnv());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("etag")).toBe('"etag-content-1"');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(reads).toEqual(["products/product-content-1/media-content-1/foto.png"]);
+
+    const wrongRelation = await handler(
+      request(`/api/v1/products/product-content-1/media/other-media/content`, token),
+      authorizedEnv(),
+    );
+    expect(wrongRelation.status).toBe(404);
+    expect(reads).toHaveLength(1);
   });
 
   it("media imagenes por un store inyectado, valida el contenido y reejecuta de forma segura", async () => {
@@ -2607,6 +2764,179 @@ describe("product routes (Turso)", () => {
     });
     const unavailable = await unavailableHandler(uploadRequest(), authorizedEnv());
     expect(unavailable.status).toBe(503);
+  });
+
+  it("compensa una carga de producto ante fallo de Turso y permite reintentar la misma clave", async () => {
+    const { executor: baseExecutor, token } = await setup();
+    await baseExecutor.execute(
+      `INSERT INTO products (id, category_id, name, slug, base_price_minor_usd, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 100, 1, ?, ?)`,
+      [
+        "product-upload-failure",
+        "category-1",
+        "Producto con fallo controlado",
+        "producto-con-fallo-controlado",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    let failMetadata = true;
+    const executor = executorWithFailure(
+      baseExecutor,
+      (sql) => failMetadata && sql.toUpperCase().includes("INSERT INTO MEDIA_OBJECTS"),
+    );
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put(key) {
+        puts.push(key);
+      },
+      async delete(key) {
+        deletes.push(key);
+      },
+    };
+    let mediaCounter = 0;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-30T12:00:00.000Z",
+          uuid: () => `media-failure-${++mediaCounter}`,
+        },
+      },
+    });
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+      0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    ]);
+    const uploadRequest = () => {
+      const form = new FormData();
+      form.set("file", new File([png], "fallo.png", { type: "image/png" }));
+      return request("/api/v1/products/product-upload-failure/media", token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "abababab-abab-4aba-8aba-abababababab" },
+        body: form,
+      });
+    };
+
+    const failed = await handler(uploadRequest(), authorizedEnv());
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toMatchObject({
+      error: { code: "SERVICE_UNAVAILABLE" },
+    });
+    expect(puts).toEqual(["products/product-upload-failure/media-failure-1/fallo.png"]);
+    expect(deletes).toEqual(["products/product-upload-failure/media-failure-1/fallo.png"]);
+
+    const orphanCheck = await baseExecutor.execute(
+      `SELECT
+         (SELECT COUNT(*) FROM media_objects WHERE id = ?) AS media_count,
+         (SELECT COUNT(*) FROM product_media WHERE media_id = ?) AS relation_count,
+         (SELECT COUNT(*) FROM idempotency_keys WHERE key = ?) AS idempotency_count`,
+      ["media-failure-1", "media-failure-1", "abababab-abab-4aba-8aba-abababababab"],
+    );
+    expect(orphanCheck.rows[0]).toMatchObject({
+      media_count: 0,
+      relation_count: 0,
+      idempotency_count: 0,
+    });
+
+    failMetadata = false;
+    const retried = await handler(uploadRequest(), authorizedEnv());
+    expect(retried.status).toBe(200);
+    expect(puts).toHaveLength(2);
+    expect(deletes).toHaveLength(1);
+    expect(await retried.json()).toMatchObject({
+      media: [expect.objectContaining({ media_id: "media-failure-2" })],
+    });
+    const completedKey = await baseExecutor.execute(
+      "SELECT status FROM idempotency_keys WHERE key = ?",
+      ["abababab-abab-4aba-8aba-abababababab"],
+    );
+    expect(completedKey.rows[0]).toMatchObject({ status: "completed" });
+  });
+
+  it("coordina la eliminación del objeto de producto después del commit y reintenta R2", async () => {
+    const { executor, token } = await setup();
+    await executor.execute(
+      `INSERT INTO products (id, category_id, name, slug, base_price_minor_usd, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 100, 1, ?, ?)`,
+      [
+        "product-delete-media",
+        "category-1",
+        "Producto para eliminar media",
+        "producto-eliminar-media",
+        "2026-08-30T00:00:00.000Z",
+        "2026-08-30T00:00:00.000Z",
+      ],
+    );
+    const media = await new ProductMediaRepository(executor, {
+      nowIso: () => "2026-08-30T12:00:00.000Z",
+      uuid: () => "product-delete-media-1",
+    }).attach(
+      {
+        product_id: "product-delete-media",
+        r2_key: "products/product-delete-media/product-delete-media-1/foto.png",
+        bucket_scope: "private",
+        mime_type: "image/png",
+        size_bytes: 4,
+        width: 1,
+        height: 1,
+        checksum_sha256: "a".repeat(64),
+        original_filename: "foto.png",
+        alt_text: null,
+      },
+      "owner",
+      "seed-delete-media",
+    );
+
+    let failDelete = true;
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put() {},
+      async delete(key) {
+        deletes.push(key);
+        if (failDelete) throw new Error("r2 unavailable");
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-30T12:00:00.000Z",
+          uuid: () => crypto.randomUUID(),
+        },
+      },
+    });
+    const deletionRequest = () =>
+      request(`/api/v1/products/product-delete-media/media/${media.media_id}`, token, {
+        method: "DELETE",
+        headers: { "Idempotency-Key": "dddddddd-dddd-4ddd-8ddd-dddddddddddd" },
+      });
+
+    const failed = await handler(deletionRequest(), authorizedEnv());
+    expect(failed.status).toBe(503);
+    expect(deletes).toEqual(["products/product-delete-media/product-delete-media-1/foto.png"]);
+    const failedStatus = await executor.execute("SELECT status FROM media_objects WHERE id = ?", [
+      media.media_id,
+    ]);
+    expect(failedStatus.rows[0]).toMatchObject({ status: "delete_failed" });
+
+    failDelete = false;
+    const retried = await handler(deletionRequest(), authorizedEnv());
+    expect(retried.status).toBe(200);
+    expect(deletes).toHaveLength(2);
+    expect(await retried.json()).toMatchObject({ media: [] });
+    const completedStatus = await executor.execute(
+      "SELECT status FROM media_objects WHERE id = ?",
+      [media.media_id],
+    );
+    expect(completedStatus.rows[0]).toMatchObject({ status: "pending_delete" });
   });
 
   it("mapea Turso no disponible a 503", async () => {
@@ -3260,5 +3590,523 @@ describe("website banners API", () => {
       authorizedEnv(),
     );
     expect(((await remaining.json()) as { banners: unknown[] }).banners).toHaveLength(1);
+  });
+
+  it("carga una imagen de banner en R2, la enlaza una sola vez y la entrega de forma privada", async () => {
+    const { executor, token } = await setup();
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put(key) {
+        puts.push(key);
+      },
+      async delete(key) {
+        deletes.push(key);
+      },
+    };
+    const reads: string[] = [];
+    const mediaReader: MediaObjectReader = {
+      async get(key) {
+        reads.push(key);
+        return { body: new Uint8Array([1, 2, 3]), etag: "banner-etag-1" };
+      },
+    };
+    let mediaCounter = 0;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      mediaReader,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-28T12:00:00.000Z",
+          uuid: () => `banner-media-${++mediaCounter}`,
+        },
+      },
+    });
+    const created = await handler(
+      authorizedRequest(WEBSITE_BANNERS_ENDPOINT, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+        },
+        body: JSON.stringify({ title: "Banner con imagen", position: 0 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+    const bannerId = ((await created.json()) as { banner: { id: string } }).banner.id;
+
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+      0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    ]);
+    const upload = () => {
+      const form = new FormData();
+      form.set("file", new File([png], "hero.png", { type: "image/png" }));
+      return authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media`, token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "88888888-8888-4888-8888-888888888888" },
+        body: form,
+      });
+    };
+
+    const uploaded = await handler(upload(), authorizedEnv());
+    expect(uploaded.status).toBe(200);
+    const uploadedBody = (await uploaded.json()) as {
+      banner: { id: string; media_id: string; revision: number };
+    };
+    expect(uploadedBody.banner).toMatchObject({
+      id: bannerId,
+      revision: 2,
+    });
+    const mediaId = uploadedBody.banner.media_id;
+    expect(mediaId).toBeTruthy();
+    expect(mediaId).not.toBe(bannerId);
+    expect(puts).toEqual([`banners/${bannerId}/${mediaId}/hero.png`]);
+    expect(deletes).toEqual([]);
+
+    const replay = await handler(upload(), authorizedEnv());
+    expect(replay.status).toBe(200);
+    expect(((await replay.json()) as { banner: { media_id: string } }).banner.media_id).toBe(
+      mediaId,
+    );
+    expect(puts).toHaveLength(1);
+
+    const secondForm = new FormData();
+    secondForm.set("file", new File([png], "other.png", { type: "image/png" }));
+    const alreadyAttached = await handler(
+      authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media`, token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "99999999-9999-4999-8999-999999999999" },
+        body: secondForm,
+      }),
+      authorizedEnv(),
+    );
+    expect(alreadyAttached.status).toBe(409);
+    expect(await alreadyAttached.json()).toMatchObject({
+      error: { code: "REVISION_CONFLICT" },
+    });
+    expect(puts).toHaveLength(2);
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]).toBe(puts[1]);
+
+    const contentPath = `${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media/${mediaId}/content`;
+    const unauthorized = await handler(
+      new Request(`https://publiex.test${contentPath}`),
+      authorizedEnv(),
+    );
+    expect(unauthorized.status).toBe(401);
+    const content = await handler(authorizedRequest(contentPath, token), authorizedEnv());
+    expect(content.status).toBe(200);
+    expect(content.headers.get("content-type")).toBe("image/png");
+    expect(content.headers.get("content-length")).toBe("24");
+    expect(content.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(content.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(content.headers.get("etag")).toBe('"banner-etag-1"');
+    expect(new Uint8Array(await content.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(reads).toEqual([`banners/${bannerId}/${mediaId}/hero.png`]);
+  });
+
+  it("compensa una carga de banner ante fallo de Turso y permite reintentar la misma clave", async () => {
+    const { executor: baseExecutor, handler: baseHandler, token } = await setup();
+    const created = await baseHandler(
+      authorizedRequest(WEBSITE_BANNERS_ENDPOINT, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify({ title: "Banner con fallo controlado", position: 0 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+    const bannerId = ((await created.json()) as { banner: { id: string } }).banner.id;
+
+    let failMetadata = true;
+    const executor = executorWithFailure(
+      baseExecutor,
+      (sql) => failMetadata && sql.toUpperCase().includes("INSERT INTO MEDIA_OBJECTS"),
+    );
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put(key) {
+        puts.push(key);
+      },
+      async delete(key) {
+        deletes.push(key);
+      },
+    };
+    let mediaCounter = 0;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-30T12:00:00.000Z",
+          uuid: () => `banner-failure-${++mediaCounter}`,
+        },
+      },
+    });
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+      0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    ]);
+    const uploadRequest = () => {
+      const form = new FormData();
+      form.set("file", new File([png], "fallo.png", { type: "image/png" }));
+      return authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media`, token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        body: form,
+      });
+    };
+
+    const failed = await handler(uploadRequest(), authorizedEnv());
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toMatchObject({
+      error: { code: "SERVICE_UNAVAILABLE" },
+    });
+    expect(puts).toEqual([`banners/${bannerId}/banner-failure-1/fallo.png`]);
+    expect(deletes).toEqual([`banners/${bannerId}/banner-failure-1/fallo.png`]);
+
+    const orphanCheck = await baseExecutor.execute(
+      `SELECT
+         (SELECT COUNT(*) FROM media_objects WHERE id = ?) AS media_count,
+         (SELECT media_id FROM banners WHERE id = ?) AS banner_media_id,
+         (SELECT COUNT(*) FROM idempotency_keys WHERE key = ?) AS idempotency_count`,
+      ["banner-failure-1", bannerId, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
+    );
+    expect(orphanCheck.rows[0]).toMatchObject({
+      media_count: 0,
+      banner_media_id: null,
+      idempotency_count: 0,
+    });
+
+    failMetadata = false;
+    const retried = await handler(uploadRequest(), authorizedEnv());
+    expect(retried.status).toBe(200);
+    expect(puts).toHaveLength(2);
+    expect(deletes).toHaveLength(1);
+    expect(await retried.json()).toMatchObject({
+      banner: { id: bannerId, media_id: "banner-failure-2" },
+    });
+    const completedKey = await baseExecutor.execute(
+      "SELECT status FROM idempotency_keys WHERE key = ?",
+      ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
+    );
+    expect(completedKey.rows[0]).toMatchObject({ status: "completed" });
+  });
+
+  it("reemplaza y retira media de banner de forma atómica con limpieza R2 posterior", async () => {
+    const { executor, handler: baseHandler, token } = await setup();
+    const created = await baseHandler(
+      authorizedRequest(WEBSITE_BANNERS_ENDPOINT, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "12121212-1212-4121-8121-121212121212",
+        },
+        body: JSON.stringify({ title: "Banner reemplazable", position: 0 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(created.status).toBe(201);
+    const bannerId = ((await created.json()) as { banner: { id: string } }).banner.id;
+
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put(key) {
+        puts.push(key);
+      },
+      async delete(key) {
+        deletes.push(key);
+      },
+    };
+    let mediaCounter = 0;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-31T12:00:00.000Z",
+          uuid: () => `banner-replace-${++mediaCounter}`,
+        },
+      },
+    });
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+      0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    ]);
+    const upload = (key: string, filename: string) => {
+      const form = new FormData();
+      form.set("file", new File([png], filename, { type: "image/png" }));
+      return authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media`, token, {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: form,
+      });
+    };
+    const first = await handler(
+      upload("13131313-1313-4131-8131-131313131313", "primera.png"),
+      authorizedEnv(),
+    );
+    expect(first.status).toBe(200);
+    const firstBanner = (await first.json()) as {
+      banner: { media_id: string; revision: number };
+    };
+    expect(firstBanner.banner).toMatchObject({ media_id: "banner-replace-1", revision: 2 });
+
+    // Before F4-A2e, this idempotency row could contain the banner directly.
+    // Replaying it must not assume the newer { banner, deletion } envelope.
+    await executor.execute(
+      "UPDATE idempotency_keys SET result_json = ? WHERE scope = ? AND key = ?",
+      [
+        JSON.stringify(firstBanner.banner),
+        `website:banners:${bannerId}:media:create`,
+        "13131313-1313-4131-8131-131313131313",
+      ],
+    );
+    const legacyReplay = await handler(
+      upload("13131313-1313-4131-8131-131313131313", "primera.png"),
+      authorizedEnv(),
+    );
+    expect(legacyReplay.status).toBe(200);
+    expect(await legacyReplay.json()).toMatchObject({
+      banner: { id: bannerId, media_id: "banner-replace-1", revision: 2 },
+    });
+    expect(puts).toHaveLength(1);
+
+    const replacementForm = new FormData();
+    replacementForm.set("file", new File([png], "segunda.png", { type: "image/png" }));
+    const replaced = await handler(
+      authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media`, token, {
+        method: "PUT",
+        headers: {
+          "Idempotency-Key": "14141414-1414-4141-8141-141414141414",
+          "If-Match": '"2"',
+        },
+        body: replacementForm,
+      }),
+      authorizedEnv(),
+    );
+    expect(replaced.status).toBe(200);
+    const replacedBanner = (await replaced.json()) as {
+      banner: { media_id: string; revision: number };
+    };
+    expect(replacedBanner.banner).toMatchObject({ media_id: "banner-replace-3", revision: 3 });
+    expect(puts).toEqual([
+      `banners/${bannerId}/banner-replace-1/primera.png`,
+      `banners/${bannerId}/banner-replace-3/segunda.png`,
+    ]);
+    expect(deletes).toEqual([`banners/${bannerId}/banner-replace-1/primera.png`]);
+
+    const removed = await handler(
+      authorizedRequest(`${WEBSITE_BANNERS_ENDPOINT}/${bannerId}/media/banner-replace-3`, token, {
+        method: "DELETE",
+        headers: {
+          "Idempotency-Key": "15151515-1515-4151-8151-151515151515",
+          "If-Match": '"3"',
+        },
+      }),
+      authorizedEnv(),
+    );
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({
+      banner: { id: bannerId, media_id: null, revision: 4 },
+    });
+    expect(deletes).toEqual([
+      `banners/${bannerId}/banner-replace-1/primera.png`,
+      `banners/${bannerId}/banner-replace-3/segunda.png`,
+    ]);
+
+    const states = await executor.execute(
+      "SELECT id, status FROM media_objects WHERE id IN (?, ?) ORDER BY id",
+      ["banner-replace-1", "banner-replace-3"],
+    );
+    expect(states.rows).toEqual([
+      { id: "banner-replace-1", status: "pending_delete" },
+      { id: "banner-replace-3", status: "pending_delete" },
+    ]);
+  });
+});
+
+describe("document files (R2)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await executor.execute(
+      `INSERT INTO quotes (
+         id, document_number, status, customer_name_snapshot, contact_phone_snapshot,
+         currency, business_date, items_subtotal_minor, general_discount_minor,
+         tax_enabled, tax_rate_basis_points, tax_minor, total_minor, revision,
+         created_by, updated_by, created_at, updated_at
+       ) VALUES (?, ?, 'open', ?, ?, 'USD', ?, 100, 0, 0, 0, 0, 100, 1, ?, ?, ?, ?)`,
+      [
+        "quote-doc-1",
+        "00090",
+        "Cliente documento",
+        "+584121234567",
+        "2026-08-31",
+        "owner",
+        "owner",
+        "2026-08-31T00:00:00.000Z",
+        "2026-08-31T00:00:00.000Z",
+      ],
+    );
+    const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const mediaStore: MediaObjectStore = {
+      async put(key, value) {
+        puts.push(key);
+        const bytes =
+          value instanceof Uint8Array
+            ? new Uint8Array(value)
+            : new Uint8Array(await new Response(value as BodyInit).arrayBuffer());
+        objects.set(key, bytes as Uint8Array<ArrayBuffer>);
+      },
+      async delete(key) {
+        deletes.push(key);
+        objects.delete(key);
+      },
+    };
+    const mediaReader: MediaObjectReader = {
+      async get(key) {
+        const body = objects.get(key);
+        return body ? { body: body as unknown as BodyInit, etag: "document-etag" } : null;
+      },
+    };
+    let sequence = 0;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      mediaStore,
+      mediaReader,
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-08-31T12:00:00.000Z",
+          uuid: () => `document-${++sequence}`,
+        },
+      },
+    });
+    const token = await signToken();
+    const authorizedRequest = (url: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set("cf-access-jwt-assertion", token);
+      return new Request(`https://publiex.test${url}`, { ...init, headers });
+    };
+    return { executor, handler, authorizedRequest, puts, deletes };
+  }
+
+  it("sube, lista, entrega y elimina un PDF sin exponer la clave R2", async () => {
+    const { handler, authorizedRequest, puts, deletes } = await setup();
+    const form = new FormData();
+    form.set(
+      "file",
+      new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], "presupuesto.pdf", {
+        type: "application/pdf",
+      }),
+    );
+    const path = "/api/v1/documents/quote/quote-doc-1/files";
+    const key = "16161616-1616-4161-8161-161616161616";
+    const upload = await handler(
+      authorizedRequest(path, { method: "POST", headers: { "Idempotency-Key": key }, body: form }),
+      authorizedEnv(),
+    );
+    expect(upload.status).toBe(201);
+    const uploadBody = (await upload.json()) as { file: Record<string, unknown> };
+    expect(uploadBody.file).toMatchObject({
+      id: "document-1",
+      document_type: "quote",
+      document_id: "quote-doc-1",
+      mime_type: "application/pdf",
+      status: "ready",
+    });
+    expect(uploadBody.file).not.toHaveProperty("r2_key");
+    expect(puts).toEqual(["documents/quote/quote-doc-1/document-1.pdf"]);
+
+    const replayForm = new FormData();
+    replayForm.set(
+      "file",
+      new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], "presupuesto.pdf", {
+        type: "application/pdf",
+      }),
+    );
+    const replay = await handler(
+      authorizedRequest(path, {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: replayForm,
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    expect(puts).toHaveLength(1);
+
+    const listed = await handler(authorizedRequest(path), authorizedEnv());
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toMatchObject({
+      files: [expect.objectContaining({ id: "document-1" })],
+    });
+
+    const content = await handler(authorizedRequest(`${path}/document-1/content`), authorizedEnv());
+    expect(content.status).toBe(200);
+    expect(content.headers.get("content-type")).toBe("application/pdf");
+    expect(content.headers.get("content-disposition")).toContain("presupuesto.pdf");
+    expect(new Uint8Array(await content.arrayBuffer())).toEqual(
+      new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]),
+    );
+
+    const removed = await handler(
+      authorizedRequest(`${path}/document-1`, {
+        method: "DELETE",
+        headers: { "Idempotency-Key": "17171717-1717-4171-8171-171717171717" },
+      }),
+      authorizedEnv(),
+    );
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({ files: [] });
+    expect(deletes).toEqual(["documents/quote/quote-doc-1/document-1.pdf"]);
+  });
+
+  it("rechaza la carga sin autenticación o con contenido que no es PDF", async () => {
+    const { handler, authorizedRequest } = await setup();
+    const denied = await handler(
+      new Request("https://publiex.test/api/v1/documents/quote/quote-doc-1/files"),
+      authorizedEnv(),
+    );
+    expect(denied.status).toBe(401);
+    const form = new FormData();
+    form.set(
+      "file",
+      new File([new Uint8Array([1, 2, 3])], "falso.pdf", { type: "application/pdf" }),
+    );
+    const invalid = await handler(
+      authorizedRequest("/api/v1/documents/quote/quote-doc-1/files", {
+        method: "POST",
+        headers: { "Idempotency-Key": "18181818-1818-4181-8181-181818181818" },
+        body: form,
+      }),
+      authorizedEnv(),
+    );
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 });

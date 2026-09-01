@@ -28,6 +28,7 @@ import {
   isProduct,
   isProductResponse,
   isProductListResponse,
+  isProductCoverSummary,
   parseProductListQuery,
   normalizeCategorySlug,
   normalizeProductKeyword,
@@ -44,6 +45,10 @@ import {
   productMediaOrderEndpoint,
   productMediaItemEndpoint,
   productMediaCoverEndpoint,
+  productMediaContentEndpoint,
+  websiteBannerMediaEndpoint,
+  websiteBannerMediaItemEndpoint,
+  websiteBannerMediaContentEndpoint,
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
   MARKETING_CAMPAIGNS_ENDPOINT,
@@ -702,6 +707,12 @@ describe("API contract", () => {
       created_at: "2026-08-20T00:00:00.000Z",
       updated_at: "2026-08-20T00:00:00.000Z",
       variant_count: 0,
+      cover_media: {
+        media_id: "media-1",
+        alt_text: "Portada",
+        width: 1200,
+        height: 900,
+      },
     };
     expect(
       isProductListResponse({
@@ -712,6 +723,23 @@ describe("API contract", () => {
         request_id: "r",
       }),
     ).toBe(true);
+    expect(
+      isProductCoverSummary({
+        media_id: "media-1",
+        alt_text: null,
+        width: 1,
+        height: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isProductListResponse({
+        products: [{ ...summary, cover_media: { ...summary.cover_media, media_id: "" } }],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        request_id: "r",
+      }),
+    ).toBe(false);
     expect(
       isProductListResponse({
         products: [{ ...summary, base_price_minor_usd: -1 }],
@@ -889,6 +917,18 @@ describe("API contract", () => {
     );
     expect(productMediaCoverEndpoint("product-1", "media-1")).toBe(
       `${PRODUCTS_ENDPOINT}/product-1/media/media-1/cover`,
+    );
+    expect(productMediaContentEndpoint("product / 1", "media / 1")).toBe(
+      `${PRODUCTS_ENDPOINT}/product%20%2F%201/media/media%20%2F%201/content`,
+    );
+    expect(websiteBannerMediaEndpoint("banner / 1")).toBe(
+      "/api/v1/web/banners/banner%20%2F%201/media",
+    );
+    expect(websiteBannerMediaItemEndpoint("banner / 1", "media / 1")).toBe(
+      "/api/v1/web/banners/banner%20%2F%201/media/media%20%2F%201",
+    );
+    expect(websiteBannerMediaContentEndpoint("banner / 1", "media / 1")).toBe(
+      "/api/v1/web/banners/banner%20%2F%201/media/media%20%2F%201/content",
     );
     expect(isReorderProductMediaRequest({ media_ids: ["media-1", "media-2"] })).toBe(true);
     expect(isReorderProductMediaRequest({ media_ids: ["media-1", "media-1"] })).toBe(false);

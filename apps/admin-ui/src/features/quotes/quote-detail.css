@@ -15,7 +15,14 @@
   flex-wrap: wrap;
 }
 .quote-detail__actions {
+  justify-content: flex-end;
   align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+.quote-detail__actions .publiex-button {
+  min-height: 40px;
+  white-space: nowrap;
 }
 .quote-detail__grid {
   display: grid;
@@ -147,15 +154,25 @@
     grid-template-columns: 1fr;
   }
   .quote-detail__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+    max-width: 560px;
+    margin-left: auto;
   }
   .quote-detail__actions .publiex-button {
-    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
     min-height: 44px;
+    white-space: normal;
   }
 }
 
 @media (max-width: 520px) {
+  .quote-detail__actions {
+    grid-template-columns: 1fr;
+    max-width: none;
+  }
   .quote-detail__table-head {
     display: none;
   }

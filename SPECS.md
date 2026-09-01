@@ -108,8 +108,30 @@ V1 no crea pedidos automáticamente desde WhatsApp. El registro es manual y debe
 ### Web pública
 
 - Sigue siendo la experiencia para clientes.
-- El administrativo y el catálogo comparten contratos, identidad y datos autorizados.
+- El administrativo y el catálogo comparten contratos, identidad de marca y datos
+  autorizados; no comparten sesiones, credenciales ni políticas de acceso.
 - El panel `/admin` antiguo se retira solo después del cutover aprobado.
+
+### Separación de superficies y despliegues
+
+La web pública y el administrativo son aplicaciones independientes. Cada una
+tiene su propio frontend, Worker/API en el mismo origen, hostname, configuración
+y pipeline de despliegue:
+
+- web pública: repositorio `Alegark/CatalogoPubliex`, Worker lógico
+  `publiex-web-{environment}` y producción en
+  `https://www.publiexmaracaibo.com`;
+- administrativo: repositorio `App_Administracion_Publiex`, Worker lógico
+  `publiex-admin-{environment}` y producción en
+  `https://admin.publiexmaracaibo.com`.
+
+"Mismo origen" se aplica dentro de cada aplicación; no autoriza compartir un
+bundle, origen o política de acceso entre ambas. Cloudflare Access protege el
+administrativo completo. La web pública permanece anónima y consume únicamente
+la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden coordinar Turso y
+R2 dentro del mismo entorno, pero mantienen secretos, bindings, telemetría y
+deploys separados. La decisión y su plan de cutover están en
+`docs/decisions/0011-separated-public-admin-deployments.md`.
 
 ## 3.2 Flujo de confianza
 
@@ -192,7 +214,10 @@ No crear aplicación móvil nativa ni servidor LAN. La misma aplicación web usa
 
 - `staging`: cuenta personal, datos ficticios o sanitizados y URLs temporales.
 - `production`: cuenta empresarial Publiex, datos reales, secretos nuevos y dominio final.
-- Cada entorno tiene Worker, proyecto, Turso y bucket R2 independientes.
+- Cada entorno tiene un Worker público y otro administrativo, con assets,
+  configuración, credenciales y URLs independientes. Dentro del entorno ambos
+  coordinan el Turso autoritativo y los buckets R2 aprobados; staging y
+  producción nunca comparten bases, buckets o secretos.
 - La infraestructura debe recrearse desde configuración versionada; los secretos no se exportan.
 
 ---
@@ -968,6 +993,24 @@ no cambia la secuencia ni el snapshot del recibo. La persistencia del PDF, la
 selección de portada/imagen desde R2 y el envío por correo o WhatsApp quedan
 para un corte online aprobado con el Worker como intermediario.
 
+El corte local F5-B2f-online añade `document_files` como metadata de artefactos
+privados y conecta el preview con una acción explícita de `Guardar en
+documentos`. El panel de documentos permite listar los PDFs activos, abrir el
+contenido mediante el Worker y retirarlo con confirmación propia; no elimina el
+documento comercial ni expone `r2_key`. La aplicación de la migración en
+staging, el smoke remoto y la reconciliación de tombstones requieren su gate
+operativo separado.
+
+El preview local de presupuestos permite seleccionar hasta cuatro imágenes
+listas de los productos incluidos mediante sus rutas privadas de contenido, o
+adjuntar temporalmente una imagen autorizada desde el dispositivo. La selección
+es opt-in y vive solo mientras el preview está abierto: al exportar o guardar el
+PDF se añade una segunda página de referencias visuales y el archivo local no
+se incorpora al catálogo ni se persiste como media. Si una imagen no puede
+cargarse, se omite sin invalidar el PDF principal. La selección remota de
+portada, su reconciliación y cualquier migración masiva de archivos siguen
+requiriendo el gate online correspondiente.
+
 ---
 
 # 17. Numeración
@@ -1395,10 +1438,11 @@ publicación se derivan server-side desde Turso.
 Analíticas y publicación real permanecen como cortes posteriores y sus pestañas
 siguen mostrando un estado explicativo, nunca datos simulados. El corte local
 WEB-A2a conecta la pestaña Banners con el CRUD de metadatos y el reordenamiento;
-la imagen binaria, sus URLs y la publicación pública siguen condicionadas a la
-integración R2.
+F4-A2c añade la primera carga y preview privados mediante R2; F4-A2e añade el
+reemplazo y la retirada coordinados de media existente. Las URLs anónimas y la
+publicación pública siguen condicionadas a cortes posteriores.
 
-## Banners — WEB-A2a local
+## Banners — WEB-A2a y F4-A2c local
 
 El panel privado administra una lista ordenada de banners no eliminados. Cada
 registro conserva título, subtítulo opcional, producto opcional, enlace seguro,
@@ -1406,11 +1450,32 @@ posición, visibilidad, revisión y fechas. Las rutas privadas permiten listar,
 crear, editar, activar/ocultar, eliminar lógicamente y reordenar; las mutaciones
 usan `Idempotency-Key`, `If-Match` cuando corresponde y dejan auditoría.
 
-Este corte es local y no guarda binarios. `media_id` solo puede referenciar
-metadatos de medios listos; la carga, el binding/bucket R2, las URLs firmadas,
-las miniaturas reales y la publicación en el sitio público pertenecen al corte
-F4-A2/online. La UI muestra un estado explícito de imagen pendiente para no
-simular una integración inexistente.
+El corte F4-A2c añade carga mediada para la primera imagen de un banner mediante
+`POST /api/v1/web/banners/{banner_id}/media`. El Worker exige Access, valida
+`multipart/form-data`, MIME real, dimensiones, tamaño, nombre, checksum e
+idempotencia; genera la clave `banners/{banner_id}/{media_id}/{filename}` y
+persiste en Turso los metadatos y la asociación `banners.media_id` dentro de la
+misma transacción. Si la metadata no se puede confirmar, elimina el objeto R2
+recién creado.
+
+F4-A2e permite reemplazar la imagen con
+`PUT /api/v1/web/banners/{banner_id}/media` e `If-Match`, o retirarla con
+`DELETE /api/v1/web/banners/{banner_id}/media/{media_id}`; ambas operaciones
+exigen idempotencia UUID. La relación nueva se confirma junto con el
+`pending_delete` de la anterior y el Worker intenta borrar el binario anterior
+solo después del commit. Si R2 falla, conserva `delete_failed` y responde 503
+para que el mismo request pueda reintentarse sin duplicar la mutación. El
+borrado lógico del banner usa el mismo protocolo.
+
+El administrativo entrega esa imagen únicamente mediante
+`GET /api/v1/web/banners/{banner_id}/media/{media_id}/content`, también
+protegido por Access y limitado a la relación activa. La UI ofrece un selector
+accesible cuando no hay imagen, una vista previa lazy con ALT y fallback cuando
+la hay, y controles compactos para reemplazar o retirar la media existente.
+Este avance está verificado localmente con stores simulados; no publica URLs
+anónimas, no migra binarios desde Supabase y no modifica la web pública ni
+producción. La verificación remota del protocolo, la reconciliación durable y
+la política pública de imágenes siguen pendientes.
 
 ---
 
@@ -1446,10 +1511,13 @@ La web:
 - tasa pública;
 - analíticas actuales.
 
-Destino aprobado: Cloudflare Workers Static Assets y Worker/API en el mismo
-origen. Staging puede usar el nivel gratuito en la cuenta
-personal; producción pertenece a la cuenta empresarial aunque inicialmente se
-mantenga dentro de límites gratuitos.
+Destino aprobado: aplicación independiente en `Alegark/CatalogoPubliex`, servida
+mediante Cloudflare Workers Static Assets y su Worker/API público en el mismo
+origen. Este origen es distinto al administrativo y no está protegido por
+Cloudflare Access. Staging usa `publiex-web-staging` en la cuenta personal y
+producción usa `publiex-web-production` en la cuenta empresarial, con dominio
+`https://www.publiexmaracaibo.com` aunque inicialmente permanezca dentro de
+límites gratuitos.
 
 Baseline técnica actual a preservar durante la migración:
 
@@ -1465,6 +1533,19 @@ El panel `/admin` se retira progresivamente solo después de que el nuevo
 administrativo online cubra sus funciones y el cutover tenga rollback.
 
 No contiene el panel principal de administración final.
+
+La ruta `/catalog` que existe temporalmente en
+`App_Administracion_Publiex/apps/admin-ui` es una superficie de compatibilidad y
+smoke local/staging. Antes del cutover, su UI y comportamiento público se
+extraen o adaptan a `CatalogoPubliex`; la producción administrativa no publica
+esa ruta y la web pública no incluye el shell administrativo.
+
+El despliegue se realiza en este orden: administrativo staging, web pública
+staging, R2 con lote pequeño, Workers empresariales en hostnames temporales,
+smoke y restauración, dominio administrativo y finalmente dominio público. La
+web/Supabase vigentes se conservan como rollback durante el período aprobado.
+El plan completo y los rollbacks independientes están en
+`docs/decisions/0011-separated-public-admin-deployments.md`.
 
 No exponer credenciales directas de Turso o R2 en navegador. Usar Worker/API y,
 si se aprueba, URLs firmadas limitadas para cargas.
@@ -1550,7 +1631,22 @@ documents/{document_type}/{document_id}/{file_id}.pdf
 
 Reordenar o cambiar portada modifica metadatos. Eliminar debe ser auditable y
 coordinar DB/objeto sin referencias rotas. La carga valida formato, MIME,
-tamaño, dimensiones y checksum.
+tamaño, dimensiones y checksum. Para reemplazo, retirada o borrado lógico, la
+transacción de Turso marca la media anterior como `pending_delete`; después del
+commit el Worker intenta `R2.delete`. Un fallo pasa a `delete_failed` y puede
+reintentarse con la misma clave de idempotencia. Sin binding R2 la marca queda
+pendiente para una reconciliación posterior; no se borran objetos desde el
+navegador.
+
+El administrativo entrega imágenes privadas únicamente mediante
+`GET /api/v1/products/{product_id}/media/{media_id}/content` o
+`GET /api/v1/web/banners/{banner_id}/media/{media_id}/content`. Las rutas exigen
+la sesión de Cloudflare Access, comprueban que la relación producto-imagen o
+banner-imagen siga activa, resuelven `r2_key` en el Worker y responden con el
+MIME persistido, `X-Content-Type-Options: nosniff` y caché privada corta. El
+navegador nunca recibe credenciales R2 ni utiliza una URL pública del bucket.
+Estas rutas privadas no definen todavía la política anónima de imágenes para la
+web pública.
 
 La exportación contiene 59 referencias (34 PNG, 18 JPG, 7 WEBP), de una a cinco por producto. Que un enlace Supabase no funcione no debe bloquear la importación de metadata; los binarios se exportarán después.
 
@@ -1854,8 +1950,13 @@ No crear lógica distinta móvil vs desktop.
 ## Plataforma
 - aplicación web/PWA responsive;
 - React + TypeScript;
-- frontend mediante Workers Static Assets en el mismo origen del Worker/API;
-- API y controles de seguridad en Cloudflare Worker;
+- frontend público y frontend administrativo independientes, cada uno mediante
+  Workers Static Assets en el mismo origen de su propio Worker/API;
+- Workers, dominios, pipelines y telemetría separados para público y
+  administrativo;
+- Cloudflare Access solo delante del administrativo; API pública anónima
+  limitada a la allowlist de catálogo;
+- API y controles de seguridad en Cloudflare Workers;
 - Turso Cloud como única base operativa;
 - Cloudflare R2 para imágenes, banners y documentos;
 - migración reversible desde Supabase;

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   BarChart3,
@@ -41,6 +41,7 @@ import type { SearchModule } from "./global-search-state";
 import { useCurrency } from "./currency-utils";
 import { useSession, type SessionStatus } from "./useSession";
 import { useServiceHealth } from "./useServiceHealth";
+import { adminModuleFromPath, adminPathForModule, isPublicCatalogPath } from "./app-routes";
 import "./App.css";
 import "../features/page.css";
 
@@ -103,7 +104,9 @@ function isSearchModule(module: string): module is SearchModule {
 }
 
 function AdminApp() {
-  const [active, setActive] = useState("Dashboard");
+  const [active, setActive] = useState(() =>
+    typeof window === "undefined" ? "Dashboard" : adminModuleFromPath(window.location.pathname),
+  );
   const [productIntent, setProductIntent] = useState<ProductNavigationIntent | null>(null);
   const [recordIntent, setRecordIntent] = useState<RecordNavigationIntent | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -111,8 +114,28 @@ function AdminApp() {
   const session = useSession();
   const serviceStatus = useServiceHealth();
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = adminModuleFromPath(window.location.pathname);
+      setActive(next);
+      setProductIntent(null);
+      setRecordIntent(null);
+      setMoreOpen(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const updatePath = (module: string) => {
+    if (typeof window === "undefined") return;
+    const nextPath = adminPathForModule(module);
+    if (window.location.pathname === nextPath) return;
+    window.history.pushState({ publiexModule: module }, "", nextPath);
+  };
+
   const navigate = (module: string) => {
     const target = resolveProductNavigation(module);
+    updatePath(target.module);
     setActive(target.module);
     setProductIntent(target.intent);
     setRecordIntent(null);
@@ -121,6 +144,7 @@ function AdminApp() {
 
   const navigateToRecord = (module: SearchModule, id: string) => {
     const target = resolveProductNavigation(module);
+    updatePath(target.module);
     setActive(target.module);
     setProductIntent(target.intent);
     setRecordIntent(isSearchModule(target.module) ? { module: target.module, id } : null);
@@ -299,15 +323,6 @@ function AdminApp() {
         </div>
       </Drawer>
     </div>
-  );
-}
-
-function isPublicCatalogPath(pathname: string): boolean {
-  return (
-    pathname === "/catalog" ||
-    pathname.startsWith("/catalog/") ||
-    pathname.startsWith("/producto/") ||
-    pathname.startsWith("/product/")
   );
 }
 

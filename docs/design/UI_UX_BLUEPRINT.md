@@ -1,7 +1,7 @@
 # UI/UX Blueprint — Publiex Administrativo y catálogo público
 
 > Estado: especificación maestra para diseño visual y prototipado.  
-> Plataforma: aplicación web/PWA administrativa responsive para escritorio, tablet y móvil, con catálogo público coordinado.  
+> Plataforma: dos aplicaciones web/PWA coordinadas: administrativo privado y catálogo público, cada una responsive para escritorio, tablet y móvil.
 > Fuentes de verdad: `SPECS.md` para reglas funcionales, `STYLE.md` para identidad y UX, `ROADMAP.md` para implementación.  
 > Uso: entregar este archivo completo a Figma, Lovable, Base44, v0 u otra herramienta de diseño.  
 > Importante: este documento describe pantallas e interacción; no sustituye contratos técnicos ni autoriza funciones fuera de V1.
@@ -1044,7 +1044,11 @@ Usar navegación lateral interna desktop y lista de secciones móvil.
 
 ## 10. Catálogo público coordinado
 
-El diseño también debe cubrir la web pública porque comparte marca, productos, tasa, imágenes y banners. No incluye el panel administrativo final.
+El diseño también debe cubrir la web pública porque comparte marca, productos,
+tasa, imágenes y banners. Es una aplicación y despliegue independiente en
+`www.publiexmaracaibo.com`: no incluye shell, navegación, sesión ni componentes
+del panel administrativo. El administrativo vive en
+`admin.publiexmaracaibo.com` y Cloudflare Access solo protege ese origen.
 
 ### PUB-01 — Inicio del catálogo
 

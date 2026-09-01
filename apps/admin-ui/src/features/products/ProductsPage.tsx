@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 
 import type { Product, ProductSummary } from "@publiex/api-contract";
 import { Badge, Button, SearchInput, Switch, Tabs, useToast } from "@publiex/ui";
-import { Boxes, Plus } from "lucide-react";
+import { Boxes, ImageOff, Plus } from "lucide-react";
 
 import { CategoriesPanel } from "./CategoriesPanel";
 import { MoneyText } from "../../app/currency";
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { availabilityLabel, toggleProductWebVisibility, toProductSummary } from "./product-publish";
+import { productMediaContentUrl } from "./product-media-api";
 import { getProduct, updateProduct } from "./products-api";
 import { ProductEditor, type ProductEditorMode } from "./ProductEditor";
 import type { ProductNavigationIntent } from "./product-navigation";
@@ -33,6 +34,54 @@ const FILTERS = [
   { id: "interno", label: "Solo interno" },
   { id: "encargo", label: "Por encargo" },
 ] as const;
+
+interface ProductCardMediaProps {
+  readonly product: ProductSummary;
+}
+
+function ProductCardMedia({ product }: ProductCardMediaProps) {
+  const [failed, setFailed] = useState(false);
+  const cover = product.cover_media;
+  const coverMediaId = cover?.media_id ?? null;
+
+  useEffect(() => {
+    // Permite volver a intentar la portada cuando el producto recibe otra imagen
+    // sin desmontar la tarjeta (por ejemplo, después de editarla).
+    setFailed(false);
+  }, [coverMediaId]);
+
+  return (
+    <div className={`product-card__media${failed ? " product-card__media--error" : ""}`}>
+      {cover && !failed ? (
+        <img
+          src={productMediaContentUrl(product.id, cover.media_id)}
+          alt={cover.alt_text?.trim() || `Portada de ${product.name}`}
+          loading="lazy"
+          decoding="async"
+          width={cover.width}
+          height={cover.height}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span
+          className="product-card__media-fallback"
+          role="img"
+          aria-label={
+            failed
+              ? `No se pudo mostrar la portada de ${product.name}`
+              : `Producto sin imagen de portada: ${product.name}`
+          }
+        >
+          {failed ? (
+            <ImageOff size={28} strokeWidth={1.6} aria-hidden="true" />
+          ) : (
+            <Boxes size={28} strokeWidth={1.6} aria-hidden="true" />
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function ProductsPage({
   initialIntent = null,
@@ -95,7 +144,7 @@ export function ProductsPage({
       await toggleProductWebVisibility(product, checked, {
         update: updateProduct,
         reload: () => retry(),
-        replace: replaceProduct,
+        replace: (updated) => replaceProduct({ ...updated, cover_media: product.cover_media }),
         notify: toast,
       });
     } finally {
@@ -111,7 +160,7 @@ export function ProductsPage({
     setActiveIds((current) => ({ ...current, [product.id]: true }));
     try {
       const updated = await updateProduct(product.id, product.revision, { is_active: checked });
-      replaceProduct(toProductSummary(updated));
+      replaceProduct({ ...toProductSummary(updated), cover_media: product.cover_media });
       toast(
         checked ? `“${product.name}” quedó activo.` : `“${product.name}” quedó inactivo.`,
         "success",
@@ -209,9 +258,7 @@ export function ProductsPage({
                     key={product.id}
                     className={`product-card${product.is_active ? "" : " product-card--inactive"}`}
                   >
-                    <div className="product-card__media" aria-hidden="true">
-                      <Boxes size={28} strokeWidth={1.6} />
-                    </div>
+                    <ProductCardMedia product={product} />
                     <div className="product-card__body">
                       <div className="product-card__badges">
                         <Badge tone={shown ? "success" : "neutral"}>

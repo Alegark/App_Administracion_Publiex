@@ -12,6 +12,7 @@ import {
   type ProductVariant,
   type QuantityDiscount,
   type ProductListQuery,
+  type ProductCoverSummary,
   type ProductSummary,
 } from "@publiex/api-contract";
 
@@ -303,21 +304,52 @@ export class ProductRepository {
       [...args, query.limit, query.offset],
     );
 
+    const products = result.rows.map((row) => ({
+      id: String(row.id),
+      category_id: String(row.category_id),
+      name: String(row.name),
+      slug: String(row.slug),
+      base_price_minor_usd: Number(row.base_price_minor_usd),
+      is_active: Number(row.is_active) === 1,
+      is_web_visible: Number(row.is_web_visible) === 1,
+      web_available_quantity:
+        row.web_available_quantity === null ? null : Number(row.web_available_quantity),
+      revision: Number(row.revision),
+      created_at: String(row.created_at),
+      updated_at: String(row.updated_at),
+      variant_count: Number(row.variant_count),
+    }));
+
+    const coverByProduct = new Map<string, ProductCoverSummary>();
+    if (products.length > 0) {
+      const productIds = products.map((product) => product.id);
+      const placeholders = productIds.map(() => "?").join(", ");
+      const covers = await this.executor.execute(
+        `SELECT pm.product_id, pm.media_id, pm.alt_text, mo.width, mo.height
+           FROM product_media pm
+           JOIN media_objects mo ON mo.id = pm.media_id
+          WHERE pm.product_id IN (${placeholders})
+            AND mo.status = 'ready' AND mo.deleted_at IS NULL
+          ORDER BY pm.product_id ASC, pm.is_cover DESC, pm.sort_order ASC, pm.media_id ASC`,
+        productIds,
+      );
+      for (const row of covers.rows) {
+        const productId = String(row.product_id);
+        if (coverByProduct.has(productId)) continue;
+        coverByProduct.set(productId, {
+          media_id: String(row.media_id),
+          alt_text:
+            row.alt_text === null || row.alt_text === undefined ? null : String(row.alt_text),
+          width: Number(row.width),
+          height: Number(row.height),
+        });
+      }
+    }
+
     return {
-      products: result.rows.map((row) => ({
-        id: String(row.id),
-        category_id: String(row.category_id),
-        name: String(row.name),
-        slug: String(row.slug),
-        base_price_minor_usd: Number(row.base_price_minor_usd),
-        is_active: Number(row.is_active) === 1,
-        is_web_visible: Number(row.is_web_visible) === 1,
-        web_available_quantity:
-          row.web_available_quantity === null ? null : Number(row.web_available_quantity),
-        revision: Number(row.revision),
-        created_at: String(row.created_at),
-        updated_at: String(row.updated_at),
-        variant_count: Number(row.variant_count),
+      products: products.map((product) => ({
+        ...product,
+        cover_media: coverByProduct.get(product.id) ?? null,
       })),
       total: Number(totalResult.rows[0]?.total ?? 0),
       limit: query.limit,

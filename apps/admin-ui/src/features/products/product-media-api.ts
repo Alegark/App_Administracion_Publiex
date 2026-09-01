@@ -1,6 +1,7 @@
 import {
   isProductMediaListResponse,
   productMediaCoverEndpoint,
+  productMediaContentEndpoint,
   productMediaEndpoint,
   productMediaItemEndpoint,
   productMediaOrderEndpoint,
@@ -62,6 +63,10 @@ export async function listProductMedia(productId: string): Promise<readonly Prod
     headers: { accept: "application/json" },
   });
   return readMediaList(response);
+}
+
+export function productMediaContentUrl(productId: string, mediaId: string): string {
+  return productMediaContentEndpoint(productId, mediaId);
 }
 
 export async function uploadProductMedia(

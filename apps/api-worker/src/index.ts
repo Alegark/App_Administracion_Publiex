@@ -3,6 +3,7 @@ import {
   CONTROL_SETTINGS_ENDPOINT,
   COMPANY_PROFILE_ENDPOINT,
   DOCUMENT_SETTINGS_ENDPOINT,
+  DOCUMENT_FILES_ENDPOINT,
   REMINDER_SETTINGS_ENDPOINT,
   PAYMENT_METHOD_SETTINGS_ENDPOINT,
   EXPORT_SETTINGS_ENDPOINT,
@@ -91,6 +92,8 @@ import {
   isUpdateWebsiteRateRequest,
   validateWebsiteRateRequest,
   type CreateReceiptRequest,
+  type DocumentFileType,
+  type WebsiteBanner,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
@@ -177,7 +180,14 @@ import {
   PaymentMethodSettingsValidationError,
 } from "./payment-method-settings-repository";
 import { WebsiteRepository, WebsiteValidationError } from "./website-repository";
-import { BannerRepository, BannerSetError, BannerValidationError } from "./banner-repository";
+import {
+  BannerMediaAlreadyAttachedError,
+  BannerMediaKeyConflictError,
+  type BannerMediaMutation,
+  BannerRepository,
+  BannerSetError,
+  BannerValidationError,
+} from "./banner-repository";
 import { CatalogRepository, CatalogValidationError } from "./catalog-repository";
 import {
   MEDIA_UPLOAD_MAX_BYTES,
@@ -185,9 +195,26 @@ import {
   MediaUploadValidationError,
   prepareMediaUpload,
   uploadAndPersistMedia,
+  type MediaObjectReader,
   type MediaObjectStore,
   type MediaUploadInput,
 } from "./media-upload";
+import { cleanupMediaAfterCommit, reconcileMediaDeletions } from "./media-cleanup";
+import type { MediaDeletionTarget } from "./media-cleanup";
+import {
+  DocumentFileKeyConflictError,
+  DocumentFileRepository,
+  DocumentFileValidationError,
+} from "./document-file-repository";
+import {
+  DOCUMENT_FILE_MAX_BYTES,
+  DocumentFileUploadCompensationError,
+  DocumentFileUploadValidationError,
+  prepareDocumentFileUpload,
+  uploadAndPersistDocumentFile,
+  type DocumentFileUploadInput,
+} from "./document-file-upload";
+import { cleanupDocumentFileAfterCommit } from "./document-file-cleanup";
 import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-security";
 
 const JSON_HEADERS = {
@@ -297,9 +324,10 @@ function isFileFormEntry(value: FormDataEntryValue | null): value is File {
   );
 }
 
-async function parseProductMediaUpload(
+async function parseMediaUpload(
   request: Request,
-  productId: string,
+  entity: MediaUploadInput["entity"],
+  entityId: string,
 ): Promise<MediaUploadInput> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.startsWith("multipart/form-data;")) {
@@ -327,13 +355,95 @@ async function parseProductMediaUpload(
     throw new MediaUploadValidationError("El texto alternativo no es válido.");
   }
   return {
-    entity: "products",
-    entity_id: productId,
+    entity,
+    entity_id: entityId,
     original_filename: file.name,
     mime_type: file.type,
     body: await file.arrayBuffer(),
     alt_text: altEntry,
   };
+}
+
+async function parseProductMediaUpload(
+  request: Request,
+  productId: string,
+): Promise<MediaUploadInput> {
+  return parseMediaUpload(request, "products", productId);
+}
+
+async function parseBannerMediaUpload(
+  request: Request,
+  bannerId: string,
+): Promise<MediaUploadInput> {
+  return parseMediaUpload(request, "banners", bannerId);
+}
+
+async function parseDocumentFileUpload(
+  request: Request,
+  documentType: DocumentFileType,
+  documentId: string,
+): Promise<DocumentFileUploadInput> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.startsWith("multipart/form-data;")) {
+    throw new DocumentFileUploadValidationError("La carga debe usar un formulario multipart.");
+  }
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const length = Number(contentLength);
+    if (!Number.isSafeInteger(length) || length > DOCUMENT_FILE_MAX_BYTES + 256 * 1024) {
+      throw new DocumentFileUploadValidationError("La carga supera el límite permitido de 5 MiB.");
+    }
+  }
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new DocumentFileUploadValidationError("El formulario del PDF no es válido.");
+  }
+  const file = form.get("file");
+  if (!isFileFormEntry(file)) {
+    throw new DocumentFileUploadValidationError("Selecciona un archivo PDF.");
+  }
+  return {
+    document_type: documentType,
+    document_id: documentId,
+    original_filename: file.name,
+    mime_type: file.type,
+    body: await file.arrayBuffer(),
+  };
+}
+
+function normalizeBannerMediaMutation(
+  value: BannerMediaMutation | WebsiteBanner,
+): BannerMediaMutation {
+  if (
+    value &&
+    typeof value === "object" &&
+    "banner" in value &&
+    value.banner &&
+    typeof value.banner === "object"
+  ) {
+    const mutation = value as Partial<BannerMediaMutation>;
+    return { banner: mutation.banner as WebsiteBanner, deletion: mutation.deletion ?? null };
+  }
+  return { banner: value as WebsiteBanner, deletion: null };
+}
+
+function normalizeProductMediaDeleteResult(value: unknown): {
+  readonly media: readonly unknown[];
+  readonly deletion: MediaDeletionTarget | null;
+} {
+  // Idempotency rows created before F4-A2e stored the media list directly.
+  // Preserve their response shape instead of breaking a replay after deploy.
+  if (Array.isArray(value)) return { media: value, deletion: null };
+  if (value && typeof value === "object" && "media" in value && Array.isArray(value.media)) {
+    const record = value as {
+      readonly media: readonly unknown[];
+      readonly deletion?: MediaDeletionTarget | null;
+    };
+    return { media: record.media, deletion: record.deletion ?? null };
+  }
+  throw new TursoUnavailableError();
 }
 
 function publicEmailConsent(consent: {
@@ -421,6 +531,8 @@ export interface WorkerDeps {
   };
   /** Test/local injection point; production will provide the R2 binding explicitly. */
   readonly mediaStore?: MediaObjectStore;
+  /** Test/local injection point for authenticated object reads. */
+  readonly mediaReader?: MediaObjectReader;
 }
 
 export interface WorkerEnv {
@@ -429,7 +541,7 @@ export interface WorkerEnv {
   readonly APP_ORIGIN?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
-  readonly MEDIA_BUCKET?: MediaObjectStore;
+  readonly MEDIA_BUCKET?: MediaObjectStore & MediaObjectReader;
   readonly MEDIA_BUCKET_SCOPE?: string;
 }
 
@@ -979,7 +1091,370 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           }
         }
 
-        const bannerSegments = url.pathname.slice(WEBSITE_BANNERS_ENDPOINT.length + 1).split("/");
+        const bannerSegments = url.pathname
+          .slice(WEBSITE_BANNERS_ENDPOINT.length + 1)
+          .split("/")
+          .map((segment) => decodePathSegment(segment));
+        if (bannerSegments.length === 2 && bannerSegments[1] === "media") {
+          const bannerId = bannerSegments[0];
+          if (!bannerId) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El identificador del banner no es válido.",
+              requestId,
+              400,
+            );
+          }
+          const replacing = request.method === "PUT";
+          if (request.method !== "POST" && !replacing) {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "Metodo no permitido para cargar o reemplazar la imagen del banner.",
+              requestId,
+              405,
+            );
+          }
+          const expectedRevision = replacing
+            ? parseIfMatch(request.headers.get("If-Match"))
+            : undefined;
+          if (replacing && expectedRevision === undefined) {
+            return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+          }
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          let input: MediaUploadInput;
+          let metadata: Awaited<ReturnType<typeof prepareMediaUpload>>;
+          try {
+            input = await parseBannerMediaUpload(request, bannerId);
+            metadata = await prepareMediaUpload(input);
+          } catch (error) {
+            if (error instanceof MediaUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer la carga de imagen del banner.",
+              requestId,
+              503,
+            );
+          }
+          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+          if (!mediaStore) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La carga de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+          const payload = {
+            banner_id: bannerId,
+            ...(replacing ? { revision: expectedRevision } : {}),
+            mime_type: metadata.mime_type,
+            size_bytes: metadata.size_bytes,
+            width: metadata.width,
+            height: metadata.height,
+            checksum_sha256: metadata.checksum_sha256,
+            original_filename: metadata.original_filename,
+            alt_text: metadata.alt_text,
+          };
+          try {
+            const result = await withIdempotency<BannerMediaMutation>(
+              executor,
+              clock,
+              `website:banners:${bannerId}:media:${replacing ? "replace" : "create"}`,
+              key,
+              identity.subject,
+              payload,
+              async (transaction) => {
+                const persisted = await uploadAndPersistMedia(
+                  {
+                    store: mediaStore,
+                    clock,
+                    persist: (upload) =>
+                      replacing
+                        ? new BannerRepository(transaction, clock).replaceMediaInTransaction(
+                            transaction,
+                            bannerId,
+                            upload,
+                            expectedRevision!,
+                            identity.subject,
+                            requestId,
+                            env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+                          )
+                        : new BannerRepository(transaction, clock)
+                            .attachMediaInTransaction(
+                              transaction,
+                              bannerId,
+                              upload,
+                              identity.subject,
+                              requestId,
+                              env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+                            )
+                            .then((banner) => ({ banner, deletion: null })),
+                  },
+                  input,
+                );
+                return persisted;
+              },
+            );
+            const mutation = normalizeBannerMediaMutation(
+              result.value as BannerMediaMutation | WebsiteBanner,
+            );
+            const cleanup = mutation.deletion
+              ? await cleanupMediaAfterCommit(mediaStore, executor, mutation.deletion, clock)
+              : "completed";
+            if (cleanup === "failed") {
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "La imagen nueva quedó guardada, pero no se pudo retirar la anterior. Reintenta la limpieza.",
+                requestId,
+                503,
+              );
+            }
+            return json(
+              { banner: mutation.banner, request_id: requestId },
+              { headers: { ETag: `"${mutation.banner.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia ya fue usada para otra operación.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof MediaUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "El banner solicitado no existe.", requestId, 404);
+            }
+            if (error instanceof BannerMediaAlreadyAttachedError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                replacing
+                  ? "El banner cambió antes de reemplazar su imagen. Actualiza y vuelve a intentarlo."
+                  : "El banner ya tiene una imagen asociada.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "El banner cambió antes de reemplazar su imagen. Actualiza y vuelve a intentarlo.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof BannerMediaKeyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave R2 ya esta asociada a otro objeto.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof MediaUploadCompensationError) {
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "No se pudo completar la carga de imagen y se requiere revisar su compensación.",
+                requestId,
+                503,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar la imagen del banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (
+          bannerSegments.length === 3 &&
+          bannerSegments[1] === "media" &&
+          bannerSegments[2] &&
+          request.method === "DELETE"
+        ) {
+          const bannerId = bannerSegments[0];
+          const mediaId = bannerSegments[2];
+          if (!bannerId || !mediaId) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El identificador del recurso no es válido.",
+              requestId,
+              400,
+            );
+          }
+          const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+          if (expectedRevision === undefined) {
+            return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+          }
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+          try {
+            const result = await withIdempotency<BannerMediaMutation>(
+              executor,
+              clock,
+              `website:banners:${bannerId}:media:delete`,
+              key,
+              identity.subject,
+              { banner_id: bannerId, media_id: mediaId, revision: expectedRevision },
+              (transaction) =>
+                new BannerRepository(transaction, clock).detachMediaInTransaction(
+                  transaction,
+                  bannerId,
+                  mediaId,
+                  expectedRevision,
+                  identity.subject,
+                  requestId,
+                ),
+            );
+            const mutation = normalizeBannerMediaMutation(
+              result.value as BannerMediaMutation | WebsiteBanner,
+            );
+            const cleanup = mutation.deletion
+              ? await cleanupMediaAfterCommit(mediaStore, executor, mutation.deletion, clock)
+              : "completed";
+            if (cleanup === "failed") {
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "La imagen se retiró del banner, pero no se pudo eliminar el archivo anterior. Reintenta la limpieza.",
+                requestId,
+                503,
+              );
+            }
+            return json(
+              { banner: mutation.banner, request_id: requestId },
+              { headers: { ETag: `"${mutation.banner.revision}"` } },
+            );
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RevisionConflictError) {
+              return errorResponse(
+                "REVISION_CONFLICT",
+                "El banner cambió antes de retirar su imagen. Actualiza y vuelve a intentarlo.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo retirar la imagen del banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+        if (
+          bannerSegments.length === 4 &&
+          bannerSegments[1] === "media" &&
+          bannerSegments[3] === "content" &&
+          bannerSegments[2]
+        ) {
+          const bannerId = bannerSegments[0];
+          const mediaId = bannerSegments[2];
+          if (!bannerId || !mediaId) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El identificador del recurso no es válido.",
+              requestId,
+              400,
+            );
+          }
+          if (request.method !== "GET") {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "Metodo no permitido para leer la imagen del banner.",
+              requestId,
+              405,
+            );
+          }
+          let media: Awaited<ReturnType<BannerRepository["getActiveMedia"]>>;
+          try {
+            media = await bannerRepository.getActiveMedia(bannerId, mediaId);
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo comprobar la imagen del banner.",
+              requestId,
+              503,
+            );
+          }
+          if (!media) {
+            return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);
+          }
+          const mediaReader = deps.mediaReader ?? env.MEDIA_BUCKET;
+          if (!mediaReader) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La lectura de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+          try {
+            const object = await mediaReader.get(media.r2_key);
+            if (!object) {
+              return errorResponse(
+                "NOT_FOUND",
+                "El archivo de la imagen no esta disponible.",
+                requestId,
+                404,
+              );
+            }
+            const headers = new Headers(API_SECURITY_HEADERS);
+            headers.set("content-type", media.mime_type);
+            headers.set("content-length", String(media.size_bytes));
+            headers.set("cache-control", "private, max-age=300");
+            if (object.etag) headers.set("etag", `"${object.etag.replaceAll('"', "")}"`);
+            return new Response(object.body, { headers });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer el archivo de la imagen del banner.",
+              requestId,
+              503,
+            );
+          }
+        }
+
+        if (bannerSegments.some((segment) => segment === undefined)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La ruta solicitada no es válida.",
+            requestId,
+            400,
+          );
+        }
         if (bannerSegments.length !== 1 || !bannerSegments[0]) {
           return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
         }
@@ -1102,7 +1577,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
         if (request.method === "DELETE") {
           try {
-            await withIdempotency(
+            const result = await withIdempotency<{
+              readonly deleted: true;
+              readonly deletion: MediaDeletionTarget | null;
+            }>(
               executor,
               clock,
               `website:banners:${bannerId}:delete`,
@@ -1110,16 +1588,33 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               identity.subject,
               { id: bannerId, revision: expectedRevision },
               async (transaction) => {
-                await new BannerRepository(
+                const deletion = await new BannerRepository(
                   {
                     execute: transaction.execute.bind(transaction),
                     transaction: async (callback) => callback(transaction),
                   },
                   clock,
                 ).remove(bannerId, expectedRevision, identity.subject, requestId);
-                return { deleted: true };
+                return { deleted: true, deletion };
               },
             );
+            const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+            if (result.value.deletion) {
+              const cleanup = await cleanupMediaAfterCommit(
+                mediaStore,
+                executor,
+                result.value.deletion,
+                clock,
+              );
+              if (cleanup === "failed") {
+                return errorResponse(
+                  "SERVICE_UNAVAILABLE",
+                  "El banner se eliminó, pero no se pudo retirar su archivo. Reintenta la limpieza.",
+                  requestId,
+                  503,
+                );
+              }
+            }
             return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
           } catch (error) {
             if (error instanceof IdempotencyConflictError) {
@@ -1746,6 +2241,363 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       );
     }
 
+    if (
+      url.pathname === DOCUMENT_FILES_ENDPOINT ||
+      url.pathname.startsWith(`${DOCUMENT_FILES_ENDPOINT}/`)
+    ) {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const documentSegments = url.pathname
+        .slice(DOCUMENT_FILES_ENDPOINT.length + 1)
+        .split("/")
+        .map((segment) => decodePathSegment(segment));
+      if (documentSegments.length < 3 || documentSegments.length > 5) {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const documentType = documentSegments[0];
+      const documentId = documentSegments[1];
+      if (
+        (documentType !== "quote" && documentType !== "receipt") ||
+        !documentId ||
+        documentSegments[2] !== "files"
+      ) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "La referencia del documento no es válida.",
+          requestId,
+          400,
+        );
+      }
+      const fileId = documentSegments[3];
+      const fileAction = documentSegments[4];
+      if (fileAction !== undefined && fileAction !== "content") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const repository = new DocumentFileRepository(executor, deps.turso?.clock);
+
+      if (documentSegments.length === 3) {
+        if (request.method !== "GET") {
+          if (request.method !== "POST") {
+            return errorResponse(
+              "METHOD_NOT_ALLOWED",
+              "Metodo no permitido para esta ruta.",
+              requestId,
+              405,
+            );
+          }
+          const key = request.headers.get("Idempotency-Key");
+          if (!isUuid(key)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Falta una clave de idempotencia UUID.",
+              requestId,
+              400,
+            );
+          }
+          let input: DocumentFileUploadInput;
+          let metadata: Awaited<ReturnType<typeof prepareDocumentFileUpload>>;
+          try {
+            input = await parseDocumentFileUpload(
+              request,
+              documentType as DocumentFileType,
+              documentId,
+            );
+            metadata = await prepareDocumentFileUpload(input);
+          } catch (error) {
+            if (error instanceof DocumentFileUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer la carga del PDF.",
+              requestId,
+              503,
+            );
+          }
+          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+          if (!mediaStore) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La carga de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+          const clock =
+            deps.turso?.clock ??
+            ({
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            } satisfies TursoClock);
+          const payload = {
+            document_type: documentType,
+            document_id: documentId,
+            mime_type: metadata.mime_type,
+            size_bytes: metadata.size_bytes,
+            checksum_sha256: metadata.checksum_sha256,
+            original_filename: metadata.original_filename,
+          };
+          try {
+            const result = await withIdempotency(
+              executor,
+              clock,
+              `documents:${documentType}:${documentId}:files:create`,
+              key,
+              identity.subject,
+              payload,
+              async (transaction) =>
+                uploadAndPersistDocumentFile(
+                  {
+                    store: mediaStore,
+                    clock,
+                    bucketScope: env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+                    persist: (upload) =>
+                      new DocumentFileRepository(transaction, clock).attachInTransaction(
+                        transaction,
+                        {
+                          document_type: documentType as DocumentFileType,
+                          document_id: documentId,
+                          r2_key: upload.r2_key,
+                          bucket_scope: env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+                          mime_type: upload.metadata.mime_type,
+                          size_bytes: upload.metadata.size_bytes,
+                          checksum_sha256: upload.metadata.checksum_sha256,
+                          original_filename: upload.metadata.original_filename,
+                        },
+                        identity.subject,
+                        requestId,
+                        upload.file_id,
+                      ),
+                  },
+                  input,
+                ),
+            );
+            return json({ file: result.value, request_id: requestId }, { status: 201 });
+          } catch (error) {
+            if (error instanceof IdempotencyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave de idempotencia no coincide.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof DocumentFileUploadValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof DocumentFileValidationError) {
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+            }
+            if (error instanceof DocumentFileKeyConflictError) {
+              return errorResponse(
+                "IDEMPOTENCY_CONFLICT",
+                "La clave R2 ya está asociada a otro documento.",
+                requestId,
+                409,
+              );
+            }
+            if (error instanceof RecordNotFoundError) {
+              return errorResponse(
+                "NOT_FOUND",
+                "El documento solicitado no existe.",
+                requestId,
+                404,
+              );
+            }
+            if (error instanceof DocumentFileUploadCompensationError) {
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "No se pudo completar la carga del PDF y se requiere revisar su compensación.",
+                requestId,
+                503,
+              );
+            }
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo guardar el PDF.",
+              requestId,
+              503,
+            );
+          }
+        }
+        try {
+          return json({
+            files: await repository.list(documentType, documentId),
+            request_id: requestId,
+          });
+        } catch (error) {
+          if (error instanceof DocumentFileValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar los PDFs del documento.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (!fileId) {
+        return errorResponse("VALIDATION_ERROR", "El archivo no es válido.", requestId, 400);
+      }
+      if (documentSegments.length === 5 && fileAction === "content") {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        try {
+          const record = await repository.getActiveWithStorage(documentType, documentId, fileId);
+          if (!record) {
+            return errorResponse("NOT_FOUND", "El PDF solicitado no existe.", requestId, 404);
+          }
+          const { file } = record;
+          const mediaReader = deps.mediaReader ?? env.MEDIA_BUCKET;
+          if (!mediaReader) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La lectura de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+          const object = await mediaReader.get(record.r2_key);
+          if (!object) {
+            return errorResponse(
+              "NOT_FOUND",
+              "El archivo del PDF no esta disponible.",
+              requestId,
+              404,
+            );
+          }
+          const headers = new Headers(API_SECURITY_HEADERS);
+          headers.set("content-type", file.mime_type);
+          headers.set("content-length", String(file.size_bytes));
+          headers.set("cache-control", "private, max-age=300");
+          headers.set("etag", `"${file.checksum_sha256}"`);
+          headers.set(
+            "content-disposition",
+            `inline; filename*=UTF-8''${encodeURIComponent(file.original_filename)}`,
+          );
+          return new Response(object.body, { headers });
+        } catch (error) {
+          if (error instanceof DocumentFileValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse("SERVICE_UNAVAILABLE", "No se pudo leer el PDF.", requestId, 503);
+        }
+      }
+
+      if (documentSegments.length === 4 && request.method === "DELETE") {
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        const clock =
+          deps.turso?.clock ??
+          ({
+            nowIso: () => new Date().toISOString(),
+            uuid: () => crypto.randomUUID(),
+          } satisfies TursoClock);
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `documents:${documentType}:${documentId}:files:${fileId}:delete`,
+            key,
+            identity.subject,
+            { document_type: documentType, document_id: documentId, file_id: fileId },
+            async (transaction) => {
+              const target = await new DocumentFileRepository(
+                transaction,
+                clock,
+              ).softDeleteInTransaction(
+                transaction,
+                documentType,
+                documentId,
+                fileId,
+                identity.subject,
+                requestId,
+              );
+              return {
+                files: [
+                  ...(await new DocumentFileRepository(transaction, clock).list(
+                    documentType,
+                    documentId,
+                  )),
+                ],
+                target,
+              };
+            },
+          );
+          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+          const cleanup = await cleanupDocumentFileAfterCommit(
+            mediaStore,
+            executor,
+            result.value.target,
+            clock,
+          );
+          if (cleanup === "failed") {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "El PDF se retiró, pero no se pudo eliminar el archivo anterior. Reintenta la limpieza.",
+              requestId,
+              503,
+            );
+          }
+          return json({ files: result.value.files, request_id: requestId });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "El PDF solicitado no existe.", requestId, 404);
+          }
+          if (error instanceof DocumentFileValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo eliminar el PDF.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
+    }
+
     if (url.pathname === PRODUCTS_ENDPOINT || url.pathname.startsWith(`${PRODUCTS_ENDPOINT}/`)) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) {
@@ -1947,6 +2799,64 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           }
         }
 
+        if (
+          mediaSegments.length === 4 &&
+          mediaSegments[3] === "content" &&
+          request.method === "GET"
+        ) {
+          const mediaId = mediaSegments[2];
+          if (!mediaId) {
+            return errorResponse("VALIDATION_ERROR", "La imagen no es valida.", requestId, 400);
+          }
+          let mediaItem;
+          try {
+            mediaItem = await mediaRepository.getActive(productId, mediaId);
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo comprobar la imagen del producto.",
+              requestId,
+              503,
+            );
+          }
+          if (!mediaItem) {
+            return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);
+          }
+          const mediaReader = deps.mediaReader ?? env.MEDIA_BUCKET;
+          if (!mediaReader) {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "La lectura de archivos no esta configurada.",
+              requestId,
+              503,
+            );
+          }
+          try {
+            const object = await mediaReader.get(mediaItem.media.r2_key);
+            if (!object) {
+              return errorResponse(
+                "NOT_FOUND",
+                "El archivo de la imagen no esta disponible.",
+                requestId,
+                404,
+              );
+            }
+            const headers = new Headers(API_SECURITY_HEADERS);
+            headers.set("content-type", mediaItem.media.mime_type);
+            headers.set("content-length", String(mediaItem.media.size_bytes));
+            headers.set("cache-control", "private, max-age=300");
+            if (object.etag) headers.set("etag", `"${object.etag.replaceAll('"', "")}"`);
+            return new Response(object.body, { headers });
+          } catch {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              "No se pudo leer el archivo de la imagen.",
+              requestId,
+              503,
+            );
+          }
+        }
+
         const clock =
           deps.turso?.clock ??
           ({
@@ -2134,18 +3044,73 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             );
           }
           if (request.method === "DELETE") {
-            return respondMediaMutation(
-              `products:${productId}:media:${mediaId}:delete`,
-              { product_id: productId, media_id: mediaId },
-              async (transaction) => {
-                await new ProductMediaRepository(transaction, clock).softDelete(
-                  productId,
-                  mediaId,
-                  identity.subject,
+            const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
+            try {
+              const result = await withIdempotency<{
+                readonly media: readonly unknown[];
+                readonly deletion: MediaDeletionTarget | null;
+              }>(
+                executor,
+                clock,
+                `products:${productId}:media:${mediaId}:delete`,
+                key,
+                identity.subject,
+                { product_id: productId, media_id: mediaId },
+                async (transaction) => {
+                  const repository = new ProductMediaRepository(transaction, clock);
+                  const deletion = await repository.softDelete(
+                    productId,
+                    mediaId,
+                    identity.subject,
+                    requestId,
+                  );
+                  return { media: [...(await repository.list(productId))], deletion };
+                },
+              );
+              const normalized = normalizeProductMediaDeleteResult(result.value);
+              const cleanup = normalized.deletion
+                ? await cleanupMediaAfterCommit(mediaStore, executor, normalized.deletion, clock)
+                : "completed";
+              if (cleanup === "failed") {
+                return errorResponse(
+                  "SERVICE_UNAVAILABLE",
+                  "La imagen se retiró del producto, pero no se pudo eliminar el archivo anterior. Reintenta la limpieza.",
                   requestId,
+                  503,
                 );
-              },
-            );
+              }
+              return json({ media: normalized.media, request_id: requestId });
+            } catch (error) {
+              if (error instanceof IdempotencyConflictError) {
+                return errorResponse(
+                  "IDEMPOTENCY_CONFLICT",
+                  "La clave de idempotencia ya fue usada para otra operacion.",
+                  requestId,
+                  409,
+                );
+              }
+              if (error instanceof RecordNotFoundError) {
+                return errorResponse(
+                  "NOT_FOUND",
+                  "La imagen solicitada no existe.",
+                  requestId,
+                  404,
+                );
+              }
+              if (
+                error instanceof ProductMediaValidationError ||
+                error instanceof ProductMediaAltTextError ||
+                error instanceof ProductMediaSetError
+              ) {
+                return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+              }
+              return errorResponse(
+                "SERVICE_UNAVAILABLE",
+                "No se pudo actualizar las imagenes del producto.",
+                requestId,
+                503,
+              );
+            }
           }
         }
 
@@ -4767,8 +5732,62 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
 const handleRequest = createWorkerRequestHandler();
 
+export interface ScheduledMediaReconciliationOverrides {
+  readonly executor?: TursoExecutor;
+  readonly store?: MediaObjectStore;
+  readonly clock?: TursoClock;
+}
+
+export async function runScheduledMediaReconciliation(
+  env: WorkerEnv,
+  overrides: ScheduledMediaReconciliationOverrides = {},
+): Promise<void> {
+  const store = overrides.store ?? env.MEDIA_BUCKET;
+  const executor =
+    overrides.executor ??
+    (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN
+      ? createTursoExecutor(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : undefined);
+
+  if (!executor || !store) {
+    console.warn(
+      JSON.stringify({
+        event: "media_reconciliation_skipped",
+        reason: "binding_unavailable",
+      }),
+    );
+    return;
+  }
+
+  try {
+    const summary = await reconcileMediaDeletions(
+      store,
+      executor,
+      overrides.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      },
+      env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+      25,
+    );
+    console.log(JSON.stringify({ event: "media_reconciliation", ...summary }));
+  } catch (error) {
+    // A transport/service outage must not turn a single cron invocation into an
+    // unhandled rejection. Tombstones remain in Turso for the next bounded run.
+    console.error(
+      JSON.stringify({
+        event: "media_reconciliation_failed",
+        reason: error instanceof Error ? error.name : "unknown",
+      }),
+    );
+  }
+}
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env);
+  },
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(runScheduledMediaReconciliation(env));
   },
 } satisfies ExportedHandler<Env>;

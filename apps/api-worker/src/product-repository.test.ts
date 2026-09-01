@@ -332,7 +332,7 @@ describe("ProductRepository", () => {
     await expect(repo.get("missing")).resolves.toBeUndefined();
   });
 
-  it("lista resumen paginado con búsqueda y filtros sin consultar relaciones por producto", async () => {
+  it("lista resumen paginado con búsqueda y filtros e incluye la portada segura", async () => {
     const { repository: repo } = await repository();
     await repo.create(
       {
@@ -375,6 +375,50 @@ describe("ProductRepository", () => {
       offset: 0,
     });
     expect(hidden.products.map((product) => product.name)).toEqual(["Hablador Oculto"]);
+  });
+
+  it("elige la portada activa y no expone la clave interna de R2", async () => {
+    const { executor, repository: repo } = await repository();
+    const product = await repo.create(
+      { name: "Producto con portada", category_id: "category-1", base_price_minor_usd: 100 },
+      "owner",
+      "req-cover",
+    );
+    await executor.execute(
+      `INSERT INTO media_objects (
+         id, r2_key, bucket_scope, mime_type, size_bytes, width, height,
+         checksum_sha256, original_filename, status, created_by, created_at, updated_at, deleted_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, NULL)`,
+      [
+        "media-cover",
+        "products/private/secret.webp",
+        "private",
+        "image/webp",
+        2048,
+        1200,
+        900,
+        "a".repeat(64),
+        "portada.webp",
+        "owner",
+        "2026-08-20T00:00:00.000Z",
+        "2026-08-20T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO product_media (product_id, media_id, sort_order, is_cover, alt_text)
+       VALUES (?, ?, 0, 1, ?)`,
+      [product.id, "media-cover", "Portada del producto"],
+    );
+
+    const page = await repo.list({ limit: 10, offset: 0 });
+    expect(page.products[0]?.cover_media).toEqual({
+      media_id: "media-cover",
+      alt_text: "Portada del producto",
+      width: 1200,
+      height: 900,
+    });
+    expect(JSON.stringify(page.products[0])).not.toContain("secret.webp");
+    expect(JSON.stringify(page.products[0])).not.toContain("r2_key");
   });
 
   it("filtra por disponibilidad web made_to_order y available", async () => {

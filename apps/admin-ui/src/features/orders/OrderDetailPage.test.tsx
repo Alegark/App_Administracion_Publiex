@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "@publiex/ui";
 import type { Order, Receipt } from "@publiex/api-contract";
 
 import { OrderDetailContent } from "./OrderDetailPage";
@@ -135,7 +136,11 @@ describe("OrderDetailContent", () => {
 
 describe("ReceiptPreview", () => {
   it("muestra el snapshot, las columnas numéricas y el total del recibo", () => {
-    const html = renderToStaticMarkup(<ReceiptPreview open onClose={vi.fn()} receipt={receipt} />);
+    const html = renderToStaticMarkup(
+      <ToastProvider>
+        <ReceiptPreview open onClose={vi.fn()} receipt={receipt} />
+      </ToastProvider>,
+    );
     expect(html).toContain("PUBLIEX");
     expect(html).toContain("00001");
     expect(html).toContain("Dirección:");

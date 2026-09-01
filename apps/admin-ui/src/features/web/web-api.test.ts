@@ -11,8 +11,12 @@ import {
   getWebsiteBanners,
   getWebsitePublication,
   getWebsiteRate,
+  deleteWebsiteBannerMedia,
   putWebsitePublication,
   putWebsiteRate,
+  replaceWebsiteBannerMedia,
+  uploadWebsiteBannerMedia,
+  websiteBannerMediaContentUrl,
   WebsiteApiError,
 } from "./web-api";
 
@@ -115,5 +119,83 @@ describe("website api client", () => {
     );
 
     await expect(getWebsiteRate()).rejects.toThrow(/cargar/i);
+  });
+
+  it("sube la imagen del banner como multipart sin forzar content-type JSON", async () => {
+    const banner = {
+      id: "banner-1",
+      title: "Hero",
+      subtitle: null,
+      product_id: null,
+      product_name: null,
+      media_id: "media-1",
+      link_url: "/productos",
+      position: 0,
+      is_active: true,
+      revision: 2,
+      created_at: "2026-08-27T12:00:00.000Z",
+      updated_at: "2026-08-27T12:01:00.000Z",
+    } as const;
+    const responseBody = { banner, request_id: "upload-1" } as const;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(responseBody), { status: 200 }));
+    const file = new File([new Uint8Array([1, 2, 3])], "hero.png", { type: "image/png" });
+
+    await expect(uploadWebsiteBannerMedia("banner-1", file)).resolves.toEqual(responseBody);
+    const [input, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(input)).toBe(`${WEBSITE_BANNERS_ENDPOINT}/banner-1/media`);
+    expect(init).toMatchObject({
+      method: "POST",
+      headers: { accept: "application/json" },
+    });
+    expect((init?.headers as Record<string, string>)?.["content-type"]).toBeUndefined();
+    expect(init?.body).toBeInstanceOf(FormData);
+    expect((init?.body as FormData).get("file")).toMatchObject({
+      name: "hero.png",
+      type: "image/png",
+    });
+    expect(websiteBannerMediaContentUrl("banner / 1", "media / 1")).toBe(
+      "/api/v1/web/banners/banner%20%2F%201/media/media%20%2F%201/content",
+    );
+  });
+
+  it("reemplaza y retira la imagen del banner con revisión e idempotencia", async () => {
+    const banner = {
+      id: "banner-1",
+      title: "Hero",
+      subtitle: null,
+      product_id: null,
+      product_name: null,
+      media_id: null,
+      link_url: "/productos",
+      position: 0,
+      is_active: true,
+      revision: 3,
+      created_at: "2026-08-27T12:00:00.000Z",
+      updated_at: "2026-08-27T12:01:00.000Z",
+    } as const;
+    const responseBody = { banner, request_id: "media-1" } as const;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(responseBody), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(responseBody), { status: 200 }));
+    const file = new File([new Uint8Array([1, 2, 3])], "hero.webp", { type: "image/webp" });
+
+    await expect(replaceWebsiteBannerMedia("banner-1", file, 2)).resolves.toEqual(responseBody);
+    await expect(deleteWebsiteBannerMedia("banner-1", "media-1", 3)).resolves.toEqual(responseBody);
+
+    const [, replaceInit] = fetchMock.mock.calls[0] ?? [];
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${WEBSITE_BANNERS_ENDPOINT}/banner-1/media`);
+    expect(replaceInit).toMatchObject({ method: "PUT" });
+    expect((replaceInit?.headers as Record<string, string>)?.["If-Match"]).toBe('"2"');
+    expect(replaceInit?.body).toBeInstanceOf(FormData);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
+      `${WEBSITE_BANNERS_ENDPOINT}/banner-1/media/media-1`,
+    );
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "DELETE",
+      headers: { "If-Match": '"3"' },
+    });
   });
 });

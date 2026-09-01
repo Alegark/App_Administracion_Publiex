@@ -12,11 +12,8 @@ import {
   openWhatsAppWindow,
   resolveCustomerEmailHref,
 } from "./customer-contact";
-import {
-  createArchiveRunner,
-  CustomerArchiveModal,
-  CustomerDetailPage,
-} from "./CustomerDetailPage";
+import { CustomerArchiveModal, CustomerDetailPage } from "./CustomerDetailPage";
+import { createArchiveRunner } from "./customer-archive";
 import { CustomersListPanel, CustomersPage } from "./CustomersPage";
 
 const customer = {

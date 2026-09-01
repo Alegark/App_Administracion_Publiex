@@ -55,6 +55,15 @@ export interface MediaObjectStore {
   delete(key: string): Promise<void>;
 }
 
+export interface StoredMediaObject {
+  readonly body: BodyInit;
+  readonly etag?: string;
+}
+
+export interface MediaObjectReader {
+  get(key: string): Promise<StoredMediaObject | null>;
+}
+
 export interface MediaUploadPersistence<T> {
   readonly store: MediaObjectStore;
   readonly clock: MediaUploadClock;

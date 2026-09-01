@@ -204,7 +204,9 @@ describe("SettingsView", () => {
 
     expect(html).toContain("Caja principal");
     expect(html).toContain("Referencia visible");
-    expect(html).toContain('class="settings-select"');
+    expect(html).toContain("publiex-select-field settings-account-method");
+    expect(html).toContain('role="combobox"');
+    expect(html).not.toContain('class="settings-select"');
     expect(html).toContain("Método de Caja principal");
   });
 

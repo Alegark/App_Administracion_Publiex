@@ -91,6 +91,13 @@ function formatMinorWithCurrency(formatMoney: (value: number) => string, value: 
   return formatMoney(value / 100);
 }
 
+function chartDayLabels(days: number): number[] {
+  const labels = [1];
+  for (let day = 7; day <= days; day += 7) labels.push(day);
+  if (labels.at(-1) !== days) labels.push(days);
+  return labels;
+}
+
 export function Dashboard({ onNavigate }: DashboardProps) {
   const state = useDashboard();
 
@@ -127,7 +134,7 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
     (highest, entry) => Math.max(highest, entry.sales_minor),
     0,
   );
-  const chartLabels = [1, 5, 10, 15, 20, 25, dashboard.period.days];
+  const chartLabels = chartDayLabels(dashboard.period.days);
 
   return (
     <div className="dashboard">

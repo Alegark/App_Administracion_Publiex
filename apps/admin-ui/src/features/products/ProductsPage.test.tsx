@@ -26,6 +26,12 @@ const product = {
   created_at: "2026-08-22T00:00:00.000Z",
   updated_at: "2026-08-22T00:00:00.000Z",
   variant_count: 2,
+  cover_media: {
+    media_id: "media-1",
+    alt_text: "Cartelera frontal",
+    width: 1200,
+    height: 900,
+  },
 };
 
 function loadingProducts() {
@@ -107,6 +113,9 @@ describe("ProductsPage", () => {
     expect(html).toContain('class="product-grid"');
     expect(html).toContain('<article class="product-card">');
     expect(html).toContain("Cartelera de acrílico");
+    expect(html).toContain('src="/api/v1/products/product-1/media/media-1/content"');
+    expect(html).toContain('alt="Cartelera frontal"');
+    expect(html).toContain('loading="lazy"');
     expect(html).toContain("Gratis");
     expect(html).toContain("2 variantes");
     expect(html).toContain("Por encargo");

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Badge, Button, Input, ServiceStatusIndicator, Switch, Tabs } from "@publiex/ui";
+import { Badge, Button, Input, Modal, ServiceStatusIndicator, Switch, Tabs } from "@publiex/ui";
 import type {
   CreateWebsiteBannerRequest,
   PatchWebsiteBannerRequest,
@@ -10,7 +10,7 @@ import type {
   WebsiteRate,
   WebsiteRateResponse,
 } from "@publiex/api-contract";
-import { History, RefreshCw, Save, TrendingUp } from "lucide-react";
+import { History, RefreshCw, Save, Trash2, TrendingUp } from "lucide-react";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { BannersPanel } from "./BannersPanel";
@@ -18,16 +18,33 @@ import {
   WebsiteApiError,
   createWebsiteBanner,
   deleteWebsiteBanner,
+  deleteWebsiteBannerMedia,
   loadWebsiteData,
   patchWebsiteBanner,
   putWebsitePublication,
   putWebsiteRate,
   reorderWebsiteBanners,
+  replaceWebsiteBannerMedia,
+  uploadWebsiteBannerMedia,
 } from "./web-api";
 import "./web.css";
 
 type WebPageStatus = "loading" | "ready" | "error";
 type WebTab = "summary" | "analytics" | "rate" | "publication" | "banners";
+
+type PendingWebConfirmation =
+  | {
+      readonly kind: "rate";
+      readonly numeric: number;
+      readonly source: string;
+      readonly expectedRevision: number | null;
+    }
+  | {
+      readonly kind: "banner";
+      readonly id: string;
+      readonly revision: number;
+      readonly title: string;
+    };
 
 export interface WebPageData {
   readonly overview: WebsiteOverviewResponse;
@@ -55,6 +72,9 @@ export interface WebPageViewProps {
   ) => void;
   readonly onDeleteBanner?: (id: string, revision: number) => void;
   readonly onReorderBanners?: (ids: readonly string[]) => void;
+  readonly onUploadBanner?: (id: string, file: File) => void;
+  readonly onReplaceBanner?: (id: string, file: File, revision: number) => void;
+  readonly onRemoveBannerMedia?: (id: string, mediaId: string, revision: number) => void;
 }
 
 const tabs = [
@@ -125,6 +145,9 @@ export function WebPageView({
   onUpdateBanner = () => undefined,
   onDeleteBanner = () => undefined,
   onReorderBanners = () => undefined,
+  onUploadBanner = () => undefined,
+  onReplaceBanner = () => undefined,
+  onRemoveBannerMedia = () => undefined,
 }: WebPageViewProps) {
   const [tab, setTab] = useState<WebTab>("summary");
   const [rateValue, setRateValue] = useState("");
@@ -432,6 +455,9 @@ export function WebPageView({
           onUpdate={onUpdateBanner}
           onDelete={onDeleteBanner}
           onReorder={onReorderBanners}
+          onUpload={onUploadBanner}
+          onReplace={onReplaceBanner}
+          onRemoveMedia={onRemoveBannerMedia}
         />
       ) : null}
     </div>
@@ -446,6 +472,9 @@ export function WebPage() {
   const [savingRate, setSavingRate] = useState(false);
   const [savingPublication, setSavingPublication] = useState(false);
   const [savingBanners, setSavingBanners] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingWebConfirmation | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -470,22 +499,31 @@ export function WebPage() {
 
   const currentRate = useMemo(() => data?.rate.current ?? data?.overview.rate ?? null, [data]);
 
-  const saveRate = useCallback(
-    async (value: string, source: string) => {
+  const requestSaveRate = useCallback(
+    (value: string, source: string) => {
       const numeric = Number(value.replace(",", "."));
-      if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10_000_000_000) return;
-      const confirmed =
-        typeof window === "undefined" || typeof window.confirm !== "function"
-          ? true
-          : window.confirm(`¿Guardar la tasa 1 USD = ${numeric.toFixed(2)} BsF?`);
-      if (!confirmed) return;
+      if (savingRate || !Number.isFinite(numeric) || numeric <= 0 || numeric > 10_000_000_000) {
+        return;
+      }
+      setPendingConfirmation({
+        kind: "rate",
+        numeric,
+        source: source.trim() || "manual",
+        expectedRevision: currentRate?.revision ?? null,
+      });
+    },
+    [currentRate, savingRate],
+  );
+
+  const saveRate = useCallback(
+    async (numeric: number, source: string, expectedRevision: number | null) => {
       setSavingRate(true);
       setFeedback(undefined);
       try {
         const nextRate = await putWebsiteRate({
           ves_minor_per_usd: Math.round(numeric * 100),
           source,
-          expected_revision: currentRate?.revision ?? null,
+          expected_revision: expectedRevision,
         });
         setData((previous) =>
           previous
@@ -507,7 +545,7 @@ export function WebPage() {
         setSavingRate(false);
       }
     },
-    [currentRate],
+    [],
   );
 
   const toggleAutomaticPublish = useCallback(
@@ -597,12 +635,17 @@ export function WebPage() {
     [],
   );
 
+  const requestDeleteBanner = useCallback(
+    (id: string, revision: number) => {
+      if (savingBanners) return;
+      const title =
+        data?.banners.banners.find((banner) => banner.id === id)?.title ?? "este banner";
+      setPendingConfirmation({ kind: "banner", id, revision, title });
+    },
+    [data, savingBanners],
+  );
+
   const deleteBanner = useCallback(async (id: string, revision: number) => {
-    const confirmed =
-      typeof window === "undefined" || typeof window.confirm !== "function"
-        ? true
-        : window.confirm("¿Eliminar este banner? Podrás recrearlo, pero la eliminación es lógica.");
-    if (!confirmed) return;
     setSavingBanners(true);
     setFeedback(undefined);
     try {
@@ -630,6 +673,17 @@ export function WebPage() {
     }
   }, []);
 
+  const confirmPendingAction = useCallback(() => {
+    if (!pendingConfirmation) return;
+    const target = pendingConfirmation;
+    setPendingConfirmation(null);
+    if (target.kind === "rate") {
+      void saveRate(target.numeric, target.source, target.expectedRevision);
+    } else {
+      void deleteBanner(target.id, target.revision);
+    }
+  }, [deleteBanner, pendingConfirmation, saveRate]);
+
   const reorderBanners = useCallback(async (ids: readonly string[]) => {
     setSavingBanners(true);
     setFeedback(undefined);
@@ -648,22 +702,159 @@ export function WebPage() {
     }
   }, []);
 
+  const uploadBanner = useCallback(async (id: string, file: File) => {
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      const next = await uploadWebsiteBannerMedia(id, file);
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              banners: {
+                ...previous.banners,
+                banners: previous.banners.banners.map((banner) =>
+                  banner.id === id ? next.banner : banner,
+                ),
+              },
+            }
+          : previous,
+      );
+      setFeedback("Imagen del banner subida correctamente.");
+    } catch (cause) {
+      setError(
+        cause instanceof WebsiteApiError && cause.status === 409
+          ? "El banner ya tiene una imagen o cambió antes de guardar. Actualiza y vuelve a intentarlo."
+          : mutationErrorMessage(cause, "No se pudo guardar la imagen del banner."),
+      );
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
+  const replaceBanner = useCallback(async (id: string, file: File, revision: number) => {
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      const next = await replaceWebsiteBannerMedia(id, file, revision);
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              banners: {
+                ...previous.banners,
+                banners: previous.banners.banners.map((banner) =>
+                  banner.id === id ? next.banner : banner,
+                ),
+              },
+            }
+          : previous,
+      );
+      setFeedback("Imagen del banner reemplazada correctamente.");
+    } catch (cause) {
+      setError(
+        cause instanceof WebsiteApiError && cause.status === 409
+          ? "El banner cambió antes de reemplazar la imagen. Actualiza y vuelve a intentarlo."
+          : mutationErrorMessage(cause, "No se pudo reemplazar la imagen del banner."),
+      );
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
+  const removeBannerMedia = useCallback(async (id: string, mediaId: string, revision: number) => {
+    setSavingBanners(true);
+    setFeedback(undefined);
+    try {
+      const next = await deleteWebsiteBannerMedia(id, mediaId, revision);
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              banners: {
+                ...previous.banners,
+                banners: previous.banners.banners.map((banner) =>
+                  banner.id === id ? next.banner : banner,
+                ),
+              },
+            }
+          : previous,
+      );
+      setFeedback("Imagen del banner retirada correctamente.");
+    } catch (cause) {
+      setError(
+        cause instanceof WebsiteApiError && cause.status === 409
+          ? "El banner cambió antes de retirar la imagen. Actualiza y vuelve a intentarlo."
+          : mutationErrorMessage(cause, "No se pudo retirar la imagen del banner."),
+      );
+    } finally {
+      setSavingBanners(false);
+    }
+  }, []);
+
   return (
-    <WebPageView
-      status={status}
-      data={data}
-      savingRate={savingRate}
-      savingPublication={savingPublication}
-      savingBanners={savingBanners}
-      error={error}
-      feedback={feedback}
-      onRetry={() => void load()}
-      onSaveRate={(value, source) => void saveRate(value, source)}
-      onToggleAutomaticPublish={(checked) => void toggleAutomaticPublish(checked)}
-      onCreateBanner={(input) => void createBanner(input)}
-      onUpdateBanner={(id, input, revision) => void updateBanner(id, input, revision)}
-      onDeleteBanner={(id, revision) => void deleteBanner(id, revision)}
-      onReorderBanners={(ids) => void reorderBanners(ids)}
-    />
+    <>
+      <WebPageView
+        status={status}
+        data={data}
+        savingRate={savingRate}
+        savingPublication={savingPublication}
+        savingBanners={savingBanners}
+        error={error}
+        feedback={feedback}
+        onRetry={() => void load()}
+        onSaveRate={requestSaveRate}
+        onToggleAutomaticPublish={(checked) => void toggleAutomaticPublish(checked)}
+        onCreateBanner={(input) => void createBanner(input)}
+        onUpdateBanner={(id, input, revision) => void updateBanner(id, input, revision)}
+        onDeleteBanner={requestDeleteBanner}
+        onReorderBanners={(ids) => void reorderBanners(ids)}
+        onUploadBanner={(id, file) => void uploadBanner(id, file)}
+        onReplaceBanner={(id, file, revision) => void replaceBanner(id, file, revision)}
+        onRemoveBannerMedia={(id, mediaId, revision) =>
+          void removeBannerMedia(id, mediaId, revision)
+        }
+      />
+      <Modal
+        open={pendingConfirmation !== null}
+        onClose={() => {
+          if (!savingRate && !savingBanners) setPendingConfirmation(null);
+        }}
+        title={pendingConfirmation?.kind === "rate" ? "Guardar tasa" : "Eliminar banner"}
+        className="web-confirm-modal"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setPendingConfirmation(null)}
+              disabled={savingRate || savingBanners}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant={pendingConfirmation?.kind === "rate" ? "primary" : "danger"}
+              onClick={confirmPendingAction}
+              disabled={savingRate || savingBanners}
+              autoFocus
+            >
+              {pendingConfirmation?.kind === "rate" ? (
+                <Save size={15} aria-hidden="true" />
+              ) : (
+                <Trash2 size={15} aria-hidden="true" />
+              )}
+              {pendingConfirmation?.kind === "rate" ? "Guardar tasa" : "Eliminar banner"}
+            </Button>
+          </>
+        }
+      >
+        <p className="web-confirm-modal__copy">
+          {pendingConfirmation?.kind === "rate"
+            ? `¿Quieres guardar la tasa 1 USD = ${pendingConfirmation.numeric.toFixed(2)} BsF? La actualización conservará el historial.`
+            : pendingConfirmation
+              ? `¿Quieres eliminar “${pendingConfirmation.title}”? Podrás recrearlo, pero la eliminación será lógica.`
+              : ""}
+        </p>
+      </Modal>
+    </>
   );
 }

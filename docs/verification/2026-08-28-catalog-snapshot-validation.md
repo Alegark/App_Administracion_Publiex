@@ -1,6 +1,6 @@
 # Validación de snapshot de catálogo — solo lectura
 
-Fecha: 2026-08-28  
+Fecha: 2026-08-30
 Fuente: `migration-staging/snapshot-2026-08-13`  
 Comando: `node scripts/export-inventory/validate-inventory.mjs migration-staging/snapshot-2026-08-13`
 
@@ -40,3 +40,14 @@ una migración. Antes de importar a staging se necesita reconciliar las
 divergencias, tomar un backup/manifest fresco de la fuente actual y ejecutar un
 ensayo reproducible con reporte de excepciones. Los binarios seguirán una ruta
 separada hacia R2; nunca se guardan como Base64/BLOB en Turso.
+
+## Manifest reproducible local
+
+El 2026-08-30 se añadió `scripts/export-inventory/create-manifest.mjs`, que
+calcula los mismos conteos del validador y genera un reporte determinista de
+objetos Storage faltantes, huérfanos y URLs no reconocidas. La prueba de la
+herramienta se ejecuta con `pnpm test:inventory` y quedó incorporada al gate
+`pnpm check`. Contra este snapshot, el reporte no encontró faltantes ni URLs no
+reconocidas; las únicas diferencias siguen siendo las advertencias
+documentales descritas arriba. La herramienta no reemplaza el backup de
+Supabase ni autoriza la migración o la copia de binarios a R2.

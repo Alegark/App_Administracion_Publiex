@@ -4,6 +4,8 @@
 - Fecha: 2026-08-13
 - Reemplaza: decisiones de infraestructura local de ADR-0001
 - Relacionado con: `SPECS.md` §§3–4, 25–30, 33, 38 y `ROADMAP.md`
+- Complementada por: `0011-separated-public-admin-deployments.md`, que aplica
+  el patrón frontend + Worker/API a dos aplicaciones y orígenes independientes.
 
 ## Contexto
 

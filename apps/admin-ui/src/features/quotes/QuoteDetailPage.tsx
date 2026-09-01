@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
-import { ArrowLeft, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, FileText, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
+import { QuotePreview } from "./QuotePreview";
 import { formatMinor, formatPriceMinor } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
@@ -98,6 +99,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const loadSequence = useRef(0);
   const mounted = useRef(true);
 
@@ -241,6 +243,9 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
           </p>
         </div>
         <div className="page__actions quote-detail__actions">
+          <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
+            <FileText size={15} aria-hidden="true" /> Vista previa PDF
+          </Button>
           {quote.status === "open" ? (
             <Button variant="secondary" onClick={onEdit}>
               <Pencil size={15} aria-hidden="true" /> Editar
@@ -272,6 +277,8 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         onClose={() => setCloseOpen(false)}
         onConfirm={() => void handleClose()}
       />
+
+      <QuotePreview open={previewOpen} onClose={() => setPreviewOpen(false)} quote={quote} />
 
       <div className="quote-detail__grid">
         <section

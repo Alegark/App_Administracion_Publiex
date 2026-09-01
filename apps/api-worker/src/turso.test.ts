@@ -122,9 +122,9 @@ describe("applyMigrations", () => {
     const plan = await planMigrations(executor, migrations);
 
     expect(plan.applied).toEqual([]);
-    expect(plan.pending).toHaveLength(26);
+    expect(plan.pending).toHaveLength(migrations.length);
     expect(plan.pending[0]).toBe("0001");
-    expect(plan.pending.at(-1)).toBe("0026");
+    expect(plan.pending.at(-1)).toBe(migrations.at(-1)?.version);
     await expect(
       executor.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
