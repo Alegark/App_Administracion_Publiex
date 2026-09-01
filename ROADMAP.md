@@ -52,7 +52,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `0027` se aplicó en el gate remoto F5-B2f-online y el fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
   la reconciliación de media y el smoke de mutaciones se mantienen como gates
-  separados. Producción sigue sin cambios.
+  separados. El corte posterior F5-B2f-PDF-on-demand cambia el flujo vigente:
+  los PDFs nuevos se generan en memoria y el POST de nuevas cargas de
+  `document_files` queda bloqueado con `410 DOCUMENT_PERSISTENCE_DISABLED`;
+  GET/contenido/DELETE
+  y la reconciliación solo atienden artefactos históricos hasta un inventario y
+  purga aprobados. Producción sigue sin cambios.
 
 - [x] Flujo de implementación actualizado a Codex-only el 2026-08-28: Luna
   `max` es el único modelo que implementa, prueba, revisa y corrige cada corte;
@@ -595,7 +600,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   R2. Evidencia en
   `docs/verification/2026-08-31-f5b2g-quote-pdf-local.md`.
 
-- [x] Subcorte local F5-B2f-online verificado el 2026-08-31: migración aditiva
+- [x] Subcorte local F5-B2f-online verificado el 2026-08-31 (flujo histórico,
+  sustituido para nuevas cargas por F5-B2f-PDF-on-demand): migración aditiva
   `0027_document_files`, contrato seguro, carga multipart mediada por Worker,
   checksum, idempotencia, compensación ante fallo, persistencia de metadata en
   Turso, lectura privada y limpieza posterior al commit en R2. Recibos y
@@ -604,6 +610,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   no se desplegó esta versión y la selección de portada queda separada.
   Evidencia en
   `docs/verification/2026-08-31-f5b2f-online-document-files-local.md`.
+
+- [x] F5-B2f-PDF-on-demand implementado localmente el 2026-09-01: cotizaciones
+  y recibos conservan sus datos/snapshots en Turso, generan el PDF solo al
+  descargar o imprimir y no muestran persistencia de documentos. El POST de
+  nuevas cargas responde `410 DOCUMENT_PERSISTENCE_DISABLED` antes de leer
+  multipart, tocar R2 o escribir Turso. La tabla `0027_document_files` y las
+  rutas de lectura/retirada quedan como compatibilidad temporal para artefactos
+  históricos; su inventario y purga remota son un gate separado. Evidencia en
+  `docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md`.
 
 - [x] Complemento local F5-B2h verificado el 2026-08-31: el preview de
   presupuestos lista la media privada en estado listo de los productos incluidos, permite
@@ -993,8 +1008,8 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview/PDF local desde snapshot; F5-B2f-online añade contrato, rutas locales y panel para persistir/abrir/retirar el artefacto en R2/Turso, aún sin migración o smoke remoto; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF y F5-B2f-online cubren generación, persistencia y panel local del PDF desde snapshot, sin despliegue remoto de `0027` | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview/PDF local bajo demanda desde snapshot; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Local: API privada, detalle, listado global sin fixtures, filtros/paginación, registro USD/VES y recibo preview; staging/deploy y smoke siguen pendientes | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, staging, envío y atribución de respuesta/compra | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Parcial: WEB-A1 local conecta resumen, tasa manual con historial y preferencia de publicación; WEB-A2a conecta CRUD/reordenamiento y F4-A2c carga/preview privada local de media de Banners; Analíticas y publicación real siguen explicativas | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
@@ -1394,6 +1409,14 @@ evidencias están en `docs/verification/2026-08-26-reports-local.md`,
   portada, la migración masiva R2 y staging/smoke de Informes permanecen
   pendientes.
   F6-C ya cubrió CSV/XLSX reales y salida de impresión para guardar como PDF.
+
+**Ajuste de decisión F5-B2f-PDF-on-demand (2026-09-01):** el smoke anterior
+documenta un flujo histórico de persistencia de PDFs y no es el comportamiento
+vigente para nuevas descargas. El código actual genera el PDF de forma
+transitoria y responde `410 DOCUMENT_PERSISTENCE_DISABLED` a nuevas cargas;
+`0027_document_files`, sus filas y la reconciliación se conservan hasta un
+inventario remoto y una purga aprobada. La evidencia local está en
+`docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md`.
 
 SET-A1 — Configuración funcional quedó cerrado en local. Evidencia:
 `docs/verification/2026-08-27-settings-local.md`. El corte cubre únicamente

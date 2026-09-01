@@ -989,23 +989,26 @@ interfaz; si no está disponible se usa un fallback vectorial para que el
 documento siga siendo válido.
 
 Este exportador no guarda Base64 ni binarios en Turso, no sube objetos a R2 y
-no cambia la secuencia ni el snapshot del recibo. La persistencia del PDF, la
-selección de portada/imagen desde R2 y el envío por correo o WhatsApp quedan
-para un corte online aprobado con el Worker como intermediario.
+no cambia la secuencia ni el snapshot del recibo. La misma regla aplica a
+presupuestos: los datos comerciales, importes y snapshots son persistentes; el
+PDF se construye en memoria únicamente cuando el usuario lo descarga, imprime
+o solicita una entrega. El archivo que el usuario guarda en su dispositivo no
+es almacenamiento de la aplicación.
 
-El corte local F5-B2f-online añade `document_files` como metadata de artefactos
-privados y conecta el preview con una acción explícita de `Guardar en
-documentos`. El panel de documentos permite listar los PDFs activos, abrir el
-contenido mediante el Worker y retirarlo con confirmación propia; no elimina el
-documento comercial ni expone `r2_key`. La aplicación de la migración en
-staging, el smoke remoto y la reconciliación de tombstones requieren su gate
-operativo separado.
+El flujo vigente no ofrece `Guardar en documentos` ni crea nuevas filas de
+`document_files` u objetos PDF en R2. La migración `0027_document_files` y las
+rutas autenticadas de lectura/contenido/retirada se conservan temporalmente
+solo para artefactos históricos creados antes de esta decisión. El POST de
+nuevas cargas responde `410 DOCUMENT_PERSISTENCE_DISABLED` antes de leer el
+multipart o tocar Turso/R2. La inventariación y purga de esos artefactos
+históricos requieren un corte operativo separado y no eliminan los documentos
+comerciales.
 
 El preview local de presupuestos permite seleccionar hasta cuatro imágenes
 listas de los productos incluidos mediante sus rutas privadas de contenido, o
 adjuntar temporalmente una imagen autorizada desde el dispositivo. La selección
-es opt-in y vive solo mientras el preview está abierto: al exportar o guardar el
-PDF se añade una segunda página de referencias visuales y el archivo local no
+es opt-in y vive solo mientras el preview está abierto: al descargar o imprimir
+el PDF se añade una segunda página de referencias visuales y el archivo local no
 se incorpora al catálogo ni se persiste como media. Si una imagen no puede
 cargarse, se omite sin invalidar el PDF principal. La selección remota de
 portada, su reconciliación y cualquier migración masiva de archivos siguen
@@ -1621,13 +1624,16 @@ Modelo preferido en Turso:
 - `created_at`, `updated_at`, `deleted_at` cuando corresponda;
 - URL legacy para trazabilidad durante la migración.
 
-Claves propuestas:
+Claves propuestas para imágenes y banners:
 
 ```text
 products/{product_id}/{image_id}.webp
 banners/{banner_id}/{image_id}.webp
-documents/{document_type}/{document_id}/{file_id}.pdf
 ```
+
+La clave `documents/...` queda únicamente como referencia de compatibilidad
+para filas históricas de `document_files`; el generador PDF bajo demanda no
+crea nuevas claves ni binarios de documentos en R2.
 
 Reordenar o cambiar portada modifica metadatos. Eliminar debe ser auditable y
 coordinar DB/objeto sin referencias rotas. La carga valida formato, MIME,
