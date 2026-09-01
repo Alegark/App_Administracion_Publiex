@@ -4012,70 +4012,51 @@ describe("document files (R2)", () => {
       headers.set("cf-access-jwt-assertion", token);
       return new Request(`https://publiex.test${url}`, { ...init, headers });
     };
-    return { executor, handler, authorizedRequest, puts, deletes };
+    return { executor, handler, authorizedRequest, objects, puts, deletes };
   }
 
-  it("sube, lista, entrega y elimina un PDF sin exponer la clave R2", async () => {
-    const { handler, authorizedRequest, puts, deletes } = await setup();
-    const form = new FormData();
-    form.set(
-      "file",
-      new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], "presupuesto.pdf", {
-        type: "application/pdf",
-      }),
+  it("lista, entrega y retira un PDF histórico sin exponer la clave R2", async () => {
+    const { executor, handler, authorizedRequest, objects, deletes } = await setup();
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    const storageKey = "documents/quote/quote-doc-1/document-legacy.pdf";
+    await executor.execute(
+      `INSERT INTO document_files (
+         id, document_type, document_id, r2_key, bucket_scope, mime_type,
+         size_bytes, checksum_sha256, original_filename, status, created_by,
+         created_at, updated_at, deleted_at
+       ) VALUES (?, 'quote', ?, ?, 'test-private', 'application/pdf', ?, ?, ?, 'ready', ?, ?, ?, NULL)`,
+      [
+        "document-legacy",
+        "quote-doc-1",
+        storageKey,
+        bytes.byteLength,
+        "a".repeat(64),
+        "presupuesto-historico.pdf",
+        "owner",
+        "2026-08-31T11:00:00.000Z",
+        "2026-08-31T11:00:00.000Z",
+      ],
     );
+    objects.set(storageKey, bytes as Uint8Array<ArrayBuffer>);
     const path = "/api/v1/documents/quote/quote-doc-1/files";
-    const key = "16161616-1616-4161-8161-161616161616";
-    const upload = await handler(
-      authorizedRequest(path, { method: "POST", headers: { "Idempotency-Key": key }, body: form }),
-      authorizedEnv(),
-    );
-    expect(upload.status).toBe(201);
-    const uploadBody = (await upload.json()) as { file: Record<string, unknown> };
-    expect(uploadBody.file).toMatchObject({
-      id: "document-1",
-      document_type: "quote",
-      document_id: "quote-doc-1",
-      mime_type: "application/pdf",
-      status: "ready",
-    });
-    expect(uploadBody.file).not.toHaveProperty("r2_key");
-    expect(puts).toEqual(["documents/quote/quote-doc-1/document-1.pdf"]);
-
-    const replayForm = new FormData();
-    replayForm.set(
-      "file",
-      new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], "presupuesto.pdf", {
-        type: "application/pdf",
-      }),
-    );
-    const replay = await handler(
-      authorizedRequest(path, {
-        method: "POST",
-        headers: { "Idempotency-Key": key },
-        body: replayForm,
-      }),
-      authorizedEnv(),
-    );
-    expect(replay.status).toBe(201);
-    expect(puts).toHaveLength(1);
 
     const listed = await handler(authorizedRequest(path), authorizedEnv());
     expect(listed.status).toBe(200);
     expect(await listed.json()).toMatchObject({
-      files: [expect.objectContaining({ id: "document-1" })],
+      files: [expect.objectContaining({ id: "document-legacy" })],
     });
 
-    const content = await handler(authorizedRequest(`${path}/document-1/content`), authorizedEnv());
+    const content = await handler(
+      authorizedRequest(`${path}/document-legacy/content`),
+      authorizedEnv(),
+    );
     expect(content.status).toBe(200);
     expect(content.headers.get("content-type")).toBe("application/pdf");
-    expect(content.headers.get("content-disposition")).toContain("presupuesto.pdf");
-    expect(new Uint8Array(await content.arrayBuffer())).toEqual(
-      new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]),
-    );
+    expect(content.headers.get("content-disposition")).toContain("presupuesto-historico.pdf");
+    expect(new Uint8Array(await content.arrayBuffer())).toEqual(bytes);
 
     const removed = await handler(
-      authorizedRequest(`${path}/document-1`, {
+      authorizedRequest(`${path}/document-legacy`, {
         method: "DELETE",
         headers: { "Idempotency-Key": "17171717-1717-4171-8171-171717171717" },
       }),
@@ -4083,30 +4064,37 @@ describe("document files (R2)", () => {
     );
     expect(removed.status).toBe(200);
     expect(await removed.json()).toMatchObject({ files: [] });
-    expect(deletes).toEqual(["documents/quote/quote-doc-1/document-1.pdf"]);
+    expect(deletes).toEqual([storageKey]);
   });
 
-  it("rechaza la carga sin autenticación o con contenido que no es PDF", async () => {
-    const { handler, authorizedRequest } = await setup();
+  it("rechaza nuevas cargas PDF sin consultar multipart ni R2", async () => {
+    const { handler, authorizedRequest, puts } = await setup();
     const denied = await handler(
       new Request("https://publiex.test/api/v1/documents/quote/quote-doc-1/files"),
       authorizedEnv(),
     );
     expect(denied.status).toBe(401);
-    const form = new FormData();
-    form.set(
-      "file",
-      new File([new Uint8Array([1, 2, 3])], "falso.pdf", { type: "application/pdf" }),
-    );
     const invalid = await handler(
       authorizedRequest("/api/v1/documents/quote/quote-doc-1/files", {
         method: "POST",
-        headers: { "Idempotency-Key": "18181818-1818-4181-8181-181818181818" },
-        body: form,
+        body: "este cuerpo no debe leerse",
       }),
       authorizedEnv(),
     );
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(invalid.status).toBe(410);
+    expect(await invalid.json()).toMatchObject({
+      error: { code: "DOCUMENT_PERSISTENCE_DISABLED" },
+    });
+    expect(puts).toEqual([]);
+
+    const noDatabaseHandler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+    });
+    const withoutDatabase = await noDatabaseHandler(
+      authorizedRequest("/api/v1/documents/receipt/receipt-1/files", { method: "POST" }),
+      authorizedEnv(),
+    );
+    expect(withoutDatabase.status).toBe(410);
   });
 });

@@ -92,7 +92,6 @@ import {
   isUpdateWebsiteRateRequest,
   validateWebsiteRateRequest,
   type CreateReceiptRequest,
-  type DocumentFileType,
   type WebsiteBanner,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
@@ -202,18 +201,9 @@ import {
 import { cleanupMediaAfterCommit, reconcileMediaDeletions } from "./media-cleanup";
 import type { MediaDeletionTarget } from "./media-cleanup";
 import {
-  DocumentFileKeyConflictError,
   DocumentFileRepository,
   DocumentFileValidationError,
 } from "./document-file-repository";
-import {
-  DOCUMENT_FILE_MAX_BYTES,
-  DocumentFileUploadCompensationError,
-  DocumentFileUploadValidationError,
-  prepareDocumentFileUpload,
-  uploadAndPersistDocumentFile,
-  type DocumentFileUploadInput,
-} from "./document-file-upload";
 import {
   cleanupDocumentFileAfterCommit,
   reconcileDocumentFileDeletions,
@@ -245,6 +235,7 @@ function errorResponse(
     | "INVALID_TRANSITION"
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
+    | "DOCUMENT_PERSISTENCE_DISABLED"
     | "UNAUTHORIZED"
     | "FORBIDDEN"
     | "SERVICE_UNAVAILABLE"
@@ -379,41 +370,6 @@ async function parseBannerMediaUpload(
   bannerId: string,
 ): Promise<MediaUploadInput> {
   return parseMediaUpload(request, "banners", bannerId);
-}
-
-async function parseDocumentFileUpload(
-  request: Request,
-  documentType: DocumentFileType,
-  documentId: string,
-): Promise<DocumentFileUploadInput> {
-  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!contentType.startsWith("multipart/form-data;")) {
-    throw new DocumentFileUploadValidationError("La carga debe usar un formulario multipart.");
-  }
-  const contentLength = request.headers.get("content-length");
-  if (contentLength) {
-    const length = Number(contentLength);
-    if (!Number.isSafeInteger(length) || length > DOCUMENT_FILE_MAX_BYTES + 256 * 1024) {
-      throw new DocumentFileUploadValidationError("La carga supera el límite permitido de 5 MiB.");
-    }
-  }
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    throw new DocumentFileUploadValidationError("El formulario del PDF no es válido.");
-  }
-  const file = form.get("file");
-  if (!isFileFormEntry(file)) {
-    throw new DocumentFileUploadValidationError("Selecciona un archivo PDF.");
-  }
-  return {
-    document_type: documentType,
-    document_id: documentId,
-    original_filename: file.name,
-    mime_type: file.type,
-    body: await file.arrayBuffer(),
-  };
 }
 
 function normalizeBannerMediaMutation(
@@ -2252,14 +2208,6 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
-      if (!executor) {
-        return errorResponse(
-          "SERVICE_UNAVAILABLE",
-          "La base de datos no esta configurada.",
-          requestId,
-          503,
-        );
-      }
 
       const documentSegments = url.pathname
         .slice(DOCUMENT_FILES_ENDPOINT.length + 1)
@@ -2287,152 +2235,35 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (fileAction !== undefined && fileAction !== "content") {
         return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
       }
+
+      if (documentSegments.length === 3 && request.method === "POST") {
+        return errorResponse(
+          "DOCUMENT_PERSISTENCE_DISABLED",
+          "Los PDFs se generan al descargarlos; su almacenamiento ya no está disponible.",
+          requestId,
+          410,
+        );
+      }
+
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
       const repository = new DocumentFileRepository(executor, deps.turso?.clock);
 
       if (documentSegments.length === 3) {
         if (request.method !== "GET") {
-          if (request.method !== "POST") {
-            return errorResponse(
-              "METHOD_NOT_ALLOWED",
-              "Metodo no permitido para esta ruta.",
-              requestId,
-              405,
-            );
-          }
-          const key = request.headers.get("Idempotency-Key");
-          if (!isUuid(key)) {
-            return errorResponse(
-              "VALIDATION_ERROR",
-              "Falta una clave de idempotencia UUID.",
-              requestId,
-              400,
-            );
-          }
-          let input: DocumentFileUploadInput;
-          let metadata: Awaited<ReturnType<typeof prepareDocumentFileUpload>>;
-          try {
-            input = await parseDocumentFileUpload(
-              request,
-              documentType as DocumentFileType,
-              documentId,
-            );
-            metadata = await prepareDocumentFileUpload(input);
-          } catch (error) {
-            if (error instanceof DocumentFileUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
-            }
-            return errorResponse(
-              "SERVICE_UNAVAILABLE",
-              "No se pudo leer la carga del PDF.",
-              requestId,
-              503,
-            );
-          }
-          const mediaStore = deps.mediaStore ?? env.MEDIA_BUCKET;
-          if (!mediaStore) {
-            return errorResponse(
-              "SERVICE_UNAVAILABLE",
-              "La carga de archivos no esta configurada.",
-              requestId,
-              503,
-            );
-          }
-          const clock =
-            deps.turso?.clock ??
-            ({
-              nowIso: () => new Date().toISOString(),
-              uuid: () => crypto.randomUUID(),
-            } satisfies TursoClock);
-          const payload = {
-            document_type: documentType,
-            document_id: documentId,
-            mime_type: metadata.mime_type,
-            size_bytes: metadata.size_bytes,
-            checksum_sha256: metadata.checksum_sha256,
-            original_filename: metadata.original_filename,
-          };
-          try {
-            const result = await withIdempotency(
-              executor,
-              clock,
-              `documents:${documentType}:${documentId}:files:create`,
-              key,
-              identity.subject,
-              payload,
-              async (transaction) =>
-                uploadAndPersistDocumentFile(
-                  {
-                    store: mediaStore,
-                    clock,
-                    bucketScope: env.MEDIA_BUCKET_SCOPE?.trim() || "private",
-                    persist: (upload) =>
-                      new DocumentFileRepository(transaction, clock).attachInTransaction(
-                        transaction,
-                        {
-                          document_type: documentType as DocumentFileType,
-                          document_id: documentId,
-                          r2_key: upload.r2_key,
-                          bucket_scope: env.MEDIA_BUCKET_SCOPE?.trim() || "private",
-                          mime_type: upload.metadata.mime_type,
-                          size_bytes: upload.metadata.size_bytes,
-                          checksum_sha256: upload.metadata.checksum_sha256,
-                          original_filename: upload.metadata.original_filename,
-                        },
-                        identity.subject,
-                        requestId,
-                        upload.file_id,
-                      ),
-                  },
-                  input,
-                ),
-            );
-            return json({ file: result.value, request_id: requestId }, { status: 201 });
-          } catch (error) {
-            if (error instanceof IdempotencyConflictError) {
-              return errorResponse(
-                "IDEMPOTENCY_CONFLICT",
-                "La clave de idempotencia no coincide.",
-                requestId,
-                409,
-              );
-            }
-            if (error instanceof DocumentFileUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
-            }
-            if (error instanceof DocumentFileValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
-            }
-            if (error instanceof DocumentFileKeyConflictError) {
-              return errorResponse(
-                "IDEMPOTENCY_CONFLICT",
-                "La clave R2 ya está asociada a otro documento.",
-                requestId,
-                409,
-              );
-            }
-            if (error instanceof RecordNotFoundError) {
-              return errorResponse(
-                "NOT_FOUND",
-                "El documento solicitado no existe.",
-                requestId,
-                404,
-              );
-            }
-            if (error instanceof DocumentFileUploadCompensationError) {
-              return errorResponse(
-                "SERVICE_UNAVAILABLE",
-                "No se pudo completar la carga del PDF y se requiere revisar su compensación.",
-                requestId,
-                503,
-              );
-            }
-            return errorResponse(
-              "SERVICE_UNAVAILABLE",
-              "No se pudo guardar el PDF.",
-              requestId,
-              503,
-            );
-          }
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
         }
         try {
           return json({
