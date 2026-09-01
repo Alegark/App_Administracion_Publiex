@@ -200,10 +200,7 @@ import {
 } from "./media-upload";
 import { cleanupMediaAfterCommit, reconcileMediaDeletions } from "./media-cleanup";
 import type { MediaDeletionTarget } from "./media-cleanup";
-import {
-  DocumentFileRepository,
-  DocumentFileValidationError,
-} from "./document-file-repository";
+import { DocumentFileRepository, DocumentFileValidationError } from "./document-file-repository";
 import {
   cleanupDocumentFileAfterCommit,
   reconcileDocumentFileDeletions,
