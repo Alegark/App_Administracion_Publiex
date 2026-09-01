@@ -214,7 +214,10 @@ import {
   uploadAndPersistDocumentFile,
   type DocumentFileUploadInput,
 } from "./document-file-upload";
-import { cleanupDocumentFileAfterCommit } from "./document-file-cleanup";
+import {
+  cleanupDocumentFileAfterCommit,
+  reconcileDocumentFileDeletions,
+} from "./document-file-cleanup";
 import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-security";
 
 const JSON_HEADERS = {
@@ -5783,11 +5786,67 @@ export async function runScheduledMediaReconciliation(
   }
 }
 
+export interface ScheduledDocumentFileReconciliationOverrides {
+  readonly executor?: TursoExecutor;
+  readonly store?: MediaObjectStore;
+  readonly clock?: TursoClock;
+}
+
+export async function runScheduledDocumentFileReconciliation(
+  env: WorkerEnv,
+  overrides: ScheduledDocumentFileReconciliationOverrides = {},
+): Promise<void> {
+  const store = overrides.store ?? env.MEDIA_BUCKET;
+  const executor =
+    overrides.executor ??
+    (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN
+      ? createTursoExecutor(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : undefined);
+
+  if (!executor || !store) {
+    console.warn(
+      JSON.stringify({
+        event: "document_reconciliation_skipped",
+        reason: "binding_unavailable",
+      }),
+    );
+    return;
+  }
+
+  try {
+    const summary = await reconcileDocumentFileDeletions(
+      store,
+      executor,
+      overrides.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      },
+      env.MEDIA_BUCKET_SCOPE?.trim() || "private",
+      25,
+    );
+    console.log(JSON.stringify({ event: "document_reconciliation", ...summary }));
+  } catch (error) {
+    // A transport/service outage must not turn a single cron invocation into an
+    // unhandled rejection. Tombstones remain in Turso for the next bounded run.
+    console.error(
+      JSON.stringify({
+        event: "document_reconciliation_failed",
+        reason: error instanceof Error ? error.name : "unknown",
+      }),
+    );
+  }
+}
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env);
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    ctx.waitUntil(runScheduledMediaReconciliation(env));
+    ctx.waitUntil(
+      Promise.all([
+        runScheduledMediaReconciliation(env),
+        runScheduledDocumentFileReconciliation(env),
+      ]),
+    );
   },
 } satisfies ExportedHandler<Env>;
