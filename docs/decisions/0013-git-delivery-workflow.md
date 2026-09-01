@@ -25,6 +25,13 @@ verificados solo se respaldaban cuando el dueño lo solicitaba manualmente.
   creación/actualización del PR, integración sin squash y eliminación de la
   rama cuando el PR corresponde exactamente al plan aprobado, no tiene
   conflictos y todos los gates están verdes.
+- Después de que Luna `max` cierre implementación, revisión, correcciones y
+  verificación, Luna `medium` es el nivel asignado al tramo mecánico de Git. Solo
+  inspecciona el estado/diff aprobado, commitea, pushea, gestiona el PR, espera
+  checks, integra y elimina la rama. No vuelve a analizar todo el proyecto.
+- Si el cierre exige editar archivos, resolver conflictos, interpretar un fallo,
+  escoger entre cambios o repetir una revisión técnica, Luna `medium` se detiene
+  y devuelve el corte a Luna `max`.
 - No existe autorización permanente para `force-push`, rebase destructivo,
   descarte de cambios, mezcla de trabajo ajeno, deploy, migraciones remotas,
   infraestructura, datos, credenciales o secretos.
@@ -50,6 +57,8 @@ verificados solo se respaldaban cuando el dueño lo solicitaba manualmente.
 - Mantener GitHub actualizado aunque el dueño deje un corte ejecutándose solo.
 - Hacer revisable cada conjunto de cambios y conservar un punto de rollback.
 - Separar versionado del código de despliegues y operaciones externas.
+- Evitar consumir Luna `max` en comandos Git deterministas una vez cerrado el
+  trabajo intelectual del corte.
 
 ## Fallos y rollback
 

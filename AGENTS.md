@@ -128,6 +128,15 @@ Reglas de catálogo que permanecen:
 - Al completar el plan, Luna debe considerar commit, push y pull request parte
   de la definición de terminado aunque el dueño no esté presente. No debe dejar
   un corte verificado únicamente en el disco local.
+- Una vez que Luna `max` terminó implementación, revisión, correcciones y gates,
+  el cierre Git puramente mecánico puede ejecutarlo Luna `medium`: comprobar el
+  estado y el diff ya aprobado, crear el commit, hacer push, crear/actualizar el
+  PR, observar sus checks e integrarlo. No necesita Luna `high` ni `max` mientras
+  no aparezca una decisión o anomalía.
+- Luna `medium` no modifica código, resuelve conflictos, amplía alcance, decide
+  qué cambios ajenos incluir ni sustituye una verificación faltante. Si el árbol
+  no está limpio después del commit, `main` diverge, un check falla o el PR tiene
+  conflictos, se detiene y devuelve el corte a Luna `max`.
 - El PR se integra sin squash para conservar los commits del corte, salvo que
   el dueño pida otra estrategia. Después del merge se comprueba que `main` y
   `origin/main` coincidan y se elimina la rama local y remota.
@@ -190,6 +199,10 @@ histórica y registrar la discrepancia; no reabrir trabajo terminado por su cuen
   implementar código, corregirlo, ejecutar verificaciones y revisar el mismo
   corte. No usar Luna `high` como implementador mientras esta decisión siga
   vigente.
+- La única excepción es el cierre Git mecánico posterior a un corte ya aprobado:
+  Luna `medium` puede ejecutar commit, push, PR, espera de checks, merge y
+  eliminación de rama bajo la decisión 0013. Esta excepción no autoriza editar
+  archivos ni reinterpretar resultados.
 - Sol no implementa código, no ejecuta pruebas, no despliega y no administra
   Cloudflare, Turso, R2, Supabase, secretos o datos. Sol `medium` se reserva para
   preparar o corregir documentación y planes cuando el dueño lo solicite de
