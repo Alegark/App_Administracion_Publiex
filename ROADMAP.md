@@ -187,6 +187,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   limpiaron; los 4 tombstones preexistentes permanecen intactos. Una caída de
   red/servicio Turso no se inyectó porque la configuración disponible no expone
   un bloqueo seguro de lecturas/escrituras.
+- [x] Complemento local F5-B2f de reconciliación durable de documentos verificado
+  el 2026-09-01: `document_files` selecciona tombstones por scope en orden
+  estable y lote acotado, reintenta `delete_failed`, conserva el tombstone tras
+  un borrado idempotente, difiere si falta R2 y el evento programado captura
+  fallos de transporte. El cron del Worker ejecuta ahora los reconciliadores de
+  media y PDF en paralelo; las pruebas focales usan SQLite en memoria y stores
+  inyectados. Su despliegue y smoke remoto siguen pendientes y no se ejecutaron
+  en este corte.
 - [x] Smoke adicional de compensación/idempotencia Turso (UTC 2026-09-01):
   una conexión real a `publiex-admin-staging-v2` ejecutó el handler primero con
   un fallo controlado en el adaptador antes de persistir media y después con una
@@ -1381,8 +1389,10 @@ evidencias están en `docs/verification/2026-08-26-reports-local.md`,
   guardó, se leyó con la ruta privada, se comprobó por bytes/checksum, se retiró
   con modal propio y el fixture se limpió sin dejar filas activas. Evidencia en
   `docs/verification/2026-09-01-f5b2f-online-document-files-staging.md`. La
-  reconciliación durable de tombstones de documentos, selección remota de
-  portada, migración masiva R2 y staging/smoke de Informes permanecen pendientes.
+  reconciliación durable de tombstones de documentos ya está implementada y
+  verificada en local; su promoción y smoke remoto, la selección remota de
+  portada, la migración masiva R2 y staging/smoke de Informes permanecen
+  pendientes.
   F6-C ya cubrió CSV/XLSX reales y salida de impresión para guardar como PDF.
 
 SET-A1 — Configuración funcional quedó cerrado en local. Evidencia:
@@ -1436,8 +1446,8 @@ separados. Evidencias:
 
 **Cortes posteriores a STG-A1:** F4-A2/R2 y F5-B2f-online ya superaron sus
   smoke autorizados de staging. El siguiente corte técnico puede ser el lote de
-  migración R2, el smoke de Informes o la reconciliación durable de documentos,
-  según la aprobación operativa. MKT-A4d es el corte online
+  migración R2, el smoke de Informes o la promoción/smoke remoto del
+  reconciliador durable de documentos, según la aprobación operativa. MKT-A4d es el corte online
 independiente para proveedor y envío controlado. Ninguno se inicia
 automáticamente: lote, proveedor, secretos, envío, staging o producción
 requieren una aprobación nueva y explícita, además de un smoke controlado.
