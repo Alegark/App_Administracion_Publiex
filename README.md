@@ -226,3 +226,9 @@ Leer primero `AGENTS.md` y el siguiente corte de `ROADMAP.md`. `AGENTS.md`
 indica qué sección adicional cargar según el tipo de tarea; no es necesario
 leer todos los documentos ni todo el historial. No crear `PROJECT_CONTEXT.md`,
 `CONVERSATION_CONTEXT.md` ni `SPEC.md`.
+
+Cada corte parte de `main` en una rama corta `codex/<id>-<slug>` y no está
+terminado hasta pasar sus gates, quedar commiteado, subido y presentado mediante
+pull request. El flujo completo y sus límites están en
+`docs/decisions/0013-git-delivery-workflow.md`; versionar o integrar código no
+autoriza un despliegue ni cambios en servicios externos.

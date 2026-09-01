@@ -3,6 +3,11 @@
 Fecha: 2026-08-28  
 Estado: aceptada por el dueño
 
+Modificada parcialmente el 2026-09-01 por
+`0013-git-delivery-workflow.md`: commit, push, pull request e integración del
+corte verificado tienen autorización permanente. Los límites sobre despliegue,
+servicios, datos, infraestructura y secretos permanecen vigentes.
+
 ## Decisión
 
 La implementación continúa exclusivamente dentro de Codex. GPT-5.6 Luna con
@@ -20,8 +25,8 @@ y cualquier operación externa autorizada.
 - Reservar el consumo de Sol para planificación que realmente lo requiera.
 - Mantener una sola identidad con contexto completo durante implementación,
   revisión y corrección.
-- Conservar el control humano sobre Cloudflare, Turso, R2, secretos, datos,
-  commit, push y despliegue.
+- Conservar el control humano sobre Cloudflare, Turso, R2, secretos, datos y
+  despliegue; la entrega Git ordinaria se rige por la decisión 0013.
 
 ## Consecuencias
 
@@ -30,7 +35,8 @@ y cualquier operación externa autorizada.
 - No se crean revisores, auditores o agentes de recuperación adicionales.
 - Un corte no pasa a Luna hasta tener alcance, archivos, dependencias,
   aceptación, verificación, riesgos, rollback y fuera de alcance cerrados.
-- La aprobación de código local no autoriza operaciones remotas.
+- La aprobación de código local no autoriza operaciones remotas salvo el cierre
+  Git expresamente acotado por la decisión 0013.
 
 ## Rollback
 

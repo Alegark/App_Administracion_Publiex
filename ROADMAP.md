@@ -21,8 +21,9 @@
   tests → verificación.
 - [ ] Presentar cambio, impacto, alternativas, riesgos, verificación y rollback
   antes de cualquier implementación o modificación externa.
-- [ ] No extender una aprobación a datos, infraestructura, commits, pushes,
-  despliegues o decisiones adyacentes.
+- [ ] Cerrar cada corte aprobado con verificación, commit, push y pull request
+  según `docs/decisions/0013-git-delivery-workflow.md`; no extender esa
+  autorización a datos, infraestructura, despliegues o decisiones adyacentes.
 - [ ] No continuar tareas históricas de SQLite/Tauri/LAN/sync local.
 - [ ] Mantener Supabase y la web actual intactos como rollback hasta el cutover.
 - [ ] Mantener staging y producción separados desde el primer recurso.
@@ -57,8 +58,16 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `max` es el único modelo que implementa, prueba, revisa y corrige cada corte;
   Sol `medium` queda limitado a planificación y documentación solicitadas de
   forma expresa. OMP/Ox/DeepSeek quedan como configuración histórica, no como
-  flujo vigente. Commit, push, despliegue, infraestructura y secretos conservan
-  aprobación separada. Decisión: `docs/decisions/0009-codex-luna-max-workflow.md`.
+  flujo vigente. El cierre Git se rige por la autorización permanente de la
+  decisión 0013; despliegue, infraestructura y secretos conservan aprobación
+  separada. Decisión: `docs/decisions/0009-codex-luna-max-workflow.md`.
+
+- [x] Flujo Git corregido el 2026-09-01: `main` pasa a ser la fuente integrada,
+  cada corte usa una rama corta y su cierre incluye commit, push, PR, integración
+  verificada y eliminación de la rama. La rama histórica de Productos se
+  conserva por etiqueta antes de retirarla y no se mezcla su migración antigua.
+  Push/merge no implican deploy. Decisión:
+  `docs/decisions/0013-git-delivery-workflow.md`.
 
 - [x] Arquitectura de despliegue separada aprobada el 2026-08-30: la web
   pública permanece en `Alegark/CatalogoPubliex` y el administrativo en este

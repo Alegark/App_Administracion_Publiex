@@ -91,8 +91,16 @@ Reglas de catálogo que permanecen:
 - Antes de modificar código, dependencias, contratos, esquema, datos,
   configuración, infraestructura o servicios externos, presentar cambio exacto,
   impacto, alternativas, riesgos, verificación y rollback; esperar aprobación.
-- Esta aprobación documental no autoriza crear buckets, bases, Workers,
-  proyectos Pages, tokens, DNS, commits, pushes o deploys.
+- La aprobación de un corte sí incluye su cierre Git ordinario después de pasar
+  todos los gates: commit convencional, push de su rama corta y creación o
+  actualización del pull request. La integración y eliminación de la rama
+  también están autorizadas cuando el PR corresponde exactamente al corte,
+  `main` no presenta una divergencia incompatible y todas las verificaciones
+  están aprobadas. Ver `docs/decisions/0013-git-delivery-workflow.md`.
+- Esta autorización permanente no incluye `force-push`, reescritura de
+  historial, mezcla de cambios ajenos, despliegues, migraciones remotas,
+  buckets, bases, Workers, proyectos Pages, tokens, DNS, secretos ni otros
+  cambios de infraestructura o servicios externos.
 - Una aprobación aplica únicamente al cambio consultado.
 - La inspección de solo lectura y la documentación están permitidas.
 - Leer solo las secciones relevantes de `SPECS.md` y `STYLE.md`.
@@ -105,6 +113,29 @@ Reglas de catálogo que permanecen:
 - Los documentos de spikes anteriores son evidencia histórica. Si contradicen
   la arquitectura vigente, manda `SPECS.md` y debe constar que fueron
   sustituidos, no deben reinterpretarse como tareas activas.
+
+### Entrega Git obligatoria por corte
+
+- `main` es la fuente integrada y verificada del código; no representa por sí
+  sola un despliegue a producción.
+- Cada corte nuevo parte de `main` en una rama corta
+  `codex/<id-del-corte>-<slug>`. Una rama no permanece abierta para recibir
+  módulos o planes distintos.
+- Antes del commit: revisar el diff y el estado del árbol, excluir secretos y
+  artefactos, actualizar la evidencia necesaria y ejecutar `pnpm check`; si hay
+  UI, completar además la revisión responsive por navegador indicada por el
+  corte.
+- Al completar el plan, Luna debe considerar commit, push y pull request parte
+  de la definición de terminado aunque el dueño no esté presente. No debe dejar
+  un corte verificado únicamente en el disco local.
+- El PR se integra sin squash para conservar los commits del corte, salvo que
+  el dueño pida otra estrategia. Después del merge se comprueba que `main` y
+  `origin/main` coincidan y se elimina la rama local y remota.
+- Si `main` avanzó de forma incompatible, aparecen conflictos, el árbol incluye
+  cambios ajenos o falla un gate, detener la entrega y reportar el estado; no
+  mezclar, descartar, forzar ni crear ramas de recuperación automáticamente.
+- Staging y producción se despliegan por SHA exacto y conservan sus gates y
+  autorizaciones independientes. Un push o merge nunca implica un deploy.
 
 ## Contexto mínimo por tarea
 
@@ -173,9 +204,10 @@ histórica y registrar la discrepancia; no reabrir trabajo terminado por su cuen
   aceptación, pruebas, riesgos, rollback y fuera de alcance. Si falta una
   decisión de seguridad, esquema, migración, infraestructura, cutover o
   secretos, debe detenerse y devolverla al agente principal.
-- Commit, push, despliegue, migraciones remotas, creación de recursos y cambios
-  de secretos requieren aprobación separada del dueño, aunque Luna haya
-  aprobado el código local.
+- Commit, push, pull request e integración del corte siguen la autorización
+  permanente y los gates de `docs/decisions/0013-git-delivery-workflow.md`.
+  Despliegue, migraciones remotas, creación de recursos y cambios de secretos
+  requieren aprobación separada del dueño.
 - La revisión final de UI usa navegador y visión en escritorio y móvil; una
   prueba automática o un build no aprueban por sí solos la apariencia.
 
