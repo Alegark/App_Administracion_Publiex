@@ -233,6 +233,7 @@ pull request. El flujo completo y sus límites están en
 `docs/decisions/0013-git-delivery-workflow.md`; versionar o integrar código no
 autoriza un despliegue ni cambios en servicios externos.
 
-Luna `max` implementa, revisa, corrige y verifica. Cuando el corte ya está
-aprobado, Luna `medium` ejecuta únicamente el cierre Git mecánico para evitar
-consumir razonamiento costoso en commit, push y pull request.
+El implementador y el revisor técnico completan el código y sus gates. Cuando el
+corte ya está aprobado, el responsable de entrega ejecuta únicamente el cierre
+Git mecánico para evitar repetir razonamiento costoso en commit, push y pull
+request.

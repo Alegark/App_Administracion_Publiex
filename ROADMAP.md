@@ -66,9 +66,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   cada corte usa una rama corta y su cierre incluye commit, push, PR, integración
   verificada y eliminación de la rama. La rama histórica de Productos se
   conserva por etiqueta antes de retirarla y no se mezcla su migración antigua.
-  El trabajo técnico permanece en Luna `max`, pero el cierre Git determinista
-  se asigna a Luna `medium` para ahorrar tokens; cualquier conflicto o fallo
-  vuelve a Luna `max`. Push/merge no implican deploy. Decisión:
+  El trabajo técnico permanece con el implementador/revisor asignado, pero el
+  cierre Git determinista se delega al responsable de entrega para ahorrar
+  razonamiento; cualquier conflicto o fallo vuelve al implementador/revisor.
+  Push/merge no implican deploy. Decisión:
   `docs/decisions/0013-git-delivery-workflow.md`.
 
 - [x] Arquitectura de despliegue separada aprobada el 2026-08-30: la web
