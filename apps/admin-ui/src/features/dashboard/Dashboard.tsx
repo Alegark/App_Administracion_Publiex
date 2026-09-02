@@ -256,7 +256,7 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
                   <div className="order-list__actions">
                     {order.cut_requested ? <Badge tone="warning">Corte solicitado</Badge> : null}
                     <Button size="sm" variant="secondary" onClick={() => onNavigate("Pedidos")}>
-                      Marcar hecho
+                      Ver pedido
                     </Button>
                   </div>
                 </li>
