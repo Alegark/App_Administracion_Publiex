@@ -517,9 +517,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Evidencia en `docs/verification/2026-08-28-shell-mutation-guard-local.md`.
 - [x] Corte local de observabilidad técnica verificado el 2026-08-28: evento
   allowlisted `payment.ves_remainder` con `request_id`, sin PII ni payloads.
-  Retención, consulta, exportación y alertas de Workers Logs siguen pendientes
-  de una decisión por entorno. Evidencia en
+  La retención, consulta, exportación y alertas del servicio administrado siguen
+  sujetas a la configuración y plan de cada entorno. Evidencia en
   `docs/verification/2026-08-28-observability-local.md`.
+- [x] Workers Logs nativos habilitados únicamente en staging el 2026-09-01/02,
+  con `head_sampling_rate: 1` (100 %), sin alertas, Logpush, OpenTelemetry ni
+  destinos externos. Producción y los bindings de datos permanecen intactos.
+  Evidencia en `docs/verification/2026-09-02-f2-workers-logs-staging.md` y
+  decisión en `docs/decisions/0015-workers-logs-staging.md`.
 
 - [x] Corte local F5-B2a verificado el 2026-08-26: contratos y validadores
   estrictos de pagos, migraciones aditivas `0015_payments` y
@@ -817,8 +822,9 @@ Gate:
 - [x] Implementar autenticación/sesión mínima y una ruta privada de control.
 - [x] Implementar acceso Turso exclusivamente desde Worker.
 - [x] Añadir observabilidad allowlisted sin PII y manejo uniforme de errores en
-   el alcance local. La retención/consulta de logs y el smoke remoto quedan
-   fuera hasta definir el entorno aprobado.
+   el alcance local. Workers Logs nativos quedan habilitados en staging al 100 %;
+   la retención efectiva y cualquier exportación/alerta siguen siendo decisiones
+   separadas por entorno.
 - [x] Desplegar staging mediante Wrangler tras aprobación específica.
 
 Gate:
@@ -1038,9 +1044,10 @@ Reglas de cierre transversal:
    terminar. CUS-A1/A2/A3 siguen siendo complementos locales hasta su propio
    smoke remoto.
 2. **Cierre residual F2:** el contrato uniforme de errores, la observabilidad
-   allowlisted y el bloqueo local de mutaciones sin red quedaron cerrados. Falta
-   decidir y configurar retención, consulta/alertas de Workers Logs por entorno;
-   no se implementará una cola local y el reintento continúa siendo explícito.
+   allowlisted, los Workers Logs nativos de staging al 100 % y el bloqueo local
+   de mutaciones sin red quedaron cerrados. Falta documentar la retención
+   efectiva y decidir consulta avanzada, exportación o alertas por entorno; no se
+   implementará una cola local y el reintento continúa siendo explícito.
 3. **F3-B, catálogo:** F3-B.1 está verificado localmente y F3-B.2 Productos
    cerró su smoke autenticado en staging. PRO-03 muestra una portada mediante
    R2 privado en la tarjeta remota, con fallback, selector multipart real y
