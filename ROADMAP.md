@@ -1060,13 +1060,15 @@ Reglas de cierre transversal:
    lote/migración y la política pública.
 5. **F5, operación comercial:** Cotizaciones, Pedidos y su conversión están
    verificados en staging; pagos y recibos están cerrados localmente en F5-B2a/e.
-   F5-B2f-PDF genera el PDF local desde el snapshot y F5-B2f-online ya tiene
-   contrato, migración `0027`, rutas privadas, persistencia mediada y UI local
-   verificadas. F5-B2h permite elegir referencias de productos o un archivo
-   autorizado temporal para una segunda página del presupuesto, sin persistir
-   media. Falta aplicar la migración, desplegar y hacer el smoke autenticado en
-   staging; la selección persistente de portada R2 y su reconciliación permanecen
-   separadas.
+   F5-B2f-PDF y F5-B2f-PDF-on-demand generan el PDF desde el snapshot sin
+   persistir binarios nuevos; el código integrado bloquea el POST histórico con
+   `410 DOCUMENT_PERSISTENCE_DISABLED` y conserva `0027`/GET/contenido/DELETE
+   únicamente para artefactos antiguos. El Worker de staging todavía ejecuta
+   la versión anterior, por lo que la promoción y el smoke autenticado del
+   comportamiento bajo demanda quedan pendientes. F5-B2h permite elegir
+   referencias de productos o un archivo autorizado temporal para una segunda
+   página del presupuesto, sin persistir media. La selección persistente de
+   portada R2 y su reconciliación permanecen separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
    quedaron cerrados con contrato, consultas y UI sin fixtures. El eje semanal
    del dashboard ya tiene smoke autenticado en staging; faltan los smokes
