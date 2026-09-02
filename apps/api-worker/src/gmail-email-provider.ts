@@ -131,11 +131,14 @@ function classifyHttpFailure(status: number, configurationFailure = false): Emai
 
 export class GmailEmailProvider implements EmailProvider {
   readonly id = "gmail";
+  private readonly fetchImpl: FetchLike;
 
   constructor(
     private readonly config: GmailEmailProviderConfig,
-    private readonly fetchImpl: FetchLike = fetch,
-  ) {}
+    fetchImpl?: FetchLike,
+  ) {
+    this.fetchImpl = fetchImpl ?? globalThis.fetch.bind(globalThis);
+  }
 
   async send(message: EmailMessage): Promise<EmailProviderResult> {
     if (!hasUsableConfig(this.config)) return configuration();

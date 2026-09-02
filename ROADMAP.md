@@ -59,9 +59,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y la reconciliación solo atienden artefactos históricos hasta un inventario y
   purga aprobados. Producción sigue sin cambios.
 
-  La rama local añade la migración `0028_email_gmail_dispatch.sql` para el
-  despacho Gmail controlado; staging todavía no la tiene porque aún no se han
-  cargado secrets OAuth ni se ha aprobado un smoke de envío.
+  La rama integrada añade la migración `0028_email_gmail_dispatch.sql` para el
+  despacho Gmail controlado; staging v2 la tiene aplicada, conserva secrets
+  OAuth separados y pasó un smoke autenticado de un solo mensaje. El flag
+  `EMAIL_DELIVERY_ENABLED` quedó desactivado después de la prueba.
 
 - [x] Flujo de implementación actualizado a Codex-only el 2026-08-28: Luna
   `max` es el único modelo que implementa, prueba, revisa y corrige cada corte;
@@ -933,9 +934,9 @@ Gate:
 - [ ] Implementar campañas, destinatarios, respuesta y compra atribuida.
 - [ ] Integrar Cloudflare Web Analytics para visitas y rendimiento.
 - [ ] Instrumentar eventos comerciales propios en Turso sin PII innecesaria.
-- [ ] Completar email online con proveedor real, baja, rebotes, reintentos,
-  métricas y staging; la política y el outbox local ya están cerrados en
-  MKT-A4b.
+- [ ] Completar email online con proveedor real, baja, rebotes y métricas de
+  entrega; el despacho Gmail de staging, sus reintentos y el smoke controlado
+  ya están cerrados en MKT-A4d.
 - [ ] Implementar exportes PDF/XLSX/CSV según corresponda.
 
 Gate:
@@ -1831,18 +1832,24 @@ no activa proveedor ni envía correo. Evidencia:
    nulas hasta R2. Solo local, sin UI pública, R2, staging, producción ni
    migración de datos. Evidencia:
    `docs/verification/2026-08-28-pub-a1-catalog-read-local.md`.
-- [ ] **MKT-A4d — Proveedor y envío controlado online:** Sol medio decidió Gmail
+- [x] **MKT-A4d — Proveedor y envío controlado online:** Sol medio decidió Gmail
    API gratuito por OAuth `gmail.send`; el corte local ya incluye el adaptador,
    activación/pausa idempotente, consentimiento revalidado, presupuesto de 100
    intentos/24 h UTC, tres intentos con esperas 5/30 min, recuperación de
    `sending` a `unknown_outcome`, cron `*/5 * * * *`, logs allowlisted y UI de
-   confirmación/resultados. Falta crear/habilitar el proyecto OAuth, cargar
-   secrets separados de staging, ejecutar un smoke autenticado de un solo
-   mensaje y documentar rollback; no se ha desplegado ni enviado correo.
+   confirmación/resultados. Se creó el proyecto OAuth de pruebas, se habilitó
+   Gmail API, se cargaron secrets separados en staging y se ejecutó un smoke
+   autenticado de un solo mensaje a `dagarcia2@urbe.edu.ve`, aceptado por Gmail
+   el 2026-09-02 a las 22:05 UTC. El fallo de contexto del `fetch` global fue
+   corregido con una prueba de regresión y desplegado solo en staging. La
+   bandera de envío quedó desactivada y el rollback consiste en redeployar la
+   versión anterior y no habilitar el flag. Evidencia:
+   `docs/verification/2026-09-02-mkt-a4d-gmail-staging-smoke.md`.
 
 MKT-A1c y el outbox local no envían correos ni calculan atribución comercial.
-Proveedor real, envío, métricas, producción y despliegue quedan fuera hasta
-autorización específica.
+El proveedor real y el envío están habilitados únicamente en staging para
+smokes autorizados; métricas avanzadas, rebotes, producción y cutover siguen
+fuera hasta una autorización específica.
 
 Los archivos temporales creados exclusivamente para un subcorte se eliminan al
 cerrarlo, previa comprobación de su ruta. Se conservan código, migraciones,

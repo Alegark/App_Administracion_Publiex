@@ -75,6 +75,44 @@ describe("GmailEmailProvider", () => {
     );
   });
 
+  it("vincula el fetch global para el runtime de Workers", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    const workerFetch = function (
+      this: typeof globalThis,
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ): Promise<Response> {
+      void input;
+      void init;
+      expect(this).toBe(globalThis);
+      calls += 1;
+      return Promise.resolve(
+        calls === 1
+          ? jsonResponse({ access_token: "access-token" })
+          : jsonResponse({ id: "gmail-message-1" }),
+      );
+    };
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      writable: true,
+      value: workerFetch,
+    });
+
+    try {
+      await expect(new GmailEmailProvider(config).send(message)).resolves.toEqual({
+        outcome: "accepted",
+        provider_message_id: "gmail-message-1",
+      });
+    } finally {
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: originalFetch,
+      });
+    }
+  });
+
   it("usa Base64 RFC 2047 estándar dentro del encabezado Subject", () => {
     const encoded = encodeGmailMime({ ...message, subject: "Oferta ࿾" }, config.senderAddress);
     expect(encoded).toBeDefined();
