@@ -243,6 +243,14 @@ describe("OrdersPage real list", () => {
 
     await act(async () => nowNo.click());
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    const overlay = container.querySelector(".publiex-modal-overlay") as HTMLDivElement;
+    await act(async () => {
+      overlay.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
     expect(
       [...container.querySelectorAll('[role="dialog"] button')].find((button) =>
         button.textContent?.includes("Guardando"),
