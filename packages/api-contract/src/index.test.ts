@@ -119,6 +119,15 @@ describe("API contract", () => {
         },
       }),
     ).toBe(false);
+    expect(
+      isApiErrorBody({
+        error: {
+          code: "DOCUMENT_PERSISTENCE_DISABLED",
+          message: "Los PDFs se generan al descargarlos; su almacenamiento ya no está disponible.",
+          request_id: "request-1",
+        },
+      }),
+    ).toBe(true);
   });
 
   it("valida respuestas de configuración con revisión y request id", () => {

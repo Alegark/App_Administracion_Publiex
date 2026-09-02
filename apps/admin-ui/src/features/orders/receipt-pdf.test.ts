@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Receipt } from "@publiex/api-contract";
 
 import { buildReceiptPdf, downloadReceiptPdf } from "./receipt-pdf";
@@ -88,4 +88,29 @@ describe("receipt PDF export", () => {
   it("no intenta descargar fuera del navegador", async () => {
     await expect(downloadReceiptPdf(baseReceipt)).resolves.toBeUndefined();
   });
+
+  it("crea una descarga temporal y revoca su Blob sin llamar al API", async () => {
+    const click = vi.fn();
+    const createObjectURL = vi.fn(() => "blob:receipt-test");
+    const revokeObjectURL = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("document", {
+      createElement: vi.fn(() => ({ href: "", download: "", click })),
+    });
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", { setTimeout: (callback: () => void) => callback() });
+
+    const result = await downloadReceiptPdf(baseReceipt);
+
+    expect(result?.filename).toBe("recibo-00042.pdf");
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:receipt-test");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

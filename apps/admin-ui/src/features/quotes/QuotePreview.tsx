@@ -6,11 +6,9 @@ import { Button, Modal } from "@publiex/ui";
 import { Download, Mail, MessageCircle, Printer, X } from "lucide-react";
 
 import { formatMinor, formatPriceMinor } from "./quote-state";
-import { buildQuotePdf, downloadQuotePdf } from "./quote-pdf";
+import { downloadQuotePdf } from "./quote-pdf";
 import { QuoteReferenceImages, type QuoteReferenceImageSelection } from "./QuoteReferenceImages";
 import type { QuotePdfOptions } from "./quote-pdf";
-import { uploadDocumentPdf } from "../documents/document-files-api";
-import { DocumentFilesPanel } from "../documents/DocumentFilesPanel";
 import logoUrl from "../../assets/logo-publiex.png";
 import "../orders/receipt-preview.css";
 
@@ -37,9 +35,6 @@ function whatsAppHref(value: string | null): string | undefined {
 export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
   const [pdfState, setPdfState] = useState<"idle" | "saving">("idle");
   const [pdfError, setPdfError] = useState<string | null>(null);
-  const [documentState, setDocumentState] = useState<"idle" | "saving">("idle");
-  const [documentMessage, setDocumentMessage] = useState<string | null>(null);
-  const [documentRefreshKey, setDocumentRefreshKey] = useState(0);
   const [referenceImages, setReferenceImages] = useState<readonly QuoteReferenceImageSelection[]>(
     [],
   );
@@ -80,25 +75,9 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
         if (!result) throw new Error("La descarga solo está disponible en el navegador.");
       })
       .catch((error: unknown) => {
-        setPdfError(error instanceof Error ? error.message : "No se pudo guardar el PDF.");
+        setPdfError(error instanceof Error ? error.message : "No se pudo generar el PDF.");
       })
       .finally(() => setPdfState("idle"));
-  }
-
-  function saveDocumentPdf() {
-    if (documentState === "saving") return;
-    setDocumentState("saving");
-    setDocumentMessage(null);
-    void buildQuotePdf(quote, pdfOptions())
-      .then((result) => uploadDocumentPdf("quote", quote.id, result.bytes, result.filename))
-      .then(() => {
-        setDocumentMessage("PDF guardado en documentos.");
-        setDocumentRefreshKey((current) => current + 1);
-      })
-      .catch((error: unknown) => {
-        setDocumentMessage(error instanceof Error ? error.message : "No se pudo guardar el PDF.");
-      })
-      .finally(() => setDocumentState("idle"));
   }
 
   return (
@@ -111,16 +90,7 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
       <div className="receipt-toolbar quote-preview__toolbar">
         <Button size="sm" onClick={savePdf} disabled={pdfState === "saving"}>
           <Download size={15} aria-hidden="true" />
-          {pdfState === "saving" ? "Generando PDF…" : "Exportar PDF"}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={saveDocumentPdf}
-          disabled={documentState === "saving"}
-        >
-          <Download size={15} aria-hidden="true" />
-          {documentState === "saving" ? "Guardando…" : "Guardar en documentos"}
+          {pdfState === "saving" ? "Generando PDF…" : "Descargar PDF"}
         </Button>
         <Button size="sm" onClick={() => window.print()}>
           <Printer size={15} aria-hidden="true" />
@@ -153,11 +123,6 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
           {pdfError}
         </p>
       ) : null}
-      {documentMessage ? (
-        <p className="receipt-toolbar__status" role="status">
-          {documentMessage}
-        </p>
-      ) : null}
       {!mailto && !whatsApp ? (
         <p className="quote-preview__contact-hint" role="status">
           Agrega teléfono o correo al cliente para habilitar el envío directo.
@@ -168,13 +133,6 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
         items={quote.items}
         selected={referenceImages}
         onSelectionChange={setReferenceImages}
-      />
-      <DocumentFilesPanel
-        open={open}
-        type="quote"
-        documentId={quote.id}
-        refreshKey={documentRefreshKey}
-        allowDelete
       />
       <div className="receipt-sheet quote-sheet" id="quote-sheet">
         <header className="receipt-sheet__head">

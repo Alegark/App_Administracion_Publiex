@@ -589,7 +589,7 @@ Los encabezados Cantidad y Total deben estar sobre el mismo eje que sus valores.
 #### ORD-09 — Recibo y preview
 
 - Modal amplio desktop / pantalla completa móvil.
-- Toolbar separada del documento: Guardar PDF, Imprimir, Compartir/WhatsApp, Cerrar.
+- Toolbar separada del documento: Descargar PDF, Imprimir, Compartir/WhatsApp, Cerrar.
 - Documento con logo real, número, cliente, fecha, estado, productos, cantidad, precio, total, pagado, pendiente, tasa si aplica y pie.
 - Columnas perfectamente alineadas y números tabulares.
 
@@ -646,7 +646,9 @@ Conservar la estructura de `Presupuesto-00004.pdf`:
 - segunda página opcional con imágenes/referencias;
 - páginas adicionales cuando haya varias referencias.
 
-Toolbar externa: Volver a editar, Guardar PDF, Enviar correo, Compartir WhatsApp.
+Toolbar externa: Volver a editar, Descargar PDF, Imprimir / PDF, Enviar correo,
+Compartir WhatsApp. El PDF se genera bajo demanda desde el snapshot inmutable;
+no existe una acción para guardarlo en documentos de la aplicación.
 
 ### 9.5 Clientes
 

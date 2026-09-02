@@ -1485,7 +1485,8 @@ Mostrar PDF final dentro de app.
 Acciones:
 
 ```text
-[Exportar PDF]
+[Descargar PDF]
+[Imprimir / PDF]
 [Enviar correo]
 [Abrir WhatsApp]
 ```
@@ -1508,16 +1509,16 @@ PDF final en formato de impresión/A4 según plantilla.
 - Escritorio: opciones en una cuadrícula de dos columnas con la miniatura,
   casilla y texto en ejes estables. Móvil (393 px): una columna, botón de
   adjuntar a ancho completo y ningún scroll horizontal.
-- Exportar o guardar el presupuesto con al menos una referencia añade una
+- Descargar o imprimir el presupuesto con al menos una referencia añade una
   segunda página A4 titulada `Referencias visuales`; si una URL privada falla,
   el PDF principal se conserva y se comunica el estado sin mostrar recuadros
   rotos.
 
 ## Exportación local de recibos
 
-- El preview ofrece `Guardar PDF`, `Imprimir / PDF` y `Cerrar` en una barra
+- El preview ofrece `Descargar PDF`, `Imprimir / PDF` y `Cerrar` en una barra
   flexible; los controles pueden envolver sin desbordar el modal.
-- `Guardar PDF` comunica el estado `Generando PDF…`, se desactiva durante la
+- `Descargar PDF` comunica el estado `Generando PDF…`, se desactiva durante la
   operación y muestra un mensaje de error accesible si el navegador no puede
   iniciar la descarga.
 - En móvil la barra pasa a varias filas y el recibo conserva scroll horizontal
@@ -1528,19 +1529,17 @@ PDF final en formato de impresión/A4 según plantilla.
 - La exportación local puede usar el logo de la interfaz o el fallback
   vectorial; no mostrar recuadros de imagen rotos ni contenido de demostración.
 
-## Gestión de PDFs guardados
+## PDFs temporales y artefactos históricos
 
-- El preview muestra un panel compacto de `Documentos guardados` solo cuando el
-  documento está abierto; el contador, nombre, tamaño, fecha y estado quedan
-  alineados en un eje estable.
-- `Abrir PDF` usa la ruta privada del Worker en una pestaña nueva. La UI no
-  construye URLs R2 ni muestra claves de almacenamiento.
-- `Retirar` es una acción de peligro compacta y alineada con `Abrir PDF`; exige
-  un diálogo propio de la aplicación que explica que solo se retira el archivo
-  y no el recibo/presupuesto. Nunca usar `window.confirm`.
-- En 393 px cada artefacto pasa a una columna y sus acciones ocupan el ancho
-  disponible sin scroll horizontal. Carga, vacío, error y reintento conservan
-  el mismo ancho del panel y un mensaje accesible.
+- El preview genera el PDF desde el snapshot inmutable en memoria cuando el
+  usuario pulsa `Descargar PDF` o `Imprimir / PDF`; no muestra un panel de
+  documentos guardados ni una acción de persistencia.
+- La URL del Blob de descarga es temporal y se revoca al terminar. El archivo
+  que el usuario descarga queda bajo su control, fuera del almacenamiento de
+  Publiex.
+- Las rutas privadas de lectura y retirada del Worker solo sirven para
+  artefactos históricos creados antes de la decisión de generación bajo
+  demanda. No se construyen URLs R2 ni se muestran claves en la interfaz.
 
 ---
 
