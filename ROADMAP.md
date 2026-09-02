@@ -1028,7 +1028,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, envío, atribución y smoke de escritura | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging en estado vacío, con viewport móvil sin overflow; CSV/XLSX/PDF reales y consistencia con datos persisten como smoke separado | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
-| Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; Local: SET-A1–SET-A4 conectan empresa, documentos, backup, recordatorios, métodos/cuentas de pago y preferencia de exportes a endpoints privados, con validación, conflictos, auditoría y UI responsive; escrituras, R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
+| Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
@@ -1099,20 +1099,24 @@ Reglas de cierre transversal:
    escrituras permanecen pendientes.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
    endpoints privados, cliente y UI responsive quedaron verificados en local.
-   La pantalla completa cargó en staging en modo lectura; escrituras, R2,
-   Turso remoto y validación de conflictos siguen pendientes.
+   La pantalla completa cargó en staging y el smoke autenticado de escritura
+   confirmó `200` para empresa y documentos, persistencia tras recarga y
+   restauración de la preferencia sintética. No se aplicaron migraciones
+   remotas; R2 y la validación de conflictos de producción siguen pendientes.
 8. **SET-A3, recordatorios y métodos de pago:** contrato, migración `0020`,
    repositorios, endpoints privados, cliente y UI responsive quedaron verificados
    en local. Los umbrales no envían mensajes; las cuentas son referencias
-   visibles sin secretos y se desactivan en lugar de eliminarse. Recordatorios
-   y métodos cargaron en staging en modo lectura; escrituras, R2, Turso remoto,
-   producción, integraciones, acceso y backups/exportes siguen pendientes.
+   visibles sin secretos y se desactivan en lugar de eliminarse. El smoke
+   autenticado confirmó `200` para recordatorios y métodos de pago; producción,
+   integraciones, acceso y backups/exportes reales siguen pendientes.
 9. **SET-A4, acceso y exportes:** contrato, migración `0021`, repositorio,
    endpoint privado, cliente y UI responsive quedaron verificados en local. La
    preferencia de carpeta no accede al sistema de archivos y el cierre de
-   sesión delega en Cloudflare Access; acceso y exportes cargaron en staging en
-   modo lectura, mientras el smoke de escritura y las integraciones de
-   infraestructura siguen pendientes.
+   sesión delega en Cloudflare Access. El smoke autenticado confirmó `200` para
+   exportes y la ruta legacy de preferencias, con persistencia y limpieza de un
+   valor sintético; las integraciones de infraestructura siguen pendientes.
+   Evidencia conjunta de SET-A2/A3/A4:
+   `docs/verification/2026-09-02-settings-write-staging-smoke.md`.
 10. **WEB-A1/WEB-A2a/F4-A2c/F4-A2e, control privado y banners de Página web:** contrato,
     migraciones `0022`/`0025`, repositorios, rutas privadas, cliente y UI
     responsive quedaron verificados en local. La tasa manual conserva historial
@@ -1454,6 +1458,17 @@ ausencia de controles de persistencia y el ajuste móvil; el recibo remoto y la
 llamada directa autenticada al POST `410` siguen pendientes porque staging no
 tenía pedidos y no se creó un fixture adicional. Evidencia en
 `docs/verification/2026-09-01-f5b2f-pdf-on-demand-staging-smoke.md`.
+
+**SET-A2/A3/A4 promovido a staging (2026-09-01/02):** el Worker
+`publiex-admin` quedó en el commit `2b0751e`, versión
+`4b0b7adc-e4b7-43e4-84b2-c3cc950ee873`, sin migraciones. El smoke autenticado
+confirmó `200` en las seis escrituras privadas de Configuración durante dos
+guardados completos, persistencia de una preferencia sintética tras recarga y
+restauración posterior al valor vacío. La UI ahora serializa las mutaciones para
+evitar contención de Turso y la ruta legacy normaliza errores de transacción a
+`503`. El viewport de 393 px no mostró overflow y los logs del navegador no
+registraron `error`/`warn`. Evidencia en
+`docs/verification/2026-09-02-settings-write-staging-smoke.md`.
 
 SET-A1 — Configuración funcional quedó cerrado en local. Evidencia:
 `docs/verification/2026-08-27-settings-local.md`. El corte cubre únicamente
