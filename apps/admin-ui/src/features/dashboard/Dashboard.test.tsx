@@ -100,4 +100,15 @@ describe("DashboardView", () => {
     expect(html).toContain("No hay pedidos pendientes");
     expect(html).toContain("No hay actividad reciente");
   });
+
+  it("describe la acción del pedido como navegación cuando no ejecuta una mutación", () => {
+    const html = renderToStaticMarkup(
+      <CurrencyProvider>
+        <DashboardView dashboard={dashboard} onNavigate={() => undefined} />
+      </CurrencyProvider>,
+    );
+
+    expect(html).toContain("Ver pedido");
+    expect(html).not.toContain("Marcar hecho");
+  });
 });
