@@ -48,8 +48,9 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0027` y solo contiene fixtures ficticios/sintéticos de smoke;
-  `0027` se aplicó en el gate remoto F5-B2f-online y el fixture de cotización se
+  migraciones `0001`–`0028` y solo contiene fixtures ficticios/sintéticos de smoke;
+  `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
+  controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
   la reconciliación de media y el smoke de mutaciones se mantienen como gates
   separados. El corte posterior F5-B2f-PDF-on-demand cambia el flujo vigente:
@@ -403,17 +404,19 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   persiste preferencias, no añade migraciones y no toca staging, R2 ni la web
   pública. Evidencia en
   `docs/verification/2026-08-30-cus-a2-customer-filters-local.md`.
-- [x] Corte local F6-A Dashboard verificado el 2026-08-26: contrato estricto,
-  consultas server-side agregadas desde Turso, ventas diarias completas,
-  pedidos pendientes, alertas explicables, actividad y oportunidades. Admin UI
-  consume el cliente API sin fixtures, conserva estados de carga/error/vacío,
-  reintento y moneda USD/VES. El eje mensual conserva una barra por día y marca
-  semanas en 1/7/14/21/28 más el último día real del mes, sin duplicar el 28 en
-  febrero. El ajuste del eje está verificado localmente; el smoke de la versión
-  actual en staging permanece pendiente; no incluye
-  informes, marketing ni analítica de visitas. Evidencias en
-  `docs/verification/2026-08-26-dashboard-local.md` y
-  `docs/verification/2026-08-30-dashboard-weekly-axis-local.md`.
+- [x] Corte F6-A Dashboard verificado localmente el 2026-08-26 y con smoke
+  autenticado en staging el 2026-09-01/02: contrato estricto, consultas
+  server-side agregadas desde Turso, ventas diarias completas, pedidos
+  pendientes, alertas explicables, actividad y oportunidades. Admin UI consume
+  el cliente API sin fixtures, conserva estados de carga/error/vacío, reintento
+  y moneda USD/VES. El eje mensual conserva una barra por día y marca semanas
+  en 1/7/14/21/28 más el último día real del mes, sin duplicar el 28 en febrero.
+  Las escrituras iniciadas desde acciones rápidas y la validación con un
+  conjunto de datos más amplio siguen pendientes; no incluye informes,
+  marketing ni analítica de visitas. Evidencias en
+  `docs/verification/2026-08-26-dashboard-local.md`,
+  `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
+  `docs/verification/2026-09-02-dashboard-staging-smoke.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
