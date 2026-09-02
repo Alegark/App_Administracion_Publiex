@@ -583,6 +583,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   smoke autenticado ni apertura end-to-end del preview porque la sesión local
   no estaba validada. Evidencia en `docs/payments-f5b2e/F5-B2e-results.md`; diff
   en `docs/payments-f5b2e/F5-B2e-diff.md`.
+- [x] Smoke autenticado remoto F5-B2c/e ejecutado el 2026-09-01/02: el pedido
+  sintético `00001` aceptó un pago USD completo, recalculó saldo `$0.00`, apareció
+  en el listado global y filtrado por USD, y abrió el recibo con descarga PDF
+  bajo demanda. El pedido se llevó a `Entregado`; no se ofreció persistencia del
+  PDF ni aparecieron errores de consola/overflow móvil. El fixture permanece
+  identificado como sintético porque el contrato no expone borrado de pedidos o
+  pagos. Evidencia en
+  `docs/verification/2026-09-02-f5b2c-e-payment-receipt-staging-smoke.md`.
 
 - [x] Complemento local F5-B2f-PDF verificado el 2026-08-28: el recibo usa su
   snapshot inmutable para generar un PDF 1.4 en formato A4, con columnas
@@ -1015,8 +1023,8 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview y descarga PDF bajo demanda desde snapshot comprobados también en smoke autenticado; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
-| Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Lista y filtros autenticados cargan en staging en estado vacío; `Registrar pago` dirige al flujo de pedidos cuando no existen órdenes; API privada, registro USD/VES, datos persistidos y recibo siguen pendientes de fixture/escritura controlada | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, envío, atribución y smoke de escritura | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging en estado vacío, con viewport móvil sin overflow; CSV/XLSX/PDF reales y consistencia con datos persisten como smoke separado | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
@@ -1075,9 +1083,11 @@ Reglas de cierre transversal:
    al commit `431ba718e4dacee3a87c80fc275bafe87a504e45` (versión Wrangler
    `be2c24d9-be05-43f0-8066-bc8fe9a05691`) sin aplicar migraciones. El smoke
    autenticado de cotización comprobó preview, descarga bajo demanda, ausencia
-   de controles de persistencia y ausencia de overflow en viewport móvil; no se
-   afirma todavía el smoke remoto de recibo porque staging no tenía pedidos
-   existentes y no se creó un fixture de negocio. F5-B2h permite elegir
+   de controles de persistencia y ausencia de overflow en viewport móvil. El
+   smoke autenticado de recibo comprobó el flujo con el fixture sintético `00001`,
+   pago USD completo, saldo en cero, listado global y preview/descarga bajo
+   demanda; el pedido quedó `Entregado` y se documenta que no hay endpoint de
+   borrado de pagos/pedidos. F5-B2h permite elegir
    referencias de productos o un archivo autorizado temporal para una segunda
    página del presupuesto, sin persistir media. La selección persistente de
    portada R2 y su reconciliación permanecen separadas.
