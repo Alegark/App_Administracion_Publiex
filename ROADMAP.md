@@ -1033,7 +1033,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
-| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda de Producto, Pedido y Cotización pasaron smoke autenticado remoto, incluidos estados sin resultados y móvil; Clientes sigue pendiente porque staging no tiene registros autorizados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
+| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda de Producto, Pedido, Cotización y Cliente pasaron smoke autenticado remoto, incluidos estado sin resultados y móvil donde corresponde; cerrar sesión y revocación conservan su gate propio | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y alertas con mayor volumen siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; smoke autenticado de la ficha comercial verificado con fixture sintético y limpieza posterior | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
@@ -1065,9 +1065,11 @@ Reglas de cierre transversal:
 ## Secuencia inmediata vigente
 
 1. **F3-A, clientes:** CRUD, búsqueda, archivo, recarga, contacto y ficha
-   comercial están verificados en staging con fixture sintético archivado al
-   terminar. CUS-A1/A2/A3 siguen siendo complementos locales hasta su propio
-   smoke remoto.
+   comercial están verificados en staging con fixtures sintéticos; CUS-A1/A2/A3
+   y la selección profunda de Cliente desde búsqueda global también pasaron
+   smoke autenticado de lectura usando el fixture de Gmail, sin nuevas
+   mutaciones. Las escrituras, notas y WhatsApp conservan sus evidencias y
+   smokes específicos.
 2. **Cierre residual F2:** el contrato uniforme de errores, la observabilidad
    allowlisted, los Workers Logs nativos de staging al 100 % y el bloqueo local
    de mutaciones sin red quedaron cerrados. Falta documentar la retención
