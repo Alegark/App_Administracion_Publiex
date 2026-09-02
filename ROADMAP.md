@@ -242,9 +242,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   correcto en Clientes, Pedidos, Cotizaciones o Productos; los registros
   inexistentes conservan estados de error y el editor de Productos reutiliza
   el registro completo sin una segunda consulta. La prueba focal y el pipeline
-  completo quedan en verde (490 pruebas). Smoke visual autenticado y staging
-  permanecen pendientes. Evidencia en
-  `docs/verification/2026-08-27-shell-global-search-deep-selection-local.md`.
+  completo quedan en verde (490 pruebas). El smoke autenticado remoto de
+  Producto, Pedido y Cotización, además del estado sin resultados, quedó
+  verificado; Clientes permanece pendiente por ausencia de registros
+  autorizados. Evidencias en
+  `docs/verification/2026-08-27-shell-global-search-deep-selection-local.md` y
+  `docs/verification/2026-09-02-shell-search-staging-smoke.md`.
 - [x] Corte local Shell-A3 de conectividad verificado el 2026-08-28: el indicador
   reacciona a `online/offline`, aborta solicitudes pendientes y evita que
   respuestas obsoletas sobrescriban el estado de una comprobación posterior.
@@ -1017,7 +1020,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
-| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda están verificadas localmente, pero el smoke autenticado remoto sigue pendiente | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
+| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda de Producto, Pedido y Cotización pasaron smoke autenticado remoto, incluidos estados sin resultados y móvil; Clientes sigue pendiente porque staging no tiene registros autorizados | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y alertas con mayor volumen siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; smoke autenticado de la ficha comercial verificado con fixture sintético y limpieza posterior | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
@@ -1129,11 +1132,13 @@ Reglas de cierre transversal:
     coordinados con limpieza posterior al commit mediante R2 en local.
     Analíticas, publicación real, reconciliación remota, migración pública,
     staging integral y producción siguen pendientes.
-11. **Shell-A2, selección profunda:** cada resultado de búsqueda global abre el
-    registro solicitado mediante su identificador estable; Clientes, Pedidos,
-    Cotizaciones y Productos conservan sus estados de carga/error. La prueba
-    focal y el pipeline local quedaron en verde (490 pruebas). El smoke visual
-    autenticado y staging siguen pendientes.
+11. **Shell-A2, selección profunda:** cada resultado disponible de búsqueda
+    global abre el registro solicitado mediante su identificador estable. El
+    smoke autenticado de Producto, Pedido y Cotización pasó en staging, junto
+    con el estado sin resultados y el viewport móvil sin overflow; Clientes
+    permanece pendiente por ausencia de registros autorizados. La prueba focal
+    y el pipeline local quedaron en verde (490 pruebas). Evidencia:
+    `docs/verification/2026-09-02-shell-search-staging-smoke.md`.
 12. **MKT-A2, vista previa de audiencia:** el Worker calcula clientes con correo
     válido y filtros combinables de inactividad, gasto mínimo y pedidos mínimos;
     la UI muestra estados de carga/error/vacío y diseño responsive. La consulta
