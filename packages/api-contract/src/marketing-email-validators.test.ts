@@ -4,6 +4,8 @@ import {
   isMarketingEmailConsent,
   isMarketingEmailConsentListResponse,
   isMarketingEmailConsentResponse,
+  isMarketingEmailDispatchResponse,
+  isArmMarketingEmailDispatchRequest,
   isMarketingEmailPrepareResponse,
   isMarketingCampaignResultsResponse,
   isUpdateMarketingEmailConsentRequest,
@@ -97,6 +99,8 @@ describe("marketing email contracts", () => {
       accepted_event_count: 2,
       temporary_failure_event_count: 1,
       permanent_failure_event_count: 0,
+      unknown_count: 0,
+      unknown_event_count: 0,
       last_activity_at: "2026-08-28T12:00:00.000Z",
     };
 
@@ -117,6 +121,40 @@ describe("marketing email contracts", () => {
       isMarketingCampaignResultsResponse({
         results: { ...results, extra: 1 },
         request_id: "request-4",
+      }),
+    ).toBe(false);
+  });
+
+  it("valida la confirmación y el estado público del despacho", () => {
+    expect(isArmMarketingEmailDispatchRequest({ confirmed_recipient_count: 2 })).toBe(true);
+    expect(isArmMarketingEmailDispatchRequest({ confirmed_recipient_count: -1 })).toBe(false);
+    expect(
+      isMarketingEmailDispatchResponse({
+        dispatch: {
+          campaign_id: "campaign-1",
+          state: "armed",
+          eligible_count: 2,
+          attempts_used: 3,
+          attempt_limit: 100,
+          updated_at: "2026-08-28T12:00:00.000Z",
+          paused_reason: null,
+        },
+        request_id: "request-dispatch",
+      }),
+    ).toBe(true);
+    expect(
+      isMarketingEmailDispatchResponse({
+        dispatch: {
+          campaign_id: "campaign-1",
+          state: "paused",
+          eligible_count: 2,
+          attempts_used: 3,
+          attempt_limit: 100,
+          updated_at: "2026-08-28T12:00:00.000Z",
+          paused_reason: "Configuración de Gmail",
+          secret: "no",
+        },
+        request_id: "request-dispatch",
       }),
     ).toBe(false);
   });

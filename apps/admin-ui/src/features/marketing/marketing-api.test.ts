@@ -6,6 +6,7 @@ import type {
   MarketingCampaign,
   MarketingCampaignSummary,
   MarketingCampaignResults,
+  MarketingEmailDispatch,
   MarketingEmailConsent,
   MarketingTemplate,
 } from "@publiex/api-contract";
@@ -20,6 +21,8 @@ import {
   MarketingCampaignUpdateError,
   MarketingEmailRequestError,
   prepareMarketingCampaignEmail,
+  dispatchMarketingCampaignEmail,
+  pauseMarketingCampaignEmail,
   updateMarketingEmailConsent,
   updateMarketingCampaign,
   archiveMarketingTemplate,
@@ -122,6 +125,16 @@ const campaignResults: MarketingCampaignResults = {
   temporary_failure_event_count: 0,
   permanent_failure_event_count: 0,
   last_activity_at: "2026-08-28T12:00:00.000Z",
+};
+
+const dispatch: MarketingEmailDispatch = {
+  campaign_id: "campaign-1",
+  state: "armed",
+  eligible_count: 1,
+  attempts_used: 0,
+  attempt_limit: 100,
+  updated_at: "2026-08-28T12:00:00.000Z",
+  paused_reason: null,
 };
 
 function response(body: unknown, status = 200): Response {
@@ -336,5 +349,32 @@ describe("marketing API client", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       "/api/v1/marketing/campaigns/campaign-1/prepare-email",
     );
+  });
+
+  it("arma y pausa un despacho con idempotencia y contrato estricto", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response({ dispatch, request_id: "r-dispatch" }))
+      .mockResolvedValueOnce(
+        response({
+          dispatch: { ...dispatch, state: "paused", paused_reason: "Manual" },
+          request_id: "r-pause",
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(dispatchMarketingCampaignEmail("campaign-1", 1)).resolves.toEqual(dispatch);
+    await expect(pauseMarketingCampaignEmail("campaign-1")).resolves.toMatchObject({
+      state: "paused",
+    });
+    const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(dispatchUrl).toBe("/api/v1/marketing/campaigns/campaign-1/dispatch");
+    expect(dispatchInit.method).toBe("POST");
+    expect(JSON.parse(String(dispatchInit.body))).toEqual({ confirmed_recipient_count: 1 });
+    expect(new Headers(dispatchInit.headers).get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/i);
+    const [pauseUrl, pauseInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(pauseUrl).toBe("/api/v1/marketing/campaigns/campaign-1/pause-email");
+    expect(pauseInit.method).toBe("POST");
+    expect(new Headers(pauseInit.headers).get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/i);
   });
 });

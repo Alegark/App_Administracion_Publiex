@@ -41,6 +41,7 @@ import {
   isCreateMarketingCampaignRequest,
   isPatchMarketingCampaignRequest,
   isUpdateMarketingEmailConsentRequest,
+  isArmMarketingEmailDispatchRequest,
   parseMarketingEmailConsentQuery,
   isCreateMarketingTemplateRequest,
   isPatchMarketingTemplateRequest,
@@ -114,7 +115,9 @@ import {
   EmailConsentRepository,
   EmailOutboxRepository,
   EmailPolicyValidationError,
+  type EmailDeliveryProvider,
 } from "./email-outbox";
+import { GmailEmailProvider } from "./gmail-email-provider";
 import {
   MarketingAudienceRepository,
   MarketingAudienceValidationError,
@@ -499,6 +502,11 @@ export interface WorkerEnv {
   readonly TURSO_AUTH_TOKEN?: string;
   readonly MEDIA_BUCKET?: MediaObjectStore & MediaObjectReader;
   readonly MEDIA_BUCKET_SCOPE?: string;
+  readonly EMAIL_DELIVERY_ENABLED?: string;
+  readonly GMAIL_OAUTH_CLIENT_ID?: string;
+  readonly GMAIL_OAUTH_CLIENT_SECRET?: string;
+  readonly GMAIL_OAUTH_REFRESH_TOKEN?: string;
+  readonly GMAIL_SENDER_ADDRESS?: string;
 }
 
 export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
@@ -3717,6 +3725,164 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         }
       }
 
+      if (campaignPathSegments.length === 2 && campaignPathSegments[1] === "dispatch") {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const campaignId = decodePathSegment(campaignPathSegments[0] ?? "");
+        if (!campaignId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es valido.",
+            requestId,
+            400,
+          );
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isArmMarketingEmailDispatchRequest(body)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La confirmación de destinatarios no es valida.",
+            requestId,
+            400,
+          );
+        }
+        const clock = deps.turso?.clock ?? {
+          nowIso: () => new Date().toISOString(),
+          uuid: () => crypto.randomUUID(),
+        };
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `marketing:campaigns:${campaignId}:dispatch`,
+            key,
+            identity.subject,
+            { campaign_id: campaignId, body },
+            (transaction) =>
+              new EmailOutboxRepository(transaction, clock).armCampaign(
+                campaignId,
+                body.confirmed_recipient_count,
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json({ dispatch: result.value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+          }
+          if (error instanceof EmailPolicyValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo activar el despacho de correo.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (campaignPathSegments.length === 2 && campaignPathSegments[1] === "pause-email") {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const campaignId = decodePathSegment(campaignPathSegments[0] ?? "");
+        if (!campaignId) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador no es valido.",
+            requestId,
+            400,
+          );
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        const clock = deps.turso?.clock ?? {
+          nowIso: () => new Date().toISOString(),
+          uuid: () => crypto.randomUUID(),
+        };
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            `marketing:campaigns:${campaignId}:pause-email`,
+            key,
+            identity.subject,
+            { campaign_id: campaignId },
+            (transaction) =>
+              new EmailOutboxRepository(transaction, clock).pauseCampaign(
+                campaignId,
+                "Pausa solicitada por el administrador.",
+                identity.subject,
+                requestId,
+              ),
+          );
+          return json({ dispatch: result.value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          if (error instanceof RecordNotFoundError) {
+            return errorResponse("NOT_FOUND", "La campaña solicitada no existe.", requestId, 404);
+          }
+          if (error instanceof EmailPolicyValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo pausar el despacho de correo.",
+            requestId,
+            503,
+          );
+        }
+      }
+
       if (campaignPathSegments.length === 2 && campaignPathSegments[1] === "prepare-email") {
         if (request.method !== "POST") {
           return errorResponse(
@@ -5629,6 +5795,85 @@ export interface ScheduledDocumentFileReconciliationOverrides {
   readonly clock?: TursoClock;
 }
 
+export interface ScheduledEmailDispatchOverrides {
+  readonly executor?: TursoExecutor;
+  readonly clock?: TursoClock;
+  readonly provider?: EmailDeliveryProvider;
+  readonly enabled?: boolean;
+}
+
+export async function runScheduledEmailDispatch(
+  env: WorkerEnv,
+  overrides: ScheduledEmailDispatchOverrides = {},
+): Promise<void> {
+  const enabled = overrides.enabled ?? env.EMAIL_DELIVERY_ENABLED?.trim().toLowerCase() === "true";
+  if (!enabled) {
+    console.log(JSON.stringify({ event: "email_dispatch_skipped", reason: "disabled" }));
+    return;
+  }
+
+  const provider =
+    overrides.provider ??
+    (env.GMAIL_OAUTH_CLIENT_ID &&
+    env.GMAIL_OAUTH_CLIENT_SECRET &&
+    env.GMAIL_OAUTH_REFRESH_TOKEN &&
+    env.GMAIL_SENDER_ADDRESS
+      ? new GmailEmailProvider({
+          clientId: env.GMAIL_OAUTH_CLIENT_ID,
+          clientSecret: env.GMAIL_OAUTH_CLIENT_SECRET,
+          refreshToken: env.GMAIL_OAUTH_REFRESH_TOKEN,
+          senderAddress: env.GMAIL_SENDER_ADDRESS,
+        })
+      : undefined);
+  if (!provider) {
+    console.log(
+      JSON.stringify({ event: "email_dispatch_skipped", reason: "configuration_unavailable" }),
+    );
+    return;
+  }
+
+  const executor =
+    overrides.executor ??
+    (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN
+      ? createTursoExecutor(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : undefined);
+  if (!executor) {
+    console.log(JSON.stringify({ event: "email_dispatch_skipped", reason: "binding_unavailable" }));
+    return;
+  }
+
+  const clock = overrides.clock ?? {
+    nowIso: () => new Date().toISOString(),
+    uuid: () => crypto.randomUUID(),
+  };
+  const nowIso = clock.nowIso();
+  const requestId = `cron:${clock.uuid()}`;
+  try {
+    const result = await new EmailOutboxRepository(executor, clock).deliverNext(
+      provider,
+      "system:cron",
+      requestId,
+      nowIso,
+    );
+    console.log(
+      JSON.stringify({
+        event: "email_dispatch",
+        provider: provider.id,
+        status: result?.status ?? "idle",
+        attempt: result?.outbox.attempt_count ?? null,
+      }),
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "email_dispatch_failed",
+        provider: provider.id,
+        reason: error instanceof Error ? error.name : "unknown",
+      }),
+    );
+  }
+}
+
 export async function runScheduledDocumentFileReconciliation(
   env: WorkerEnv,
   overrides: ScheduledDocumentFileReconciliationOverrides = {},
@@ -5683,6 +5928,7 @@ export default {
       Promise.all([
         runScheduledMediaReconciliation(env),
         runScheduledDocumentFileReconciliation(env),
+        runScheduledEmailDispatch(env),
       ]),
     );
   },

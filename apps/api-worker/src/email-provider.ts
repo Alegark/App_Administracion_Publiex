@@ -1,12 +1,12 @@
 /**
  * Contratos internos para el futuro envío de Marketing.
  *
- * Este módulo no configura ningún proveedor ni ejecuta envíos. Mantiene la
- * frontera del Worker explícita para que una futura implementación no termine
- * exponiendo credenciales o reglas de consentimiento al navegador.
+ * Este módulo mantiene la frontera del Worker explícita para que los
+ * proveedores no terminen exponiendo credenciales o reglas de consentimiento
+ * al navegador.
  */
 
-export type EmailProviderFailureKind = "temporary" | "permanent";
+export type EmailProviderFailureKind = "temporary" | "permanent" | "configuration";
 
 export interface EmailMessage {
   readonly outbox_id: string;
@@ -46,7 +46,7 @@ export interface EmailConsent {
   readonly updated_by: string;
 }
 
-export type EmailOutboxStatus = "queued" | "sending" | "sent" | "error";
+export type EmailOutboxStatus = "queued" | "sending" | "sent" | "error" | "unknown";
 
 export interface EmailOutboxRecord {
   readonly id: string;
@@ -93,7 +93,7 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
 }
 
 function isEmailProviderFailureKind(value: unknown): value is EmailProviderFailureKind {
-  return value === "temporary" || value === "permanent";
+  return value === "temporary" || value === "permanent" || value === "configuration";
 }
 
 export function isEmailMessage(value: unknown): value is EmailMessage {
@@ -183,7 +183,8 @@ export function isEmailOutboxRecord(value: unknown): value is EmailOutboxRecord 
     (candidate.status === "queued" ||
       candidate.status === "sending" ||
       candidate.status === "sent" ||
-      candidate.status === "error") &&
+      candidate.status === "error" ||
+      candidate.status === "unknown") &&
     typeof candidate.attempt_count === "number" &&
     Number.isSafeInteger(candidate.attempt_count) &&
     candidate.attempt_count >= 0 &&

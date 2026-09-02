@@ -12,10 +12,11 @@ import type {
   MarketingCampaignSummary,
   MarketingEmailConsent,
   MarketingEmailConsentStatus,
+  MarketingEmailDispatch,
   MarketingTemplate,
 } from "@publiex/api-contract";
 import { Badge, Button, Checkbox, Input, Modal, SearchInput, Textarea } from "@publiex/ui";
-import { BarChart3, MailPlus, RefreshCw, Save, Users } from "lucide-react";
+import { BarChart3, MailPlus, PauseCircle, RefreshCw, Save, Send, Users } from "lucide-react";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { getCustomer, listCustomers } from "../customers/customers-api";
@@ -24,11 +25,13 @@ import {
   createMarketingCampaign,
   getMarketingCampaign,
   getMarketingCampaignResults,
+  dispatchMarketingCampaignEmail,
   MarketingCampaignUpdateError,
   listMarketingCampaigns,
   listMarketingAudience,
   listMarketingEmailConsents,
   prepareMarketingCampaignEmail,
+  pauseMarketingCampaignEmail,
   updateMarketingEmailConsent,
   updateMarketingCampaign,
 } from "./marketing-api";
@@ -65,6 +68,12 @@ interface MarketingEditorTarget {
   detailError?: string;
 }
 
+interface MarketingDispatchTarget {
+  readonly campaignId: string;
+  readonly campaignName: string;
+  readonly confirmedCount: number;
+}
+
 export interface MarketingCampaignListProps {
   status: MarketingListStatus;
   campaigns: readonly MarketingCampaignSummary[];
@@ -73,7 +82,13 @@ export interface MarketingCampaignListProps {
   onEdit: (id: string) => void;
   onResults?: (id: string) => void;
   onPrepare?: (id: string) => void;
+  onDispatch?: (id: string, confirmedCount: number) => void;
+  onPause?: (id: string) => void;
+  dispatches?: Readonly<Record<string, MarketingEmailDispatch>>;
+  preparedCounts?: Readonly<Record<string, number>>;
   preparingCampaignId?: string;
+  dispatchingCampaignId?: string;
+  pausingCampaignId?: string;
   resultsCampaignId?: string;
 }
 
@@ -482,7 +497,13 @@ export function MarketingCampaignList({
   onEdit,
   onResults,
   onPrepare,
+  onDispatch,
+  onPause,
+  dispatches = {},
+  preparedCounts = {},
   preparingCampaignId,
+  dispatchingCampaignId,
+  pausingCampaignId,
   resultsCampaignId,
 }: MarketingCampaignListProps) {
   return (
@@ -525,7 +546,9 @@ export function MarketingCampaignList({
                 <span>{campaign.subject}</span>
               </div>
               <div className="marketing-list__cell" data-label="Estado">
-                <Badge tone="neutral">Borrador</Badge>
+                <Badge tone={dispatches[campaign.id]?.state === "armed" ? "success" : "neutral"}>
+                  {dispatches[campaign.id]?.state === "armed" ? "Armada" : "Borrador"}
+                </Badge>
               </div>
               <div className="marketing-list__cell" data-label="Destinatarios">
                 <strong>{recipientLabel(campaign.recipient_count)}</strong>
@@ -557,6 +580,37 @@ export function MarketingCampaignList({
                     disabled={preparingCampaignId === campaign.id}
                   >
                     {preparingCampaignId === campaign.id ? "Preparando…" : "Preparar correo"}
+                  </Button>
+                ) : null}
+                {onDispatch &&
+                preparedCounts[campaign.id] !== undefined &&
+                dispatches[campaign.id]?.state !== "armed" ? (
+                  <Button
+                    size="sm"
+                    onClick={() => onDispatch(campaign.id, preparedCounts[campaign.id] ?? 0)}
+                    disabled={
+                      preparedCounts[campaign.id] === 0 ||
+                      dispatchingCampaignId === campaign.id ||
+                      pausingCampaignId === campaign.id
+                    }
+                  >
+                    <Send size={14} aria-hidden="true" />
+                    {dispatchingCampaignId === campaign.id
+                      ? "Activando…"
+                      : `Activar envío (${preparedCounts[campaign.id]})`}
+                  </Button>
+                ) : null}
+                {onPause && dispatches[campaign.id]?.state === "armed" ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onPause(campaign.id)}
+                    disabled={
+                      pausingCampaignId === campaign.id || dispatchingCampaignId === campaign.id
+                    }
+                  >
+                    <PauseCircle size={14} aria-hidden="true" />
+                    {pausingCampaignId === campaign.id ? "Pausando…" : "Pausar envío"}
                   </Button>
                 ) : null}
               </div>
@@ -994,6 +1048,11 @@ export function MarketingPage() {
   const [consentSavingId, setConsentSavingId] = useState<string | undefined>();
   const [consentError, setConsentError] = useState<string | undefined>();
   const [preparingCampaignId, setPreparingCampaignId] = useState<string | undefined>();
+  const [dispatchingCampaignId, setDispatchingCampaignId] = useState<string | undefined>();
+  const [pausingCampaignId, setPausingCampaignId] = useState<string | undefined>();
+  const [preparedCounts, setPreparedCounts] = useState<Record<string, number>>({});
+  const [dispatches, setDispatches] = useState<Record<string, MarketingEmailDispatch>>({});
+  const [dispatchTarget, setDispatchTarget] = useState<MarketingDispatchTarget | null>(null);
   const [prepareMessage, setPrepareMessage] = useState<string | undefined>();
   const [resultsCampaign, setResultsCampaign] = useState<MarketingCampaignSummary | null>(null);
   const detailCoordinator = useRef<MarketingCampaignDetailCoordinator | null>(null);
@@ -1202,6 +1261,7 @@ export function MarketingPage() {
     setPrepareMessage(undefined);
     try {
       const result = await prepareMarketingCampaignEmail(campaignId);
+      setPreparedCounts((current) => ({ ...current, [campaignId]: result.queued_count }));
       const queued = `${result.queued_count} ${result.queued_count === 1 ? "destinatario preparado" : "destinatarios preparados"}`;
       const skipped =
         result.skipped_count > 0
@@ -1219,6 +1279,57 @@ export function MarketingPage() {
       );
     } finally {
       setPreparingCampaignId(undefined);
+    }
+  }
+
+  function requestDispatch(campaignId: string, confirmedCount: number) {
+    if (confirmedCount <= 0 || dispatchingCampaignId || pausingCampaignId) return;
+    const campaign = campaigns.find((candidate) => candidate.id === campaignId);
+    if (!campaign) return;
+    setDispatchTarget({
+      campaignId,
+      campaignName: campaign.name,
+      confirmedCount,
+    });
+    setPrepareMessage(undefined);
+  }
+
+  async function confirmDispatch() {
+    if (!dispatchTarget || dispatchingCampaignId) return;
+    const target = dispatchTarget;
+    setDispatchingCampaignId(target.campaignId);
+    setPrepareMessage(undefined);
+    try {
+      const dispatch = await dispatchMarketingCampaignEmail(
+        target.campaignId,
+        target.confirmedCount,
+      );
+      setDispatches((current) => ({ ...current, [target.campaignId]: dispatch }));
+      setDispatchTarget(null);
+      setPrepareMessage(
+        `Despacho armado para ${dispatch.eligible_count} destinatario${dispatch.eligible_count === 1 ? "" : "s"}. Gmail aceptará cada solicitud; esto no confirma entrega ni apertura.`,
+      );
+    } catch (error) {
+      setPrepareMessage(
+        mutationErrorMessage(error, "No se pudo activar el despacho. Revisa los destinatarios."),
+      );
+    } finally {
+      setDispatchingCampaignId(undefined);
+    }
+  }
+
+  async function pauseDispatch(campaignId: string) {
+    if (pausingCampaignId || dispatchingCampaignId) return;
+    setPausingCampaignId(campaignId);
+    setPrepareMessage(undefined);
+    try {
+      const dispatch = await pauseMarketingCampaignEmail(campaignId);
+      setDispatches((current) => ({ ...current, [campaignId]: dispatch }));
+      setPrepareMessage("Despacho pausado. No se reclamarán nuevos mensajes.");
+    } catch (error) {
+      setPrepareMessage(mutationErrorMessage(error, "No se pudo pausar el despacho."));
+    } finally {
+      setPausingCampaignId(undefined);
     }
   }
 
@@ -1338,7 +1449,13 @@ export function MarketingPage() {
         onEdit={openEdit}
         onResults={openResults}
         onPrepare={(id) => void prepareCampaign(id)}
+        onDispatch={requestDispatch}
+        onPause={(id) => void pauseDispatch(id)}
+        dispatches={dispatches}
+        preparedCounts={preparedCounts}
         preparingCampaignId={preparingCampaignId}
+        dispatchingCampaignId={dispatchingCampaignId}
+        pausingCampaignId={pausingCampaignId}
         resultsCampaignId={resultsCampaign?.id}
       />
       <MarketingTemplatesPanel onUse={(template) => openCreate(undefined, template)} />
@@ -1354,6 +1471,46 @@ export function MarketingPage() {
         <p className="marketing-page__prepare-status" role="status" aria-live="polite">
           {prepareMessage}
         </p>
+      ) : null}
+
+      {dispatchTarget ? (
+        <Modal
+          open
+          onClose={dispatchingCampaignId ? () => undefined : () => setDispatchTarget(null)}
+          title={`Activar envío de ${dispatchTarget.campaignName}`}
+          className="marketing-dispatch-modal"
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setDispatchTarget(null)}
+                disabled={Boolean(dispatchingCampaignId)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                onClick={() => void confirmDispatch()}
+                disabled={Boolean(dispatchingCampaignId)}
+              >
+                {dispatchingCampaignId ? "Activando…" : "Confirmar activación"}
+              </Button>
+            </>
+          }
+        >
+          <div className="marketing-dispatch-confirmation">
+            <p>
+              Se activará el despachador para <strong>{dispatchTarget.confirmedCount}</strong>{" "}
+              {dispatchTarget.confirmedCount === 1
+                ? "destinatario suscrito"
+                : "destinatarios suscritos"}
+              .
+            </p>
+            <p>
+              Gmail es gratuito por ahora y recibirá solicitudes individuales. La aceptación de
+              Gmail no garantiza entrega ni apertura; puedes pausar el despacho después.
+            </p>
+          </div>
+        </Modal>
       ) : null}
 
       {editor ? (

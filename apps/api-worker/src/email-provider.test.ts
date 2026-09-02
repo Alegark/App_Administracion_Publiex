@@ -36,6 +36,9 @@ describe("email-provider contracts", () => {
     expect(
       isEmailProviderResult({ outcome: "rejected", kind: "unknown", message: "invalid" }),
     ).toBe(false);
+    expect(
+      isEmailProviderResult({ outcome: "rejected", kind: "configuration", message: "invalid" }),
+    ).toBe(true);
     expect(isEmailProviderResult({ outcome: "accepted", api_key: "secret" })).toBe(false);
   });
 
@@ -103,5 +106,20 @@ describe("email-provider contracts", () => {
         updated_at: timestamp,
       }),
     ).toBe(false);
+    expect(
+      isEmailOutboxRecord({
+        id: "outbox-1",
+        campaign_id: "campaign-1",
+        recipient_id: "customer-1",
+        provider_id: null,
+        status: "unknown",
+        attempt_count: 1,
+        next_attempt_at: null,
+        last_error: "No se pudo confirmar el resultado.",
+        provider_message_id: null,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }),
+    ).toBe(true);
   });
 });

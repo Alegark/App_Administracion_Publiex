@@ -12,6 +12,8 @@ import {
   MARKETING_AUDIENCE_ENDPOINT,
   MARKETING_CAMPAIGNS_ENDPOINT,
   marketingCampaignResultsEndpoint,
+  marketingEmailDispatchEndpoint,
+  marketingEmailPauseEndpoint,
   MARKETING_EMAIL_CONSENTS_ENDPOINT,
   MARKETING_TEMPLATES_ENDPOINT,
   REPORTS_ENDPOINT,
@@ -1299,6 +1301,84 @@ describe("marketing email consent and preparation API", () => {
       authorizedEnv(),
     );
     expect(missingResults.status).toBe(404);
+  });
+
+  it("arma y pausa un despacho solo con confirmación exacta e idempotencia", async () => {
+    const { handler, token } = await setup();
+    const campaignId = await createManualCampaign(handler, token);
+    await handler(
+      authorizedRequest(`${MARKETING_EMAIL_CONSENTS_ENDPOINT}/customer-email-a`, token, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "12121212-1212-4121-8121-121212121212",
+        },
+        body: JSON.stringify({ status: "subscribed" }),
+      }),
+      authorizedEnv(),
+    );
+    await handler(
+      authorizedRequest(`${MARKETING_CAMPAIGNS_ENDPOINT}/${campaignId}/prepare-email`, token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "13131313-1313-4131-8131-131313131313" },
+      }),
+      authorizedEnv(),
+    );
+
+    const dispatchEndpoint = marketingEmailDispatchEndpoint(campaignId);
+    const dispatch = await handler(
+      authorizedRequest(dispatchEndpoint, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "14141414-1414-4141-8141-141414141414",
+        },
+        body: JSON.stringify({ confirmed_recipient_count: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(dispatch.status).toBe(200);
+    expect(await dispatch.json()).toMatchObject({
+      dispatch: { campaign_id: campaignId, state: "armed", eligible_count: 1, attempt_limit: 100 },
+    });
+
+    const replay = await handler(
+      authorizedRequest(dispatchEndpoint, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "14141414-1414-4141-8141-141414141414",
+        },
+        body: JSON.stringify({ confirmed_recipient_count: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(200);
+
+    const wrongCount = await handler(
+      authorizedRequest(dispatchEndpoint, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "15151515-1515-4151-8151-151515151515",
+        },
+        body: JSON.stringify({ confirmed_recipient_count: 0 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(wrongCount.status).toBe(400);
+
+    const pause = await handler(
+      authorizedRequest(marketingEmailPauseEndpoint(campaignId), token, {
+        method: "POST",
+        headers: { "Idempotency-Key": "16161616-1616-4161-8161-161616161616" },
+      }),
+      authorizedEnv(),
+    );
+    expect(pause.status).toBe(200);
+    expect(await pause.json()).toMatchObject({
+      dispatch: { campaign_id: campaignId, state: "paused" },
+    });
   });
 });
 

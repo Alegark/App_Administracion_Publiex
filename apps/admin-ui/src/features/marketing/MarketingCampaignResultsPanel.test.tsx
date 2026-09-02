@@ -20,6 +20,8 @@ const results: MarketingCampaignResults = {
   accepted_event_count: 2,
   temporary_failure_event_count: 1,
   permanent_failure_event_count: 0,
+  unknown_count: 0,
+  unknown_event_count: 0,
   last_activity_at: "2026-08-28T12:00:00.000Z",
 };
 
@@ -69,7 +71,7 @@ describe("MarketingCampaignResultsPanel", () => {
     expect(document.body.textContent).toContain("4 destinatarios");
     expect(document.body.textContent).toContain("2 enviados");
     expect(document.body.textContent).toContain("1 con error");
-    expect(document.body.textContent).toContain("Aceptados por el adaptador");
+    expect(document.body.textContent).toContain("Aceptados por Gmail");
     expect(document.body.textContent).toContain("2 eventos");
     expect(document.body.textContent).toContain("28 ago. 2026, 12:00");
   });
