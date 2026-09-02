@@ -932,15 +932,20 @@ Gate:
 
 ## Fase 6 — Dashboard, informes, marketing y analítica
 
-- [ ] Implementar dashboard operativo y métricas verificables.
-- [ ] Implementar informes de ventas, productos, clientes y pagos.
+- [x] Implementar dashboard operativo y métricas verificables; el corte local y
+  el smoke autenticado de lectura/navegación en staging están cerrados. Las
+  acciones de escritura y el volumen ampliado conservan su gate.
+- [x] Implementar informes de ventas, productos, clientes y pagos; previews y
+  controles CSV/XLSX/PDF quedaron verificados localmente y en staging con el
+  fixture sintético. La consistencia a mayor escala sigue pendiente.
 - [ ] Implementar campañas, destinatarios, respuesta y compra atribuida.
 - [ ] Integrar Cloudflare Web Analytics para visitas y rendimiento.
 - [ ] Instrumentar eventos comerciales propios en Turso sin PII innecesaria.
 - [ ] Completar email online con proveedor real, baja, rebotes y métricas de
   entrega; el despacho Gmail de staging, sus reintentos y el smoke controlado
   ya están cerrados en MKT-A4d.
-- [ ] Implementar exportes PDF/XLSX/CSV según corresponda.
+- [x] Implementar exportes PDF/XLSX/CSV según corresponda; la generación es
+  bajo demanda y el smoke autenticado de controles por categoría quedó cerrado.
 
 Gate:
 
