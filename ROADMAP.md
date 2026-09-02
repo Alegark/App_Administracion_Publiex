@@ -1018,7 +1018,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda están verificadas localmente, pero el smoke autenticado remoto sigue pendiente | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
-| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de métricas, acciones, moneda y viewport móvil comprobado en staging; acciones con datos reales aún pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
+| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y alertas con mayor volumen siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; smoke autenticado de la ficha comercial verificado con fixture sintético y limpieza posterior | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
@@ -1093,13 +1093,13 @@ Reglas de cierre transversal:
    página del presupuesto, sin persistir media. La selección persistente de
    portada R2 y su reconciliación permanecen separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
-   quedaron cerrados con contrato, consultas y UI sin fixtures. El dashboard
-   cargó autenticado en staging; los cuatro previews y los controles de
-   Informes también pasaron smoke con el fixture sintético, incluyendo CSV,
-   XLSX y PDF bajo demanda en cada categoría. Falta validar acciones del
-   dashboard y exportaciones con un conjunto de datos más amplio. Marketing y
-   Página web tienen smoke de lectura; proveedor, publicación, analítica y
-   escrituras permanecen pendientes.
+   quedaron cerrados con contrato, consultas y UI sin fixtures. El Dashboard
+   pasó smoke autenticado de métricas, actividad, moneda, navegación y móvil;
+   los cuatro previews y controles de Informes también pasaron smoke con el
+   fixture sintético, incluyendo CSV, XLSX y PDF bajo demanda en cada categoría.
+   Falta validar acciones del Dashboard que escriben datos y exportaciones con
+   un conjunto más amplio. Marketing y Página web tienen smoke de lectura;
+   proveedor, publicación, analítica y escrituras permanecen pendientes.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
    endpoints privados, cliente y UI responsive quedaron verificados en local.
    La pantalla completa cargó en staging y el smoke autenticado de escritura
@@ -1420,8 +1420,10 @@ seguro a partir del snapshot. Evidencia en `docs/payments-f5b2a/`, `docs/payment
 F6-A agregó `GET /api/v1/dashboard`, agregaciones server-side y la UI conectada
 sin fixtures; su evidencia está en
 `docs/verification/2026-08-26-dashboard-local.md`. El eje semanal está
-verificado localmente; el smoke autenticado de la versión actual en staging y
-la revisión de sus acciones siguen siendo cortes separados.
+verificado localmente. El smoke autenticado de la versión actual en staging
+comprobó métricas, actividad, moneda, navegación y viewport móvil; la revisión
+de acciones que escriben datos queda como corte separado. Evidencia remota en
+`docs/verification/2026-09-02-dashboard-staging-smoke.md`.
 
 F6-B agregó `GET /api/v1/reports`, contratos estrictos y consultas server-side
 para ventas, productos, clientes y pagos, además del preview conectado sin
@@ -1591,9 +1593,12 @@ no activa proveedor ni envía correo. Evidencia:
    agregaciones server-side de métricas/ventas/pendientes/atención/actividad,
    cliente API tipado y UI sin fixtures con estados de carga/error/vacío,
    reintento y formato USD/VES. El eje X diario usa marcas semanales y conserva
-   el último día del mes. El despliegue y smoke visual de este ajuste quedan
-   fuera del cierre. Evidencias: `docs/verification/2026-08-26-dashboard-local.md`
-   y `docs/verification/2026-08-30-dashboard-weekly-axis-local.md`.
+   el último día del mes. El smoke autenticado de métricas, actividad, moneda,
+   navegación y móvil pasó en staging; las acciones que escriben datos quedan
+   fuera de este corte. Evidencias:
+   `docs/verification/2026-08-26-dashboard-local.md`,
+   `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
+   `docs/verification/2026-09-02-dashboard-staging-smoke.md`.
  - [x] **F6-B — Informes local:** contrato y validadores estrictos, consultas
     server-side de ventas/productos/clientes/pagos, filtros de período/categoría,
     comparaciones mensuales, métricas monetarias en enteros, cliente API y
