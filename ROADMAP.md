@@ -431,6 +431,9 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   ahora` permanece deshabilitado mientras no exista delivery transaccional.
   Durante el guardado el diálogo queda bloqueado y un fallo deja la opción
   reintentable sin sacar el pedido de `pending`.
+  ORD-R2 queda documentado como decisión pendiente sobre outbox, plantilla,
+  destinatario, remitente y regla de consentimiento; no se habilita delivery.
+  `docs/decisions/0017-order-done-notice.md`.
   No añade proveedor, endpoint, migración, outbox ni llamada externa. Evidencia:
   `docs/verification/2026-09-02-order-done-reminder-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,

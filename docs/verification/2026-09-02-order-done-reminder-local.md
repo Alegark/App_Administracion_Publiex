@@ -49,6 +49,8 @@ No hay envío externo, outbox adicional, recordatorio automático ni llamada a
 Gmail/proveedor. Siguen pendientes la decisión de proveedor, plantilla,
 remitente, destinatario, contenido, semántica del recordatorio y autorización
 separada para delivery externo.
+Las preguntas de ese siguiente corte quedan registradas en
+`docs/decisions/0017-order-done-notice.md`.
 
 ## Rollback
 
