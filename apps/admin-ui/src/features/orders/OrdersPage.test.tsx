@@ -213,4 +213,93 @@ describe("OrdersPage real list", () => {
     expect(container.textContent).toContain("Marcar hecho");
     root.unmount();
   });
+
+  it("mantiene el aviso mientras guarda y bloquea la cancelación", async () => {
+    vi.mocked(listOrders).mockResolvedValue([summary]);
+    let resolveStatus!: (value: OrderSummary) => void;
+    const statusPromise = new Promise<OrderSummary>((resolve) => {
+      resolveStatus = resolve;
+    });
+    vi.mocked(setOrderStatus).mockReturnValue(statusPromise as never);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <OrdersPage onNavigate={() => undefined} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+    const done = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Marcar hecho",
+    ) as HTMLButtonElement;
+    await act(async () => done.click());
+    const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
+      (button) => button.textContent?.trim() === "Ahora no",
+    ) as HTMLButtonElement;
+
+    await act(async () => nowNo.click());
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(
+      [...container.querySelectorAll('[role="dialog"] button')].find((button) =>
+        button.textContent?.includes("Guardando"),
+      ),
+    ).toHaveProperty("disabled", true);
+    expect(
+      [...container.querySelectorAll('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === "Cancelar",
+      ),
+    ).toHaveProperty("disabled", true);
+
+    resolveStatus(summary);
+    await act(async () => await statusPromise);
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    root.unmount();
+  });
+
+  it("conserva el aviso abierto y permite reintentar si falla el estado", async () => {
+    vi.mocked(listOrders).mockResolvedValue([summary]);
+    let rejectStatus!: (reason?: unknown) => void;
+    const statusPromise = new Promise<OrderSummary>((_, reject) => {
+      rejectStatus = reject;
+    });
+    vi.mocked(setOrderStatus).mockReturnValue(statusPromise as never);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <OrdersPage onNavigate={() => undefined} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+    const done = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Marcar hecho",
+    ) as HTMLButtonElement;
+    await act(async () => done.click());
+    const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
+      (button) => button.textContent?.trim() === "Ahora no",
+    ) as HTMLButtonElement;
+    await act(async () => nowNo.click());
+
+    rejectStatus(new Error("network"));
+    await act(async () => {
+      await statusPromise.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(
+      [...container.querySelectorAll('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === "Ahora no",
+      ),
+    ).toHaveProperty("disabled", false);
+    root.unmount();
+  });
 });

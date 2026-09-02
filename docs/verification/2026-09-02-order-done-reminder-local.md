@@ -21,6 +21,9 @@ proveedor, migración, endpoint ni datos nuevos.
 - `Enviar ahora` permanece visible pero deshabilitado con una explicación
   explícita: el envío transaccional todavía no está habilitado y no se llama a
   ningún proveedor.
+- Mientras `Ahora no` guarda, el diálogo permanece abierto, muestra
+  `Guardando…` y bloquea cancelar, Escape y el cierre por backdrop; un fallo
+  conserva el pedido pendiente y permite reintentar.
 - El mismo componente se reutiliza en lista y detalle, con layout responsive
   heredado del modal y sin cambios de esquema.
 
@@ -31,11 +34,12 @@ Pruebas focales:
 - `OrderDoneReminderDialog.test.tsx`: 2 pruebas de copia, estado deshabilitado
   y callbacks.
 - `OrdersPage.test.tsx`: confirmación, cancelación y mutación `Ahora no` desde
-  el listado.
-- `OrderDetailPage.reminder.test.tsx`: confirmación, cancelación y mutación
-  `Ahora no` desde el detalle.
+  el listado, además de guardado pendiente, bloqueo de cancelación y error
+  reintentable.
+- `OrderDetailPage.reminder.test.tsx`: confirmación, cancelación, mutación
+  `Ahora no` y bloqueo durante el guardado desde el detalle.
 
-El paquete Admin UI quedó en verde con 67 archivos y 337 pruebas. También
+El paquete Admin UI quedó en verde con 68 archivos y 341 pruebas. También
 pasaron formato, lint y typecheck. No se enviaron correos ni se modificaron
 Turso, R2, staging, producción o la web pública.
 

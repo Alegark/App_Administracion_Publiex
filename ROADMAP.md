@@ -429,6 +429,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Pedidos piden confirmación explícita antes de marcar `Hecho`; `Ahora no`
   conserva la mutación existente, `Cancelar` no cambia el pedido y `Enviar
   ahora` permanece deshabilitado mientras no exista delivery transaccional.
+  Durante el guardado el diálogo queda bloqueado y un fallo deja la opción
+  reintentable sin sacar el pedido de `pending`.
   No añade proveedor, endpoint, migración, outbox ni llamada externa. Evidencia:
   `docs/verification/2026-09-02-order-done-reminder-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,

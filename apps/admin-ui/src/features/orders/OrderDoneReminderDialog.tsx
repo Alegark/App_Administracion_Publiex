@@ -38,7 +38,7 @@ export function OrderDoneReminderDialog({
             Cancelar
           </Button>
           <Button variant="secondary" onClick={onNowNo} disabled={saving}>
-            Ahora no
+            {saving ? "Guardando…" : "Ahora no"}
           </Button>
           <Button
             onClick={onSendNow}

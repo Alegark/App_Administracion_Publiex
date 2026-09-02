@@ -157,6 +157,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [editingOrder, setEditingOrder] = useState<string | null>(null);
   const [doneReminderOrder, setDoneReminderOrder] = useState<OrderSummary | null>(null);
+  const [doneReminderSaving, setDoneReminderSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const loadSequence = useRef(0);
@@ -197,7 +198,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
     );
   };
 
-  const handleStatus = async (order: OrderSummary, status: OrderStatus) => {
+  const handleStatus = async (order: OrderSummary, status: OrderStatus): Promise<boolean> => {
     try {
       replaceSummary(await setOrderStatus(order.id, order.revision, status));
       toast(
@@ -206,6 +207,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
           : "Pedido entregado.",
         "success",
       );
+      return true;
     } catch (value) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
@@ -214,6 +216,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
         "warning",
       );
       await load();
+      return false;
     }
   };
 
@@ -227,8 +230,13 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
 
   const confirmDone = () => {
     const order = doneReminderOrder;
-    setDoneReminderOrder(null);
-    if (order) void handleStatus(order, "done");
+    if (!order || doneReminderSaving) return;
+    setDoneReminderSaving(true);
+    void handleStatus(order, "done")
+      .then((success) => {
+        if (success) setDoneReminderOrder(null);
+      })
+      .finally(() => setDoneReminderSaving(false));
   };
 
   const handleCut = async (order: OrderSummary) => {
@@ -309,10 +317,12 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
       <OrderDoneReminderDialog
         open={doneReminderOrder !== null}
         orderLabel={doneReminderOrder?.document_number ?? ""}
-        saving={false}
+        saving={doneReminderSaving}
         onSendNow={() => undefined}
         onNowNo={confirmDone}
-        onCancel={() => setDoneReminderOrder(null)}
+        onCancel={() => {
+          if (!doneReminderSaving) setDoneReminderOrder(null);
+        }}
       />
     </>
   );

@@ -40,7 +40,7 @@ las cinco acciones del menú y sus estados de cierre:
   y `PaymentsPage` conservan los estados de carga/error, validación y guardado
   de sus formularios de destino.
 
-El paquete Admin UI quedó en verde con 68 archivos y 338 pruebas. La prueba de
+El paquete Admin UI quedó en verde con 68 archivos y 341 pruebas. La prueba de
 alta cubre el handoff UI → cliente API con una respuesta controlada; no se
 enviaron formularios contra un Worker remoto ni se modificaron Turso, R2,
 staging, producción o la web pública durante este corte.

@@ -354,8 +354,8 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
     };
   }, [load, loadPayments]);
 
-  const mutate = async (action: () => Promise<Order>, message: string) => {
-    if (!order) return;
+  const mutate = async (action: () => Promise<Order>, message: string): Promise<boolean> => {
+    if (!order) return false;
     setSaving(true);
     try {
       setOrder(await action());
@@ -363,6 +363,7 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
       setReceiptModalOpen(false);
       toast(message, "success");
       onChanged();
+      return true;
     } catch (value) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
@@ -371,6 +372,7 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         "warning",
       );
       await load();
+      return false;
     } finally {
       setSaving(false);
     }
@@ -462,13 +464,17 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         saving={saving}
         onSendNow={() => undefined}
         onNowNo={() => {
-          setDoneReminderOpen(false);
+          if (saving) return;
           void mutate(
             () => setOrderStatus(order.id, order.revision, "done"),
             "Pedido marcado como hecho. Puedes revisar el recordatorio después del plazo configurado.",
-          );
+          ).then((success) => {
+            if (success) setDoneReminderOpen(false);
+          });
         }}
-        onCancel={() => setDoneReminderOpen(false)}
+        onCancel={() => {
+          if (!saving) setDoneReminderOpen(false);
+        }}
       />
       <OrderPaymentModal
         open={paymentModalOpen}
