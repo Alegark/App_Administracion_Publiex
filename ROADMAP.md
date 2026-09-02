@@ -1008,7 +1008,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview/PDF local bajo demanda desde snapshot; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview y descarga PDF bajo demanda desde snapshot comprobados también en smoke autenticado; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; pagos y recibos integrados solo en local F5-B2c/e; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Local: API privada, detalle, listado global sin fixtures, filtros/paginación, registro USD/VES y recibo preview; staging/deploy y smoke siguen pendientes | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | Local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, staging, envío y atribución de respuesta/compra | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
@@ -1063,9 +1063,13 @@ Reglas de cierre transversal:
    F5-B2f-PDF y F5-B2f-PDF-on-demand generan el PDF desde el snapshot sin
    persistir binarios nuevos; el código integrado bloquea el POST histórico con
    `410 DOCUMENT_PERSISTENCE_DISABLED` y conserva `0027`/GET/contenido/DELETE
-   únicamente para artefactos antiguos. El Worker de staging todavía ejecuta
-   la versión anterior, por lo que la promoción y el smoke autenticado del
-   comportamiento bajo demanda quedan pendientes. F5-B2h permite elegir
+   únicamente para artefactos antiguos. El Worker de staging ya fue promovido
+   al commit `431ba718e4dacee3a87c80fc275bafe87a504e45` (versión Wrangler
+   `be2c24d9-be05-43f0-8066-bc8fe9a05691`) sin aplicar migraciones. El smoke
+   autenticado de cotización comprobó preview, descarga bajo demanda, ausencia
+   de controles de persistencia y ausencia de overflow en viewport móvil; no se
+   afirma todavía el smoke remoto de recibo porque staging no tenía pedidos
+   existentes y no se creó un fixture de negocio. F5-B2h permite elegir
    referencias de productos o un archivo autorizado temporal para una segunda
    página del presupuesto, sin persistir media. La selección persistente de
    portada R2 y su reconciliación permanecen separadas.
@@ -1419,6 +1423,15 @@ transitoria y responde `410 DOCUMENT_PERSISTENCE_DISABLED` a nuevas cargas;
 `0027_document_files`, sus filas y la reconciliación se conservan hasta un
 inventario remoto y una purga aprobada. La evidencia local está en
 `docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md`.
+
+**F5-B2f-PDF-on-demand promovido a staging (2026-09-01/02):** el Worker
+`publiex-admin` quedó en el commit `431ba718e4dacee3a87c80fc275bafe87a504e45`,
+versión `be2c24d9-be05-43f0-8066-bc8fe9a05691`, sin migraciones. El smoke
+autenticado comprobó el preview y la descarga de una cotización sintética, la
+ausencia de controles de persistencia y el ajuste móvil; el recibo remoto y la
+llamada directa autenticada al POST `410` siguen pendientes porque staging no
+tenía pedidos y no se creó un fixture adicional. Evidencia en
+`docs/verification/2026-09-01-f5b2f-pdf-on-demand-staging-smoke.md`.
 
 SET-A1 — Configuración funcional quedó cerrado en local. Evidencia:
 `docs/verification/2026-08-27-settings-local.md`. El corte cubre únicamente
