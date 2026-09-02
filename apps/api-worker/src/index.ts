@@ -2181,7 +2181,16 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             );
           }
 
-          throw error;
+          return json(
+            {
+              error: {
+                code: "SERVICE_UNAVAILABLE",
+                message: "No se pudo guardar la configuracion.",
+                request_id: requestId,
+              },
+            },
+            { status: 503 },
+          );
         }
       }
 

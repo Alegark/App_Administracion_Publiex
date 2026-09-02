@@ -1,6 +1,25 @@
 import { SettingsApiError } from "./settings-api";
 import { mutationErrorMessage } from "../../app/mutation-guard";
 
+/**
+ * Settles independent writes in order so a SQLite/Turso database never has to
+ * arbitrate several write transactions opened by the same screen at once.
+ * A rejected operation does not prevent the remaining settings from saving.
+ */
+export async function settleSequentially<const T extends readonly (() => Promise<unknown>)[]>(
+  operations: T,
+): Promise<{ [K in keyof T]: PromiseSettledResult<Awaited<ReturnType<T[K]>>> }> {
+  const results: PromiseSettledResult<unknown>[] = [];
+  for (const operation of operations) {
+    try {
+      results.push({ status: "fulfilled", value: await operation() });
+    } catch (reason) {
+      results.push({ status: "rejected", reason });
+    }
+  }
+  return results as { [K in keyof T]: PromiseSettledResult<Awaited<ReturnType<T[K]>>> };
+}
+
 export function settingsErrorMessage(error: unknown, action: "load" | "save"): string {
   if (action === "save") {
     const offlineMessage = mutationErrorMessage(error, "");

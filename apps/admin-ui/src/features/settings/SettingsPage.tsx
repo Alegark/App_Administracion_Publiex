@@ -32,7 +32,7 @@ import {
   putSetting,
   SETTINGS_KEYS,
 } from "./settings-api";
-import { settingsErrorMessage } from "./settings-state";
+import { settleSequentially, settingsErrorMessage } from "./settings-state";
 import "./settings.css";
 
 const DEFAULT_COMPANY_NAME = "Publiex Maracaibo";
@@ -1012,13 +1012,13 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     setSaving(true);
     setError(undefined);
     setFeedback(undefined);
-    const results = await Promise.allSettled([
-      putCompanyProfile(toCompanyRequest(values)),
-      putDocumentSettings(documentsRequest),
-      putSetting(SETTINGS_KEYS.backupEnabled, String(values.backupEnabled)),
-      putReminderSettings(reminderRequest),
-      putPaymentMethodSettings(paymentSettingsRequest),
-      putExportSettings(exportSettingsRequest),
+    const results = await settleSequentially([
+      () => putCompanyProfile(toCompanyRequest(values)),
+      () => putDocumentSettings(documentsRequest),
+      () => putSetting(SETTINGS_KEYS.backupEnabled, String(values.backupEnabled)),
+      () => putReminderSettings(reminderRequest),
+      () => putPaymentMethodSettings(paymentSettingsRequest),
+      () => putExportSettings(exportSettingsRequest),
     ]);
     const company = results[0]?.status === "fulfilled" ? results[0].value : undefined;
     const documents = results[1]?.status === "fulfilled" ? results[1].value : undefined;

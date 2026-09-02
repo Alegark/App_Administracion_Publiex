@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { SettingsView, type SettingsSequenceForm, type SettingsValues } from "./SettingsPage";
 import { SettingsApiError } from "./settings-api";
-import { settingsErrorMessage } from "./settings-state";
+import { settleSequentially, settingsErrorMessage } from "./settings-state";
 
 const sequences: readonly SettingsSequenceForm[] = [
   { documentType: "quote", prefix: "", nextValue: "1", padding: "5", revision: 1 },
@@ -241,5 +241,29 @@ describe("SettingsView", () => {
     expect(html).toContain("Sesión activa");
     expect(html).toContain("Rol: owner_admin");
     expect(html).toContain("Esta aplicación no guarda contraseñas ni sesiones propias");
+  });
+});
+
+describe("guardado de configuración", () => {
+  it("ejecuta las mutaciones una por una para no competir por la escritura de Turso", async () => {
+    let active = 0;
+    let maximumActive = 0;
+    const operations = Array.from({ length: 6 }, (_, index) => async () => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      active -= 1;
+      return index;
+    });
+
+    const results = await settleSequentially(operations);
+
+    expect(maximumActive).toBe(1);
+    expect(results.map((result) => result.status)).toEqual(
+      Array.from({ length: 6 }, () => "fulfilled"),
+    );
+    expect(results.map((result) => (result.status === "fulfilled" ? result.value : null))).toEqual([
+      0, 1, 2, 3, 4, 5,
+    ]);
   });
 });

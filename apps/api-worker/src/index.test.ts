@@ -558,6 +558,36 @@ describe("control settings (Turso)", () => {
     expect(response.status).toBe(503);
     expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
   });
+
+  it("traduce un error no tipado de una transacción a 503", async () => {
+    const token = await signToken();
+    const failingExecutor: TursoExecutor = {
+      async execute() {
+        throw new Error("error transitorio");
+      },
+      async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+        return callback(failingExecutor);
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+
+    const response = await handler(
+      authorizedRequest("/api/v1/control/settings", token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: "tasa", value: "100.50" }),
+      }),
+      authorizedEnv(),
+    );
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(503);
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
 });
 
 describe("marketing campaigns API", () => {
