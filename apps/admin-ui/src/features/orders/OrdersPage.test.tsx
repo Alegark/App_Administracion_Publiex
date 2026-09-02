@@ -2,12 +2,12 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@publiex/ui";
 import type { OrderSummary } from "@publiex/api-contract";
 
 import { OrderListContent, OrdersPage } from "./OrdersPage";
-import { listOrders } from "./orders-api";
+import { listOrders, setOrderStatus } from "./orders-api";
 import {
   filterOrderSummaries,
   formatOrderMoney,
@@ -17,7 +17,7 @@ import {
 
 vi.mock("./orders-api", async () => {
   const actual = await vi.importActual<typeof import("./orders-api")>("./orders-api");
-  return { ...actual, listOrders: vi.fn() };
+  return { ...actual, listOrders: vi.fn(), setOrderStatus: vi.fn() };
 });
 
 const summary: OrderSummary = {
@@ -55,6 +55,10 @@ const summaries: OrderSummary[] = [
 ];
 
 describe("OrdersPage real list", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    document.body.replaceChildren();
+  });
   it("reactiva la carga después del ciclo StrictMode y conserva el estado final", async () => {
     vi.mocked(listOrders).mockResolvedValue([summary]);
     const container = document.createElement("div");
@@ -135,5 +139,78 @@ describe("OrdersPage real list", () => {
     expect(renderToStaticMarkup(<OrderListContent {...props} orders={[]} />)).toContain(
       "Crear pedido",
     );
+  });
+
+  it("pide confirmación antes de marcar hecho y Ahora no conserva la mutación existente", async () => {
+    vi.mocked(listOrders).mockResolvedValue([summary]);
+    vi.mocked(setOrderStatus).mockResolvedValue(summary as never);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <OrdersPage onNavigate={() => undefined} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const done = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Marcar hecho",
+    );
+    expect(done).not.toBeNull();
+    await act(async () => (done as HTMLButtonElement).click());
+
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
+      "¿Enviar aviso por correo ahora?",
+    );
+    expect(setOrderStatus).not.toHaveBeenCalled();
+    expect(
+      [...container.querySelectorAll('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === "Enviar ahora",
+      ),
+    ).toHaveProperty("disabled", true);
+
+    const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
+      (button) => button.textContent?.trim() === "Ahora no",
+    );
+    expect(nowNo).not.toBeNull();
+    await act(async () => (nowNo as HTMLButtonElement).click());
+    await act(async () => undefined);
+
+    expect(setOrderStatus).toHaveBeenCalledWith("order-1", 1, "done");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    root.unmount();
+  });
+
+  it("permite cancelar el aviso sin cambiar el pedido", async () => {
+    vi.mocked(listOrders).mockResolvedValue([summary]);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <OrdersPage onNavigate={() => undefined} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+    const done = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Marcar hecho",
+    );
+    await act(async () => (done as HTMLButtonElement).click());
+    const cancel = [...container.querySelectorAll('[role="dialog"] button')].find(
+      (button) => button.textContent?.trim() === "Cancelar",
+    );
+    await act(async () => (cancel as HTMLButtonElement).click());
+
+    expect(setOrderStatus).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain("Marcar hecho");
+    root.unmount();
   });
 });

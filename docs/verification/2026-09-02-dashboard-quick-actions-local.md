@@ -46,8 +46,10 @@ pública durante este corte.
 
 La persistencia extremo a extremo de una nueva escritura iniciada desde esos
 formularios y la validación con mayor volumen siguen siendo gates separados.
-El aviso por correo al marcar `Hecho` también sigue fuera de alcance hasta
-definir proveedor, plantilla, remitente y destinatario.
+La confirmación ORD-R1 al marcar `Hecho` ya se muestra desde el listado y el
+detalle; el envío externo, la plantilla, el remitente, el destinatario y el
+recordatorio automático siguen fuera de alcance hasta definirlos y autorizar
+delivery.
 
 ## Rollback
 

@@ -28,6 +28,7 @@ import {
 import { OrderPaymentModal } from "../payments/OrderPaymentModal";
 import { OrderPaymentsSection, type OrderPaymentsState } from "../payments/OrderPaymentsSection";
 import { ReceiptPreview } from "./ReceiptPreview";
+import { OrderDoneReminderDialog } from "./OrderDoneReminderDialog";
 import {
   formatOrderMoney,
   formatOrderPrice,
@@ -294,6 +295,7 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
+  const [doneReminderOpen, setDoneReminderOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -434,12 +436,13 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         order={order}
         onBack={onBack}
         onEdit={onEdit}
-        onStatus={(status) =>
-          void mutate(
-            () => setOrderStatus(order.id, order.revision, status),
-            status === "done" ? "Pedido marcado como hecho." : "Pedido entregado.",
-          )
-        }
+        onStatus={(status) => {
+          if (status === "done") {
+            setDoneReminderOpen(true);
+            return;
+          }
+          void mutate(() => setOrderStatus(order.id, order.revision, status), "Pedido entregado.");
+        }}
         onCut={() =>
           void mutate(
             () => setOrderCutRequested(order.id, order.revision, !order.cut_requested),
@@ -452,6 +455,20 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         onOpenPayment={() => setPaymentModalOpen(true)}
         onReceipt={() => void handleReceipt()}
         receiptLoading={receiptLoading}
+      />
+      <OrderDoneReminderDialog
+        open={doneReminderOpen}
+        orderLabel={order.document_number}
+        saving={saving}
+        onSendNow={() => undefined}
+        onNowNo={() => {
+          setDoneReminderOpen(false);
+          void mutate(
+            () => setOrderStatus(order.id, order.revision, "done"),
+            "Pedido marcado como hecho. Puedes revisar el recordatorio después del plazo configurado.",
+          );
+        }}
+        onCancel={() => setDoneReminderOpen(false)}
       />
       <OrderPaymentModal
         open={paymentModalOpen}

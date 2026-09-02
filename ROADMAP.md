@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -424,6 +424,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
   `docs/verification/2026-09-02-dashboard-query-control-local.md` y
   `docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
+- [x] Corte local ORD-R1 verificado el 2026-09-02: el listado y el detalle de
+  Pedidos piden confirmación explícita antes de marcar `Hecho`; `Ahora no`
+  conserva la mutación existente, `Cancelar` no cambia el pedido y `Enviar
+  ahora` permanece deshabilitado mientras no exista delivery transaccional.
+  No añade proveedor, endpoint, migración, outbox ni llamada externa. Evidencia:
+  `docs/verification/2026-09-02-order-done-reminder-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
@@ -1047,7 +1053,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview y descarga PDF bajo demanda desde snapshot comprobados también en smoke autenticado; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica; ORD-R1 añade confirmación local previa a `Hecho`, con `Enviar ahora` bloqueado hasta autorizar y configurar delivery | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación, resumen MKT-A6 y despacho Gmail MKT-A4d con activación/pausa, presupuesto, reintentos y estado desconocido. Secrets de staging configurados y smoke controlado de un mensaje aceptado; `EMAIL_DELIVERY_ENABLED` quedó apagado después de la prueba. No hay atribución | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
@@ -1125,8 +1131,10 @@ Reglas de cierre transversal:
    fixture sintético, incluyendo CSV, XLSX y PDF bajo demanda en cada categoría.
    F6-A1 ya comprobó localmente los destinos de las acciones rápidas y el
    montaje/cancelación de altas; falta validar las mutaciones persistidas y
-   exportaciones con un conjunto más amplio. Marketing y Página web tienen smoke de lectura;
-   proveedor, publicación, analítica y escrituras permanecen pendientes.
+   exportaciones con un conjunto más amplio. ORD-R1 añadió localmente la
+   confirmación previa al estado `Hecho`, sin activar delivery; el proveedor,
+   publicación, analítica y escrituras permanecen pendientes. Marketing y
+   Página web tienen smoke de lectura.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
    endpoints privados, cliente y UI responsive quedaron verificados en local.
    La pantalla completa cargó en staging y el smoke autenticado de escritura
@@ -1459,6 +1467,13 @@ destino de `Nuevo cliente` para abrir su modal directamente y verificó los
 destinos de las demás acciones sin mutar datos. Evidencia remota en
 `docs/verification/2026-09-02-dashboard-staging-smoke.md` y local en
 `docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
+
+ORD-R1 añadió la confirmación explícita del aviso al marcar un pedido como
+`Hecho` desde el listado y el detalle. `Ahora no` usa la mutación existente y
+`Cancelar` la evita; `Enviar ahora` queda deshabilitado hasta definir y
+autorizar el delivery transaccional. No hay proveedor, endpoint, migración,
+outbox ni llamada externa. Evidencia local en
+`docs/verification/2026-09-02-order-done-reminder-local.md`.
 
 F6-B agregó `GET /api/v1/reports`, contratos estrictos y consultas server-side
 para ventas, productos, clientes y pagos, además del preview conectado sin

@@ -16,6 +16,7 @@ import {
 } from "./orders-data";
 import { OrderDetailPage } from "./OrderDetailPage";
 import { NewOrderPage } from "./NewOrderPage";
+import { OrderDoneReminderDialog } from "./OrderDoneReminderDialog";
 import "./orders.css";
 
 interface OrderListContentProps {
@@ -155,6 +156,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
   const [filter, setFilter] = useState<OrderFilter>("pending");
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [editingOrder, setEditingOrder] = useState<string | null>(null);
+  const [doneReminderOrder, setDoneReminderOrder] = useState<OrderSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const loadSequence = useRef(0);
@@ -198,7 +200,12 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
   const handleStatus = async (order: OrderSummary, status: OrderStatus) => {
     try {
       replaceSummary(await setOrderStatus(order.id, order.revision, status));
-      toast(status === "done" ? "Pedido marcado como hecho." : "Pedido entregado.", "success");
+      toast(
+        status === "done"
+          ? "Pedido marcado como hecho. Puedes revisar el recordatorio después del plazo configurado."
+          : "Pedido entregado.",
+        "success",
+      );
     } catch (value) {
       toast(
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
@@ -208,6 +215,20 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
       );
       await load();
     }
+  };
+
+  const requestStatus = (order: OrderSummary, status: OrderStatus) => {
+    if (status === "done") {
+      setDoneReminderOrder(order);
+      return;
+    }
+    void handleStatus(order, status);
+  };
+
+  const confirmDone = () => {
+    const order = doneReminderOrder;
+    setDoneReminderOrder(null);
+    if (order) void handleStatus(order, "done");
   };
 
   const handleCut = async (order: OrderSummary) => {
@@ -253,36 +274,46 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
   }
 
   return (
-    <div className="page orders-page">
-      <header className="page__header">
-        <div className="page__heading">
-          <h1>Pedidos</h1>
-          <p>Operación y seguimiento de pedidos guardados</p>
-        </div>
-        <div className="page__actions">
-          <Button onClick={() => onNavigate("Nuevo pedido")}>
-            <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> Nuevo pedido
-          </Button>
-        </div>
-      </header>
-      <Tabs
-        tabs={FILTERS}
-        value={filter}
-        onChange={(id) => setFilter(id as OrderFilter)}
-        aria-label="Filtrar pedidos"
+    <>
+      <div className="page orders-page">
+        <header className="page__header">
+          <div className="page__heading">
+            <h1>Pedidos</h1>
+            <p>Operación y seguimiento de pedidos guardados</p>
+          </div>
+          <div className="page__actions">
+            <Button onClick={() => onNavigate("Nuevo pedido")}>
+              <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> Nuevo pedido
+            </Button>
+          </div>
+        </header>
+        <Tabs
+          tabs={FILTERS}
+          value={filter}
+          onChange={(id) => setFilter(id as OrderFilter)}
+          aria-label="Filtrar pedidos"
+        />
+        <OrderListContent
+          orders={orders}
+          filter={filter}
+          loading={loading}
+          error={error}
+          onRetry={() => void load()}
+          onCreate={() => onNavigate("Nuevo pedido")}
+          onSelect={setSelectedOrder}
+          onEdit={setEditingOrder}
+          onStatus={requestStatus}
+          onCut={(order) => void handleCut(order)}
+        />
+      </div>
+      <OrderDoneReminderDialog
+        open={doneReminderOrder !== null}
+        orderLabel={doneReminderOrder?.document_number ?? ""}
+        saving={false}
+        onSendNow={() => undefined}
+        onNowNo={confirmDone}
+        onCancel={() => setDoneReminderOrder(null)}
       />
-      <OrderListContent
-        orders={orders}
-        filter={filter}
-        loading={loading}
-        error={error}
-        onRetry={() => void load()}
-        onCreate={() => onNavigate("Nuevo pedido")}
-        onSelect={setSelectedOrder}
-        onEdit={setEditingOrder}
-        onStatus={(order, status) => void handleStatus(order, status)}
-        onCut={(order) => void handleCut(order)}
-      />
-    </div>
+    </>
   );
 }
