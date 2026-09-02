@@ -411,12 +411,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   el cliente API sin fixtures, conserva estados de carga/error/vacío, reintento
   y moneda USD/VES. El eje mensual conserva una barra por día y marca semanas
   en 1/7/14/21/28 más el último día real del mes, sin duplicar el 28 en febrero.
-  Las escrituras iniciadas desde acciones rápidas y la validación con un
-  conjunto de datos más amplio siguen pendientes; no incluye informes,
-  marketing ni analítica de visitas. Evidencias en
+  Una prueba de integración con SQLite y todas las migraciones compara las
+  métricas contra consultas de control independientes. Las escrituras iniciadas
+  desde acciones rápidas y la validación con un conjunto de datos más amplio
+  siguen pendientes; no incluye informes, marketing ni analítica de visitas.
+  Evidencias en
   `docs/verification/2026-08-26-dashboard-local.md`,
   `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
-  `docs/verification/2026-09-02-dashboard-staging-smoke.md`.
+  `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
+  `docs/verification/2026-09-02-dashboard-query-control-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
