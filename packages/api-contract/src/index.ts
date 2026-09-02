@@ -262,6 +262,9 @@ export {
   isMarketingCampaignResults,
   isMarketingCampaignResultsResponse,
   isMarketingEmailPrepareResponse,
+  isMarketingEmailDispatch,
+  isMarketingEmailDispatchResponse,
+  isArmMarketingEmailDispatchRequest,
   isUpdateMarketingEmailConsentRequest,
   parseMarketingEmailConsentQuery,
   MARKETING_EMAIL_LIMITS,
@@ -271,6 +274,10 @@ export {
   type MarketingEmailConsentStatus,
   type MarketingEmailConsentQuery,
   type MarketingEmailPrepareResponse,
+  type MarketingEmailDispatch,
+  type MarketingEmailDispatchResponse,
+  type MarketingEmailDispatchState,
+  type ArmMarketingEmailDispatchRequest,
   type MarketingCampaignResults,
   type MarketingCampaignResultsResponse,
   type UpdateMarketingEmailConsentRequest,
@@ -382,6 +389,14 @@ export function marketingEmailConsentEndpoint(customerId: string): string {
 
 export function marketingEmailPrepareEndpoint(campaignId: string): string {
   return `${marketingCampaignEndpoint(campaignId)}/prepare-email`;
+}
+
+export function marketingEmailDispatchEndpoint(campaignId: string): string {
+  return `${marketingCampaignEndpoint(campaignId)}/dispatch`;
+}
+
+export function marketingEmailPauseEndpoint(campaignId: string): string {
+  return `${marketingCampaignEndpoint(campaignId)}/pause-email`;
 }
 
 export function marketingCampaignResultsEndpoint(campaignId: string): string {

@@ -5,6 +5,7 @@ import type {
   Customer,
   MarketingCampaignSummary,
   MarketingEmailConsent,
+  MarketingEmailDispatch,
 } from "@publiex/api-contract";
 import { ToastProvider } from "@publiex/ui";
 
@@ -66,6 +67,16 @@ const snapshotConsent: MarketingEmailConsent = {
   source: "admin",
   recorded_at: "2026-08-28T12:00:00.000Z",
   updated_at: "2026-08-28T12:00:00.000Z",
+};
+
+const armedDispatch: MarketingEmailDispatch = {
+  campaign_id: "campaign-1",
+  state: "armed",
+  eligible_count: 4,
+  attempts_used: 0,
+  attempt_limit: 100,
+  updated_at: "2026-08-28T12:00:00.000Z",
+  paused_reason: null,
 };
 
 function renderList(
@@ -170,6 +181,32 @@ describe("MarketingPage UI", () => {
       />,
     );
     expect(withResults).toContain("Ver resultados");
+
+    const withDispatch = renderToString(
+      <MarketingCampaignList
+        status="ready"
+        campaigns={[summary]}
+        onRetry={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onDispatch={vi.fn()}
+        preparedCounts={{ [summary.id]: 4 }}
+      />,
+    );
+    expect(withDispatch).toContain("Activar envío");
+
+    const withPause = renderToString(
+      <MarketingCampaignList
+        status="ready"
+        campaigns={[summary]}
+        onRetry={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onPause={vi.fn()}
+        dispatches={{ [summary.id]: armedDispatch }}
+      />,
+    );
+    expect(withPause).toContain("Pausar envío");
   });
 
   it("renderiza alta y edición con preview, selector accesible y sin envío", () => {

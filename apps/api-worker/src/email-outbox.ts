@@ -8,11 +8,18 @@ import {
   type EmailProvider,
   type EmailProviderResult,
 } from "./email-provider";
-import { isMarketingCampaignResults, type MarketingCampaignResults } from "@publiex/api-contract";
 import {
+  isMarketingCampaignResults,
+  type MarketingCampaignResults,
+  type MarketingEmailDispatch,
+} from "@publiex/api-contract";
+import {
+  emailAttemptWindowStart,
   emailDeliveryEventExpiry,
   emailRetryAt,
+  emailStuckCutoff,
   isEmailSendableConsent,
+  EMAIL_DAILY_ATTEMPT_LIMIT,
   EMAIL_MAX_ATTEMPTS,
 } from "./email-policy";
 import { inTransaction, RecordNotFoundError, systemClock, TursoUnavailableError } from "./turso";
@@ -34,7 +41,7 @@ export interface EmailEnqueueResult {
   readonly skipped_customer_ids: readonly string[];
 }
 
-export type EmailDeliveryStatus = "sent" | "retry_scheduled" | "error";
+export type EmailDeliveryStatus = "sent" | "retry_scheduled" | "error" | "unknown";
 
 export interface EmailDeliveryResult {
   readonly status: EmailDeliveryStatus;
@@ -46,11 +53,25 @@ export interface EmailDeliveryEvent {
   readonly outbox_id: string;
   readonly campaign_id: string;
   readonly recipient_id: string;
-  readonly kind: "accepted" | "temporary_failure" | "permanent_failure";
+  readonly kind: "accepted" | "temporary_failure" | "permanent_failure" | "unknown_outcome";
   readonly provider_message_id: string | null;
   readonly error: string | null;
   readonly occurred_at: string;
   readonly expires_at: string;
+}
+
+export type EmailDispatchState = "armed" | "paused";
+
+export type EmailDispatchRecord = MarketingEmailDispatch;
+
+const UNKNOWN_OUTCOME_MESSAGE = "No se pudo confirmar el resultado del proveedor.";
+const CONFIGURATION_FAILURE_MESSAGE = "La configuración de Gmail requiere atención.";
+
+function logicalOutboxStatus(row: SqlRow): EmailOutboxRecord["status"] {
+  if (String(row.status) === "error" && String(row.terminal_outcome ?? "error") === "unknown") {
+    return "unknown";
+  }
+  return String(row.status) as EmailOutboxRecord["status"];
 }
 
 function requiredText(value: unknown, label: string, maxLength = 200): string {
@@ -98,7 +119,7 @@ function rowToOutbox(row: SqlRow): EmailOutboxRecord {
     recipient_id: String(row.recipient_id),
     provider_id:
       row.provider_id === null || row.provider_id === undefined ? null : String(row.provider_id),
-    status: String(row.status) as EmailOutboxRecord["status"],
+    status: logicalOutboxStatus(row),
     attempt_count: Number(row.attempt_count),
     next_attempt_at:
       row.next_attempt_at === null || row.next_attempt_at === undefined
@@ -121,7 +142,7 @@ function rowToEvent(row: SqlRow): EmailDeliveryEvent {
     outbox_id: String(row.outbox_id),
     campaign_id: String(row.campaign_id),
     recipient_id: String(row.recipient_id),
-    kind: String(row.kind) as EmailDeliveryEvent["kind"],
+    kind: (row.kind_override ?? row.kind) as EmailDeliveryEvent["kind"],
     provider_message_id:
       row.provider_message_id === null || row.provider_message_id === undefined
         ? null
@@ -132,7 +153,23 @@ function rowToEvent(row: SqlRow): EmailDeliveryEvent {
   };
 }
 
+function rowToDispatch(row: SqlRow, attemptsUsed: number): EmailDispatchRecord {
+  return {
+    campaign_id: String(row.campaign_id),
+    state: String(row.state) as EmailDispatchState,
+    eligible_count: Number(row.eligible_count),
+    attempts_used: attemptsUsed,
+    attempt_limit: EMAIL_DAILY_ATTEMPT_LIMIT,
+    updated_at: String(row.updated_at),
+    paused_reason:
+      row.paused_reason === null || row.paused_reason === undefined
+        ? null
+        : String(row.paused_reason),
+  };
+}
+
 function safeProviderError(result: Extract<EmailProviderResult, { outcome: "rejected" }>): string {
+  if (result.kind === "configuration") return CONFIGURATION_FAILURE_MESSAGE;
   return result.kind === "temporary"
     ? "El proveedor de correo informó un fallo temporal."
     : "El proveedor de correo rechazó el mensaje.";
@@ -154,6 +191,39 @@ async function audit(
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [clock.uuid(), actor, entityType, entityId, action, occurredAt, requestId],
   );
+}
+
+async function countAttemptBudget(executor: TursoExecutor, nowIso: string): Promise<number> {
+  const windowStart = emailAttemptWindowStart(nowIso);
+  if (!windowStart) throw new EmailPolicyValidationError("La fecha de envío no es válida.");
+  const result = await executor.execute(
+    `SELECT
+       (SELECT COUNT(*) FROM email_delivery_events WHERE occurred_at >= ?) +
+       (SELECT COUNT(*) FROM email_outbox
+         WHERE status = 'sending' AND updated_at >= ?) AS attempts_used`,
+    [windowStart, windowStart],
+  );
+  return Number(result.rows[0]?.attempts_used ?? 0);
+}
+
+async function countEligibleRecipients(
+  executor: TursoExecutor,
+  campaignId: string,
+): Promise<number> {
+  const result = await executor.execute(
+    `SELECT COUNT(*) AS eligible_count
+       FROM email_outbox eo
+       INNER JOIN email_consents ec ON ec.customer_id = eo.recipient_id
+      WHERE eo.campaign_id = ?
+        AND ec.status = 'subscribed'
+        AND eo.attempt_count < ?
+        AND (
+          eo.status = 'queued' OR
+          (eo.status = 'error' AND (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error'))
+        )`,
+    [campaignId, EMAIL_MAX_ATTEMPTS],
+  );
+  return Number(result.rows[0]?.eligible_count ?? 0);
 }
 
 export class EmailConsentRepository {
@@ -271,6 +341,203 @@ export class EmailOutboxRepository {
     private readonly clock: TursoClock = systemClock,
   ) {}
 
+  async getCampaignDispatch(campaignId: string): Promise<EmailDispatchRecord | null> {
+    const id = requiredText(campaignId, "La campaña");
+    const result = await this.executor.execute(
+      `SELECT campaign_id, state, eligible_count, updated_at, paused_reason
+         FROM email_campaign_dispatches
+        WHERE campaign_id = ?`,
+      [id],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return rowToDispatch(row, await countAttemptBudget(this.executor, this.clock.nowIso()));
+  }
+
+  async armCampaign(
+    campaignId: string,
+    confirmedRecipientCount: number,
+    actor: string,
+    requestId: string,
+    nowIso = this.clock.nowIso(),
+  ): Promise<EmailDispatchRecord> {
+    const id = requiredText(campaignId, "La campaña");
+    if (!Number.isSafeInteger(confirmedRecipientCount) || confirmedRecipientCount < 0) {
+      throw new EmailPolicyValidationError("La cantidad confirmada no es válida.");
+    }
+    const normalizedActor = requiredText(actor, "El actor");
+    const normalizedRequestId = requiredText(requestId, "La solicitud");
+    if (!isIsoDateTime(nowIso))
+      throw new EmailPolicyValidationError("La fecha del despacho no es válida.");
+
+    return inTransaction(this.executor, async (transaction) => {
+      const campaign = await transaction.execute(
+        "SELECT id FROM marketing_campaigns WHERE id = ?",
+        [id],
+      );
+      if (!campaign.rows[0]) throw new RecordNotFoundError();
+      const eligibleCount = await countEligibleRecipients(transaction, id);
+      if (eligibleCount !== confirmedRecipientCount) {
+        throw new EmailPolicyValidationError(
+          "La cantidad de destinatarios suscritos cambió. Revisa la campaña y confirma de nuevo.",
+        );
+      }
+      const existing = await transaction.execute(
+        "SELECT campaign_id FROM email_campaign_dispatches WHERE campaign_id = ?",
+        [id],
+      );
+      const result = existing.rows[0]
+        ? await transaction.execute(
+            `UPDATE email_campaign_dispatches
+                SET state = 'armed', eligible_count = ?, armed_at = ?, paused_at = NULL,
+                    paused_reason = NULL, updated_at = ?, updated_by = ?
+              WHERE campaign_id = ?`,
+            [eligibleCount, nowIso, nowIso, normalizedActor, id],
+          )
+        : await transaction.execute(
+            `INSERT INTO email_campaign_dispatches
+             (campaign_id, state, eligible_count, armed_at, paused_at, paused_reason, updated_at, updated_by)
+             VALUES (?, 'armed', ?, ?, NULL, NULL, ?, ?)`,
+            [id, eligibleCount, nowIso, nowIso, normalizedActor],
+          );
+      if (result.rowsAffected !== 1) throw new TursoUnavailableError();
+      await audit(
+        transaction,
+        this.clock,
+        normalizedActor,
+        "email_campaign_dispatch",
+        id,
+        "arm",
+        normalizedRequestId,
+        nowIso,
+      );
+      const dispatchResult = await transaction.execute(
+        `SELECT campaign_id, state, eligible_count, updated_at, paused_reason
+           FROM email_campaign_dispatches WHERE campaign_id = ?`,
+        [id],
+      );
+      const row = dispatchResult.rows[0];
+      if (!row) throw new TursoUnavailableError();
+      return rowToDispatch(row, await countAttemptBudget(transaction, nowIso));
+    });
+  }
+
+  async pauseCampaign(
+    campaignId: string,
+    reason: string,
+    actor: string,
+    requestId: string,
+    nowIso = this.clock.nowIso(),
+  ): Promise<EmailDispatchRecord> {
+    const id = requiredText(campaignId, "La campaña");
+    const normalizedReason = requiredText(reason, "La razón", 240);
+    const normalizedActor = requiredText(actor, "El actor");
+    const normalizedRequestId = requiredText(requestId, "La solicitud");
+    if (!isIsoDateTime(nowIso))
+      throw new EmailPolicyValidationError("La fecha del despacho no es válida.");
+
+    return inTransaction(this.executor, async (transaction) => {
+      const campaign = await transaction.execute(
+        "SELECT id FROM marketing_campaigns WHERE id = ?",
+        [id],
+      );
+      if (!campaign.rows[0]) throw new RecordNotFoundError();
+      const eligibleCount = await countEligibleRecipients(transaction, id);
+      const existing = await transaction.execute(
+        "SELECT campaign_id FROM email_campaign_dispatches WHERE campaign_id = ?",
+        [id],
+      );
+      const result = existing.rows[0]
+        ? await transaction.execute(
+            `UPDATE email_campaign_dispatches
+                SET state = 'paused', eligible_count = ?, paused_at = ?, paused_reason = ?,
+                    updated_at = ?, updated_by = ?
+              WHERE campaign_id = ?`,
+            [eligibleCount, nowIso, normalizedReason, nowIso, normalizedActor, id],
+          )
+        : await transaction.execute(
+            `INSERT INTO email_campaign_dispatches
+             (campaign_id, state, eligible_count, armed_at, paused_at, paused_reason, updated_at, updated_by)
+             VALUES (?, 'paused', ?, NULL, ?, ?, ?, ?)`,
+            [id, eligibleCount, nowIso, normalizedReason, nowIso, normalizedActor],
+          );
+      if (result.rowsAffected !== 1) throw new TursoUnavailableError();
+      await audit(
+        transaction,
+        this.clock,
+        normalizedActor,
+        "email_campaign_dispatch",
+        id,
+        "pause",
+        normalizedRequestId,
+        nowIso,
+      );
+      const dispatchResult = await transaction.execute(
+        `SELECT campaign_id, state, eligible_count, updated_at, paused_reason
+           FROM email_campaign_dispatches WHERE campaign_id = ?`,
+        [id],
+      );
+      const row = dispatchResult.rows[0];
+      if (!row) throw new TursoUnavailableError();
+      return rowToDispatch(row, await countAttemptBudget(transaction, nowIso));
+    });
+  }
+
+  async recoverStuckSending(
+    actor: string,
+    requestId: string,
+    nowIso = this.clock.nowIso(),
+  ): Promise<number> {
+    const normalizedActor = requiredText(actor, "El actor");
+    const normalizedRequestId = requiredText(requestId, "La solicitud");
+    const cutoff = emailStuckCutoff(nowIso);
+    if (!cutoff || !isIsoDateTime(nowIso))
+      throw new EmailPolicyValidationError("La fecha de recuperación no es válida.");
+    return inTransaction(this.executor, async (transaction) => {
+      const stuck = await transaction.execute(
+        `SELECT eo.id AS id, eo.campaign_id AS campaign_id, eo.recipient_id AS recipient_id,
+                eo.provider_id AS provider_id, eo.status AS status, eo.attempt_count AS attempt_count,
+                eo.next_attempt_at AS next_attempt_at, eo.last_error AS last_error,
+                eo.provider_message_id AS provider_message_id, eo.created_at AS created_at,
+                eo.updated_at AS updated_at, eo.terminal_outcome AS terminal_outcome
+           FROM email_outbox eo
+          WHERE eo.status = 'sending' AND eo.updated_at <= ?
+          ORDER BY eo.updated_at ASC, eo.id ASC`,
+        [cutoff],
+      );
+      for (const row of stuck.rows) {
+        const claimed = rowToOutbox(row);
+        const update = await transaction.execute(
+          `UPDATE email_outbox
+              SET status = 'error', terminal_outcome = 'unknown', next_attempt_at = NULL,
+                  last_error = ?, updated_at = ?
+            WHERE id = ? AND status = 'sending' AND attempt_count = ?`,
+          [UNKNOWN_OUTCOME_MESSAGE, nowIso, claimed.id, claimed.attempt_count],
+        );
+        if (update.rowsAffected !== 1) continue;
+        await this.insertEvent(
+          transaction,
+          claimed,
+          "unknown_outcome",
+          null,
+          UNKNOWN_OUTCOME_MESSAGE,
+          nowIso,
+        );
+        await audit(
+          transaction,
+          this.clock,
+          normalizedActor,
+          "email_outbox",
+          claimed.id,
+          "unknown_outcome",
+          normalizedRequestId,
+          nowIso,
+        );
+      }
+      return stuck.rows.length;
+    });
+  }
+
   async enqueueCampaign(
     campaignId: string,
     actor: string,
@@ -289,6 +556,12 @@ export class EmailOutboxRepository {
         [id],
       );
       if (!campaign.rows[0]) throw new RecordNotFoundError();
+      await transaction.execute(
+        `UPDATE email_campaign_dispatches
+            SET state = 'paused', paused_at = ?, paused_reason = ?, updated_at = ?, updated_by = ?
+          WHERE campaign_id = ? AND state = 'armed'`,
+        [now, "La campaña fue preparada de nuevo.", now, normalizedActor, id],
+      );
       const allRecipients = await transaction.execute(
         `SELECT customer_id FROM campaign_recipients WHERE campaign_id = ? ORDER BY customer_id ASC`,
         [id],
@@ -341,7 +614,8 @@ export class EmailOutboxRepository {
     const normalizedId = requiredText(id, "El envío");
     const result = await this.executor.execute(
       `SELECT id, campaign_id, recipient_id, provider_id, status, attempt_count,
-              next_attempt_at, last_error, provider_message_id, created_at, updated_at
+              next_attempt_at, last_error, provider_message_id, created_at, updated_at,
+              terminal_outcome
        FROM email_outbox WHERE id = ?`,
       [normalizedId],
     );
@@ -363,7 +637,11 @@ export class EmailOutboxRepository {
               COALESCE(SUM(CASE WHEN eo.status = 'queued' THEN 1 ELSE 0 END), 0) AS queued_count,
               COALESCE(SUM(CASE WHEN eo.status = 'sending' THEN 1 ELSE 0 END), 0) AS sending_count,
               COALESCE(SUM(CASE WHEN eo.status = 'sent' THEN 1 ELSE 0 END), 0) AS sent_count,
-              COALESCE(SUM(CASE WHEN eo.status = 'error' THEN 1 ELSE 0 END), 0) AS error_count,
+              COALESCE(SUM(CASE WHEN eo.status = 'error' AND
+                                   (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error')
+                                 THEN 1 ELSE 0 END), 0) AS error_count,
+              COALESCE(SUM(CASE WHEN eo.status = 'error' AND eo.terminal_outcome = 'unknown'
+                                 THEN 1 ELSE 0 END), 0) AS unknown_count,
               COALESCE(SUM(CASE WHEN eo.id IS NULL THEN 1 ELSE 0 END), 0) AS not_queued_count
          FROM campaign_recipients cr
          LEFT JOIN email_outbox eo
@@ -374,8 +652,9 @@ export class EmailOutboxRepository {
     const events = await this.executor.execute(
       `SELECT
           COALESCE(SUM(CASE WHEN kind = 'accepted' THEN 1 ELSE 0 END), 0) AS accepted_event_count,
-          COALESCE(SUM(CASE WHEN kind = 'temporary_failure' THEN 1 ELSE 0 END), 0) AS temporary_failure_event_count,
-          COALESCE(SUM(CASE WHEN kind = 'permanent_failure' THEN 1 ELSE 0 END), 0) AS permanent_failure_event_count
+          COALESCE(SUM(CASE WHEN kind = 'temporary_failure' AND kind_override IS NULL THEN 1 ELSE 0 END), 0) AS temporary_failure_event_count,
+          COALESCE(SUM(CASE WHEN kind = 'permanent_failure' THEN 1 ELSE 0 END), 0) AS permanent_failure_event_count,
+          COALESCE(SUM(CASE WHEN kind_override = 'unknown_outcome' THEN 1 ELSE 0 END), 0) AS unknown_event_count
          FROM email_delivery_events
         WHERE campaign_id = ?`,
       [id],
@@ -399,10 +678,12 @@ export class EmailOutboxRepository {
       sending_count: Number(countRow.sending_count ?? 0),
       sent_count: Number(countRow.sent_count ?? 0),
       error_count: Number(countRow.error_count ?? 0),
+      unknown_count: Number(countRow.unknown_count ?? 0),
       not_queued_count: Number(countRow.not_queued_count ?? 0),
       accepted_event_count: Number(eventRow.accepted_event_count ?? 0),
       temporary_failure_event_count: Number(eventRow.temporary_failure_event_count ?? 0),
       permanent_failure_event_count: Number(eventRow.permanent_failure_event_count ?? 0),
+      unknown_event_count: Number(eventRow.unknown_event_count ?? 0),
       last_activity_at:
         activityRow.last_activity_at === null || activityRow.last_activity_at === undefined
           ? null
@@ -418,7 +699,7 @@ export class EmailOutboxRepository {
     const id = requiredText(outboxId, "El envío");
     const result = await this.executor.execute(
       `SELECT id, outbox_id, campaign_id, recipient_id, kind, provider_message_id,
-              error, occurred_at, expires_at
+              error, occurred_at, expires_at, kind_override
        FROM email_delivery_events WHERE outbox_id = ? ORDER BY occurred_at ASC, id ASC`,
       [id],
     );
@@ -436,15 +717,25 @@ export class EmailOutboxRepository {
     const normalizedRequestId = requiredText(requestId, "La solicitud");
     if (!isIsoDateTime(nowIso))
       throw new EmailPolicyValidationError("La fecha de envío no es válida.");
+    await this.recoverStuckSending(normalizedActor, `${normalizedRequestId}:recover`, nowIso);
     const claimed = await inTransaction(this.executor, async (transaction) => {
+      const attemptsUsed = await countAttemptBudget(transaction, nowIso);
+      if (attemptsUsed >= EMAIL_DAILY_ATTEMPT_LIMIT) return null;
       const result = await transaction.execute(
-        `SELECT id, campaign_id, recipient_id, provider_id, status, attempt_count,
-                next_attempt_at, last_error, provider_message_id, created_at, updated_at
-         FROM email_outbox
-         WHERE attempt_count < ?
-           AND (status = 'queued' OR (status = 'error' AND next_attempt_at IS NOT NULL AND next_attempt_at <= ?))
-         ORDER BY CASE WHEN status = 'queued' THEN 0 ELSE 1 END,
-                  COALESCE(next_attempt_at, created_at) ASC, id ASC
+        `SELECT eo.id AS id, eo.campaign_id AS campaign_id, eo.recipient_id AS recipient_id,
+                eo.provider_id AS provider_id, eo.status AS status, eo.attempt_count AS attempt_count,
+                eo.next_attempt_at AS next_attempt_at, eo.last_error AS last_error,
+                eo.provider_message_id AS provider_message_id, eo.created_at AS created_at,
+                eo.updated_at AS updated_at, eo.terminal_outcome AS terminal_outcome
+         FROM email_outbox eo
+         INNER JOIN email_campaign_dispatches d ON d.campaign_id = eo.campaign_id
+                AND d.state = 'armed'
+         WHERE eo.attempt_count < ?
+           AND (eo.status = 'queued' OR
+                (eo.status = 'error' AND (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error')
+                 AND eo.next_attempt_at IS NOT NULL AND eo.next_attempt_at <= ?))
+         ORDER BY CASE WHEN eo.status = 'queued' THEN 0 ELSE 1 END,
+                  COALESCE(eo.next_attempt_at, eo.created_at) ASC, eo.id ASC
          LIMIT 1`,
         [EMAIL_MAX_ATTEMPTS, nowIso],
       );
@@ -454,7 +745,7 @@ export class EmailOutboxRepository {
       const update = await transaction.execute(
         `UPDATE email_outbox
          SET status = 'sending', provider_id = ?, attempt_count = attempt_count + 1,
-             next_attempt_at = NULL, updated_at = ?
+             next_attempt_at = NULL, terminal_outcome = NULL, updated_at = ?
          WHERE id = ? AND status = ? AND attempt_count = ?`,
         [providerId, nowIso, String(row.id), String(row.status), currentAttempt],
       );
@@ -556,7 +847,7 @@ export class EmailOutboxRepository {
     return inTransaction(this.executor, async (transaction) => {
       const update = await transaction.execute(
         `UPDATE email_outbox
-         SET status = 'sent', next_attempt_at = NULL, last_error = NULL,
+         SET status = 'sent', terminal_outcome = NULL, next_attempt_at = NULL, last_error = NULL,
              provider_message_id = ?, updated_at = ?
          WHERE id = ? AND status = 'sending' AND attempt_count = ?`,
         [providerMessageId, nowIso, claimed.id, claimed.attempt_count],
@@ -604,7 +895,7 @@ export class EmailOutboxRepository {
     return inTransaction(this.executor, async (transaction) => {
       const update = await transaction.execute(
         `UPDATE email_outbox
-         SET status = 'error', next_attempt_at = ?, last_error = ?, updated_at = ?
+         SET status = 'error', terminal_outcome = 'error', next_attempt_at = ?, last_error = ?, updated_at = ?
          WHERE id = ? AND status = 'sending' AND attempt_count = ?`,
         [nextAttemptAt, error, nowIso, claimed.id, claimed.attempt_count],
       );
@@ -623,10 +914,18 @@ export class EmailOutboxRepository {
         actor,
         "email_outbox",
         claimed.id,
-        result.kind === "temporary" ? "retry" : "error",
+        result.kind === "temporary" ? "retry" : result.kind === "configuration" ? "pause" : "error",
         requestId,
         nowIso,
       );
+      if (result.kind === "configuration") {
+        await transaction.execute(
+          `UPDATE email_campaign_dispatches
+              SET state = 'paused', paused_at = ?, paused_reason = ?, updated_at = ?, updated_by = ?
+            WHERE campaign_id = ?`,
+          [nowIso, CONFIGURATION_FAILURE_MESSAGE, nowIso, actor, claimed.campaign_id],
+        );
+      }
       return {
         status: deliveryStatus,
         outbox: {
@@ -648,20 +947,24 @@ export class EmailOutboxRepository {
     error: string | null,
     occurredAt: string,
   ): Promise<void> {
+    const storedKind = kind === "unknown_outcome" ? "temporary_failure" : kind;
+    const kindOverride = kind === "unknown_outcome" ? "unknown_outcome" : null;
     await transaction.execute(
       `INSERT INTO email_delivery_events
-       (id, outbox_id, campaign_id, recipient_id, kind, provider_message_id, error, occurred_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, outbox_id, campaign_id, recipient_id, kind, provider_message_id, error, occurred_at, expires_at,
+        kind_override)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         this.clock.uuid(),
         claimed.id,
         claimed.campaign_id,
         claimed.recipient_id,
-        kind,
+        storedKind,
         providerMessageId,
         error,
         occurredAt,
         emailDeliveryEventExpiry(occurredAt),
+        kindOverride,
       ],
     );
   }

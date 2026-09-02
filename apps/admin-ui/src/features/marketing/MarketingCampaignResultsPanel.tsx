@@ -96,8 +96,8 @@ export function MarketingCampaignResultsPanel({
       ) : results ? (
         <div className="marketing-results" aria-live="polite">
           <p className="marketing-results__intro">
-            Resumen del procesamiento local. Los mensajes todavía no se envían a un proveedor
-            externo.
+            Resumen del procesamiento. “Aceptado por Gmail” significa que el proveedor recibió la
+            solicitud; no confirma entrega ni apertura.
           </p>
           <div className="marketing-results__grid">
             <article>
@@ -121,13 +121,17 @@ export function MarketingCampaignResultsPanel({
               <strong>{countLabel(results.error_count, "con error", "con errores")}</strong>
             </article>
             <article>
+              <span>Resultado desconocido</span>
+              <strong>{countLabel(results.unknown_count ?? 0, "mensaje")}</strong>
+            </article>
+            <article>
               <span>No preparados</span>
               <strong>{countLabel(results.not_queued_count, "destinatario")}</strong>
             </article>
           </div>
           <dl className="marketing-results__events">
             <div>
-              <dt>Aceptados por el adaptador</dt>
+              <dt>Aceptados por Gmail</dt>
               <dd>{countLabel(results.accepted_event_count, "evento", "eventos")}</dd>
             </div>
             <div>
@@ -137,6 +141,10 @@ export function MarketingCampaignResultsPanel({
             <div>
               <dt>Fallos permanentes</dt>
               <dd>{countLabel(results.permanent_failure_event_count, "evento", "eventos")}</dd>
+            </div>
+            <div>
+              <dt>Resultados desconocidos</dt>
+              <dd>{countLabel(results.unknown_event_count ?? 0, "evento", "eventos")}</dd>
             </div>
             <div>
               <dt>Última actividad</dt>

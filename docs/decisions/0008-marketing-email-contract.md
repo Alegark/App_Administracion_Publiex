@@ -1,6 +1,7 @@
 # ADR-0008 — Contrato proveedor-neutral de correo
 
-**Estado:** aceptada para los subcortes locales MKT-A4a, MKT-A4b y MKT-A4c  
+**Estado:** aceptada para los subcortes locales MKT-A4a, MKT-A4b, MKT-A4c y el
+despacho controlado MKT-A4d; el smoke online sigue separado
 **Fecha:** 2026-08-28
 
 ## Contexto
@@ -61,10 +62,10 @@ envío remoto.
 
 ## Decisiones pendientes para online
 
-Antes de activar correo en staging o producción se debe decidir y aprobar por
-separado:
+Antes de activar correo en staging o producción se deben completar los gates
+operativos descritos en `docs/decisions/0016-marketing-gmail-dispatch.md`:
 
-- proveedor real, binding y secretos del Worker;
+- smoke autenticado de staging, rotación de secretos y rollback;
 - proveedor real, binding y secretos del Worker antes de conectar la preparación
   local a un envío;
 - endpoint/UI para enviar campañas, recuperar filas atascadas en `sending` y
@@ -73,5 +74,6 @@ separado:
 - métricas de respuesta/compra y reglas de atribución sin PII innecesaria;
 - smoke controlado en staging y rollback antes de cualquier envío real.
 
-El adaptador real, sus credenciales, R2, staging, producción y la web pública
-siguen fuera de este ADR y requieren su propia aprobación.
+El adaptador Gmail ya está implementado localmente; sus credenciales reales,
+staging, producción y la web pública siguen fuera de este ADR y requieren los
+gates operativos de ADR-0016.

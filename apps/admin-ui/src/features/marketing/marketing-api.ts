@@ -7,11 +7,14 @@ import {
   marketingCampaignResultsEndpoint,
   marketingEmailConsentEndpoint,
   marketingEmailPrepareEndpoint,
+  marketingEmailDispatchEndpoint,
+  marketingEmailPauseEndpoint,
   marketingTemplateEndpoint,
   isMarketingAudienceResponse,
   isMarketingEmailConsentListResponse,
   isMarketingEmailConsentResponse,
   isMarketingEmailPrepareResponse,
+  isMarketingEmailDispatchResponse,
   isMarketingCampaignListResponse,
   isMarketingCampaignResponse,
   isMarketingCampaignResultsResponse,
@@ -22,6 +25,7 @@ import type {
   CreateMarketingCampaignRequest,
   MarketingEmailConsent,
   MarketingEmailPrepareResponse,
+  MarketingEmailDispatch,
   MarketingEmailConsentStatus,
   MarketingAudienceQuery,
   MarketingAudienceResponse,
@@ -330,4 +334,49 @@ export async function prepareMarketingCampaignEmail(
     );
   }
   return body;
+}
+
+export async function dispatchMarketingCampaignEmail(
+  campaignId: string,
+  confirmedRecipientCount: number,
+): Promise<MarketingEmailDispatch> {
+  const response = await fetchMutation(marketingEmailDispatchEndpoint(campaignId), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify({ confirmed_recipient_count: confirmedRecipientCount }),
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isMarketingEmailDispatchResponse(body)) {
+    throw new MarketingEmailRequestError(
+      "No se pudo activar el despacho de correo.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body.dispatch;
+}
+
+export async function pauseMarketingCampaignEmail(
+  campaignId: string,
+): Promise<MarketingEmailDispatch> {
+  const response = await fetchMutation(marketingEmailPauseEndpoint(campaignId), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isMarketingEmailDispatchResponse(body)) {
+    throw new MarketingEmailRequestError(
+      "No se pudo pausar el despacho de correo.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body.dispatch;
 }

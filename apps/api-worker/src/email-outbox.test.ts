@@ -120,6 +120,10 @@ describe("EmailConsentRepository", () => {
 });
 
 describe("EmailOutboxRepository", () => {
+  async function arm(outbox: EmailOutboxRepository, campaignId: string, count = 1) {
+    return outbox.armCampaign(campaignId, count, "owner", "request-arm");
+  }
+
   it("excludes recipients without explicit consent from the queue", async () => {
     const { executor, clock, campaign } = await setup();
     const outbox = new EmailOutboxRepository(executor, clock);
@@ -173,6 +177,8 @@ describe("EmailOutboxRepository", () => {
       accepted_event_count: 0,
       temporary_failure_event_count: 0,
       permanent_failure_event_count: 0,
+      unknown_count: 0,
+      unknown_event_count: 0,
       last_activity_at: null,
     });
 
@@ -184,6 +190,7 @@ describe("EmailOutboxRepository", () => {
       "request-consent",
     );
     await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
     await expect(outbox.getCampaignResults(campaign.id)).resolves.toMatchObject({
       recipient_count: 1,
       queued_count: 1,
@@ -214,6 +221,7 @@ describe("EmailOutboxRepository", () => {
     );
     const outbox = new EmailOutboxRepository(executor, clock);
     await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
 
     const provider = new DeterministicEmailProvider();
     const delivered = await outbox.deliverNext(provider, "owner", "request-send");
@@ -246,6 +254,7 @@ describe("EmailOutboxRepository", () => {
     );
     const outbox = new EmailOutboxRepository(executor, clock);
     await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
     let calls = 0;
     const provider: EmailDeliveryProvider = {
       id: "test-failure",
@@ -288,9 +297,147 @@ describe("EmailOutboxRepository", () => {
     );
     const outbox = new EmailOutboxRepository(executor, clock);
     await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
     await outbox.deliverNext(new DeterministicEmailProvider(), "owner", "request-send");
 
     expect(await outbox.purgeExpired("2026-11-26T11:59:59.000Z")).toBe(0);
     expect(await outbox.purgeExpired("2026-11-26T12:00:00.000Z")).toBe(1);
+  });
+
+  it("requiere confirmar el conteo suscrito y mantiene el despacho pausado hasta armarlo", async () => {
+    const { executor, clock, campaign } = await setup();
+    await new EmailConsentRepository(executor, clock).set(
+      "customer-1",
+      "subscribed",
+      "manual",
+      "owner",
+      "request-consent",
+    );
+    const outbox = new EmailOutboxRepository(executor, clock);
+    await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+
+    await expect(outbox.armCampaign(campaign.id, 0, "owner", "request-arm")).rejects.toThrow(
+      "cantidad",
+    );
+    await expect(
+      outbox.deliverNext(new DeterministicEmailProvider(), "owner", "request-send"),
+    ).resolves.toBeNull();
+
+    await expect(arm(outbox, campaign.id)).resolves.toMatchObject({
+      campaign_id: campaign.id,
+      state: "armed",
+      eligible_count: 1,
+      attempts_used: 0,
+      attempt_limit: 100,
+    });
+    await expect(
+      outbox.pauseCampaign(campaign.id, "Pausa manual", "owner", "request-pause"),
+    ).resolves.toMatchObject({ state: "paused", paused_reason: "Pausa manual" });
+    await expect(
+      outbox.deliverNext(new DeterministicEmailProvider(), "owner", "request-send-2"),
+    ).resolves.toBeNull();
+  });
+
+  it("marca una fila sending atascada como desconocida sin reintentarla", async () => {
+    const { executor, clock, campaign } = await setup();
+    await new EmailConsentRepository(executor, clock).set(
+      "customer-1",
+      "subscribed",
+      "manual",
+      "owner",
+      "request-consent",
+    );
+    const outbox = new EmailOutboxRepository(executor, clock);
+    await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
+    await executor.execute(
+      `UPDATE email_outbox SET status = 'sending', attempt_count = 1,
+       updated_at = ?, provider_id = 'gmail' WHERE campaign_id = ?`,
+      ["2026-08-28T11:40:00.000Z", campaign.id],
+    );
+
+    await expect(
+      outbox.recoverStuckSending("owner", "request-recover", "2026-08-28T12:00:00.000Z"),
+    ).resolves.toBe(1);
+    const rows = await executor.execute("SELECT id FROM email_outbox");
+    const outboxId = String(rows.rows[0]?.id);
+    await expect(outbox.get(outboxId)).resolves.toMatchObject({
+      status: "unknown",
+      next_attempt_at: null,
+      last_error: "No se pudo confirmar el resultado del proveedor.",
+    });
+    await expect(
+      outbox.deliverNext(new DeterministicEmailProvider(), "owner", "request-send"),
+    ).resolves.toBeNull();
+    await expect(outbox.listEvents(outboxId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "unknown_outcome" })]),
+    );
+  });
+
+  it("pausa el despacho cuando Gmail devuelve un fallo de configuración", async () => {
+    const { executor, clock, campaign } = await setup();
+    await new EmailConsentRepository(executor, clock).set(
+      "customer-1",
+      "subscribed",
+      "manual",
+      "owner",
+      "request-consent",
+    );
+    const outbox = new EmailOutboxRepository(executor, clock);
+    await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
+    const provider: EmailDeliveryProvider = {
+      id: "gmail",
+      async send() {
+        return {
+          outcome: "rejected",
+          kind: "configuration",
+          message: "privado",
+        } as const;
+      },
+    };
+
+    await expect(outbox.deliverNext(provider, "owner", "request-send")).resolves.toMatchObject({
+      status: "error",
+      outbox: { last_error: "La configuración de Gmail requiere atención." },
+    });
+    await expect(outbox.getCampaignDispatch(campaign.id)).resolves.toMatchObject({
+      state: "paused",
+      paused_reason: "La configuración de Gmail requiere atención.",
+    });
+  });
+
+  it("no reclama nuevas filas al alcanzar el presupuesto móvil de 24 horas", async () => {
+    const { executor, clock, campaign } = await setup();
+    await new EmailConsentRepository(executor, clock).set(
+      "customer-1",
+      "subscribed",
+      "manual",
+      "owner",
+      "request-consent",
+    );
+    const outbox = new EmailOutboxRepository(executor, clock);
+    await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await arm(outbox, campaign.id);
+    const outboxRows = await executor.execute("SELECT id FROM email_outbox");
+    const outboxId = String(outboxRows.rows[0]?.id);
+    for (let index = 0; index < 100; index += 1) {
+      await executor.execute(
+        `INSERT INTO email_delivery_events
+         (id, outbox_id, campaign_id, recipient_id, kind, provider_message_id, error, occurred_at, expires_at)
+         VALUES (?, ?, ?, ?, 'accepted', NULL, NULL, ?, ?)`,
+        [
+          `budget-${index}`,
+          outboxId,
+          campaign.id,
+          "customer-1",
+          "2026-08-28T11:00:00.000Z",
+          "2026-11-26T11:00:00.000Z",
+        ],
+      );
+    }
+    const provider = new DeterministicEmailProvider();
+    await expect(outbox.deliverNext(provider, "owner", "request-send")).resolves.toBeNull();
+    expect(provider.messages).toHaveLength(0);
   });
 });

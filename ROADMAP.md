@@ -59,6 +59,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y la reconciliación solo atienden artefactos históricos hasta un inventario y
   purga aprobados. Producción sigue sin cambios.
 
+  La rama local añade la migración `0028_email_gmail_dispatch.sql` para el
+  despacho Gmail controlado; staging todavía no la tiene porque aún no se han
+  cargado secrets OAuth ni se ha aprobado un smoke de envío.
+
 - [x] Flujo de implementación actualizado a Codex-only el 2026-08-28: Luna
   `max` es el único modelo que implementa, prueba, revisa y corrige cada corte;
   Sol `medium` queda limitado a planificación y documentación solicitadas de
@@ -1029,7 +1033,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview y descarga PDF bajo demanda desde snapshot comprobados también en smoke autenticado; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
-| Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, envío, atribución y smoke de escritura | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
+| Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación, resumen MKT-A6 y despacho Gmail MKT-A4d con activación/pausa, presupuesto, reintentos y estado desconocido. Falta configurar secrets y ejecutar smoke controlado; no hay atribución | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; CSV/XLSX/PDF se activaron en cada categoría y la consistencia con datos reales de negocio a mayor escala sigue pendiente | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
@@ -1545,7 +1549,13 @@ requieren una aprobación nueva y explícita, además de un smoke controlado.
 MKT-A4c ya cerró localmente el registro privado de consentimiento y la
 preparación idempotente del outbox sin envío; MKT-A5 añadió las plantillas
 reutilizables sin interpolación ni envío y MKT-A6 añadió el resumen local del
-outbox.
+outbox. MKT-A4d añadió localmente el adaptador Gmail por OAuth, el despacho
+explícito con pausa, el límite durable de 100 intentos en 24 horas UTC, el
+reintento acotado, la recuperación de filas atascadas y los resultados
+`unknown_outcome`; `EMAIL_DELIVERY_ENABLED` queda apagado por omisión. La
+configuración OAuth, los secrets de staging y el smoke de un mensaje siguen
+pendientes y no se han ejecutado. Evidencia local:
+`docs/verification/2026-09-02-mkt-a4d-gmail-local.md`.
 
 El subcorte local **MKT-A4a** dejó los contratos internos del Worker para
 `EmailProvider`, mensajes, resultados, consentimiento y metadatos de outbox, con
@@ -1821,10 +1831,14 @@ no activa proveedor ni envía correo. Evidencia:
    nulas hasta R2. Solo local, sin UI pública, R2, staging, producción ni
    migración de datos. Evidencia:
    `docs/verification/2026-08-28-pub-a1-catalog-read-local.md`.
-- [ ] **MKT-A4d — Proveedor y envío controlado online:** proveedor real,
-   binding/secretos por entorno, recuperación de `sending`, rate limiting,
-   observabilidad, smoke autenticado en staging y rollback. Requiere una
-   aprobación nueva y explícita; no iniciar desde local sin esa autorización.
+- [ ] **MKT-A4d — Proveedor y envío controlado online:** Sol medio decidió Gmail
+   API gratuito por OAuth `gmail.send`; el corte local ya incluye el adaptador,
+   activación/pausa idempotente, consentimiento revalidado, presupuesto de 100
+   intentos/24 h UTC, tres intentos con esperas 5/30 min, recuperación de
+   `sending` a `unknown_outcome`, cron `*/5 * * * *`, logs allowlisted y UI de
+   confirmación/resultados. Falta crear/habilitar el proyecto OAuth, cargar
+   secrets separados de staging, ejecutar un smoke autenticado de un solo
+   mensaje y documentar rollback; no se ha desplegado ni enviado correo.
 
 MKT-A1c y el outbox local no envían correos ni calculan atribución comercial.
 Proveedor real, envío, métricas, producción y despliegue quedan fuera hasta

@@ -53,11 +53,34 @@ export interface MarketingCampaignResults {
   readonly accepted_event_count: number;
   readonly temporary_failure_event_count: number;
   readonly permanent_failure_event_count: number;
+  readonly unknown_count?: number;
+  readonly unknown_event_count?: number;
   readonly last_activity_at: string | null;
 }
 
 export interface MarketingCampaignResultsResponse {
   readonly results: MarketingCampaignResults;
+  readonly request_id: string;
+}
+
+export type MarketingEmailDispatchState = "armed" | "paused";
+
+export interface ArmMarketingEmailDispatchRequest {
+  readonly confirmed_recipient_count: number;
+}
+
+export interface MarketingEmailDispatch {
+  readonly campaign_id: string;
+  readonly state: MarketingEmailDispatchState;
+  readonly eligible_count: number;
+  readonly attempts_used: number;
+  readonly attempt_limit: number;
+  readonly updated_at: string;
+  readonly paused_reason: string | null;
+}
+
+export interface MarketingEmailDispatchResponse {
+  readonly dispatch: MarketingEmailDispatch;
   readonly request_id: string;
 }
 
@@ -218,6 +241,7 @@ export function isMarketingCampaignResults(value: unknown): value is MarketingCa
     candidate.temporary_failure_event_count,
     candidate.permanent_failure_event_count,
   ];
+  const optionalCounts = [candidate.unknown_count, candidate.unknown_event_count];
   return (
     hasOnlyKeys(candidate, [
       "campaign_id",
@@ -230,17 +254,68 @@ export function isMarketingCampaignResults(value: unknown): value is MarketingCa
       "accepted_event_count",
       "temporary_failure_event_count",
       "permanent_failure_event_count",
+      "unknown_count",
+      "unknown_event_count",
       "last_activity_at",
     ]) &&
     isNonEmptyString(candidate.campaign_id) &&
     counts.every(isSafeNonNegativeInteger) &&
+    optionalCounts.every((count) => count === undefined || isSafeNonNegativeInteger(count)) &&
     Number(candidate.recipient_count) ===
       Number(candidate.queued_count) +
         Number(candidate.sending_count) +
         Number(candidate.sent_count) +
         Number(candidate.error_count) +
+        Number(candidate.unknown_count ?? 0) +
         Number(candidate.not_queued_count) &&
     (candidate.last_activity_at === null || isIsoDateTime(candidate.last_activity_at))
+  );
+}
+
+export function isArmMarketingEmailDispatchRequest(
+  value: unknown,
+): value is ArmMarketingEmailDispatchRequest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["confirmed_recipient_count"]) &&
+    isSafeNonNegativeInteger(candidate.confirmed_recipient_count)
+  );
+}
+
+export function isMarketingEmailDispatch(value: unknown): value is MarketingEmailDispatch {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, [
+      "campaign_id",
+      "state",
+      "eligible_count",
+      "attempts_used",
+      "attempt_limit",
+      "updated_at",
+      "paused_reason",
+    ]) &&
+    isNonEmptyString(candidate.campaign_id) &&
+    (candidate.state === "armed" || candidate.state === "paused") &&
+    isSafeNonNegativeInteger(candidate.eligible_count) &&
+    isSafeNonNegativeInteger(candidate.attempts_used) &&
+    isSafeNonNegativeInteger(candidate.attempt_limit) &&
+    candidate.attempt_limit > 0 &&
+    isIsoDateTime(candidate.updated_at) &&
+    (candidate.paused_reason === null || isNonEmptyString(candidate.paused_reason, 240))
+  );
+}
+
+export function isMarketingEmailDispatchResponse(
+  value: unknown,
+): value is MarketingEmailDispatchResponse {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["dispatch", "request_id"]) &&
+    isMarketingEmailDispatch(candidate.dispatch) &&
+    isNonEmptyString(candidate.request_id)
   );
 }
 

@@ -314,6 +314,26 @@
   max-height: min(760px, 92vh);
 }
 
+.marketing-dispatch-modal {
+  width: min(540px, 100%);
+}
+
+.marketing-dispatch-confirmation {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.marketing-dispatch-confirmation p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.marketing-dispatch-confirmation strong {
+  color: var(--text-primary);
+}
+
 .marketing-results,
 .marketing-results__status {
   display: grid;
