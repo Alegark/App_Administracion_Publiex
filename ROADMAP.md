@@ -409,9 +409,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
-  fixtures. La exportación se cerró en F6-C; staging y smoke visual autenticado
-  quedan pendientes. Evidencia en
-  `docs/verification/2026-08-26-reports-local.md`.
+  fixtures. La exportación se cerró en F6-C; el smoke autenticado de las cuatro
+  categorías y sus controles CSV/XLSX/PDF pasó en staging el 2026-09-01/02.
+  Evidencia local en `docs/verification/2026-08-26-reports-local.md` y remota en
+  `docs/verification/2026-09-02-reports-export-staging-smoke.md`.
 - [x] Cliente API/UI local integrado para lista, alta, ficha, edición, búsqueda,
   archivo, notas y acción manual de WhatsApp. La corrección final evita publicar
   cargas o guardados de notas obsoletos al cambiar de cliente/pestaña o desmontar.
@@ -1027,7 +1028,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación y resumen de resultados MKT-A6; faltan proveedor real, envío, atribución y smoke de escritura | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
-| Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging en estado vacío, con viewport móvil sin overflow; CSV/XLSX/PDF reales y consistencia con datos persisten como smoke separado | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
+| Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; CSV/XLSX/PDF se activaron en cada categoría y la consistencia con datos reales de negocio a mayor escala sigue pendiente | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
@@ -1092,9 +1093,11 @@ Reglas de cierre transversal:
    página del presupuesto, sin persistir media. La selección persistente de
    portada R2 y su reconciliación permanecen separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
-   quedaron cerrados con contrato, consultas y UI sin fixtures. El dashboard,
-   los previews y controles de Informes cargaron autenticados en staging, pero
-   faltan exports reales con datos y la validación de acciones. Marketing y
+   quedaron cerrados con contrato, consultas y UI sin fixtures. El dashboard
+   cargó autenticado en staging; los cuatro previews y los controles de
+   Informes también pasaron smoke con el fixture sintético, incluyendo CSV,
+   XLSX y PDF bajo demanda en cada categoría. Falta validar acciones del
+   dashboard y exportaciones con un conjunto de datos más amplio. Marketing y
    Página web tienen smoke de lectura; proveedor, publicación, analítica y
    escrituras permanecen pendientes.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
@@ -1423,10 +1426,13 @@ la revisión de sus acciones siguen siendo cortes separados.
 F6-B agregó `GET /api/v1/reports`, contratos estrictos y consultas server-side
 para ventas, productos, clientes y pagos, además del preview conectado sin
 fixtures. F6-C añadió CSV/XLSX reales y salida de impresión para guardar como
-PDF. El smoke autenticado y el despliegue siguen pendientes. Las
+PDF. El smoke autenticado de las cuatro categorías y sus tres controles de
+exportación por categoría quedó verificado en staging el 2026-09-01/02, con
+datos sintéticos y sin persistir PDFs. Las
 evidencias están en `docs/verification/2026-08-26-reports-local.md`,
-`docs/verification/2026-08-27-reports-export-local.md` y
-`docs/verification/2026-08-27-reports-xlsx-local.md`.
+`docs/verification/2026-08-27-reports-export-local.md`,
+`docs/verification/2026-08-27-reports-xlsx-local.md` y
+`docs/verification/2026-09-02-reports-export-staging-smoke.md`.
 
 **F5-B2f-online remoto verificado en staging (2026-09-01):** el contrato, la
   migración `0027`, las rutas del Worker, la persistencia mediada, la lectura
@@ -1438,8 +1444,8 @@ evidencias están en `docs/verification/2026-08-26-reports-local.md`,
   `docs/verification/2026-09-01-f5b2f-online-document-files-staging.md`. La
   reconciliación durable de tombstones de documentos ya está implementada y
   verificada en local; su promoción y smoke remoto, la selección remota de
-  portada, la migración masiva R2 y staging/smoke de Informes permanecen
-  pendientes.
+  portada y la migración masiva R2 permanecen pendientes. El smoke autenticado
+  de Informes ya está documentado por separado.
   F6-C ya cubrió CSV/XLSX reales y salida de impresión para guardar como PDF.
 
 **Ajuste de decisión F5-B2f-PDF-on-demand (2026-09-01):** el smoke anterior
@@ -1519,10 +1525,11 @@ separados. Evidencias:
 `docs/verification/2026-08-28-pub-a1-catalog-read-local.md` y
 `docs/verification/2026-08-28-pub-a2-catalog-ui-local.md`.
 
-**Cortes posteriores a STG-A1:** F4-A2/R2 y F5-B2f-online ya superaron sus
-  smoke autorizados de staging. El siguiente corte técnico puede ser el lote de
-  migración R2, el smoke de Informes o la promoción/smoke remoto del
-  reconciliador durable de documentos, según la aprobación operativa. MKT-A4d es el corte online
+**Cortes posteriores a STG-A1:** F4-A2/R2, F5-B2f-online y el smoke de
+  Informes ya superaron sus comprobaciones autorizadas de staging. El siguiente
+  corte técnico puede ser el lote de migración R2, la promoción/smoke remoto del
+  reconciliador durable de documentos o la validación de acciones del Dashboard,
+  según la aprobación operativa. MKT-A4d es el corte online
 independiente para proveedor y envío controlado. Ninguno se inicia
 automáticamente: lote, proveedor, secretos, envío, staging o producción
 requieren una aprobación nueva y explícita, además de un smoke controlado.
@@ -1595,10 +1602,18 @@ no activa proveedor ni envía correo. Evidencia:
   - [x] **F6-C — Exportación local de Informes:** CSV real con BOM, metadatos,
     KPIs, detalle, monedas y escape seguro para las cuatro categorías; salida
     de impresión preparada para guardar como PDF, estilos `@media print` y
-    XLSX binario con paquete OOXML, descarga y protección contra fórmulas.
-    Staging y smoke autenticado permanecen pendientes. Evidencia:
-    `docs/verification/2026-08-27-reports-export-local.md` y
-    `docs/verification/2026-08-27-reports-xlsx-local.md`.
+  XLSX binario con paquete OOXML, descarga y protección contra fórmulas.
+  El smoke autenticado de staging se documenta en el corte F6-B/C separado.
+  Evidencia:
+  `docs/verification/2026-08-27-reports-export-local.md` y
+  `docs/verification/2026-08-27-reports-xlsx-local.md`.
+- [x] **F6-B/C — Smoke autenticado de Informes y exportes en staging:** las
+  categorías Ventas, Productos, Clientes y Pagos cargaron con el fixture
+  sintético; CSV, XLSX y PDF bajo demanda se activaron en cada preview. Las
+  cuatro pestañas conservaron sus controles en viewport `393×852` sin overflow
+  y sin errores/advertencias del navegador. No se guardan PDFs ni se tocaron
+  datos reales. Evidencia:
+  `docs/verification/2026-09-02-reports-export-staging-smoke.md`.
 - [x] **SET-A1 — Configuración funcional local:** nombre comercial y backup
    conectados al endpoint privado, defaults solo para claves ausentes, estados
    de carga/error/guardado, errores 401/404/409/503, responsive y retiro de
