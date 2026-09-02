@@ -187,11 +187,11 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   temporal con scope aislado ejecutó el cron real y el tail remoto registró
   `scanned=1`, `completed=1`, `failed=0`, `deferred=0`; el lote está acotado a
   25 tombstones y no cruza `MEDIA_BUCKET_SCOPE`. Las pruebas focales cubren
-  orden estable, scopes ajenos, `delete_failed`, ausencia de binding y captura
-  de transporte Turso (6 tests). El fixture y sus idempotencias/auditorías se
-  limpiaron; los 4 tombstones preexistentes permanecen intactos. Una caída de
-  red/servicio Turso no se inyectó porque la configuración disponible no expone
-  un bloqueo seguro de lecturas/escrituras.
+  orden estable, scopes ajenos, `delete_failed`, ausencia de binding y la
+  contención de un transporte Turso no disponible (6 tests). El fixture y sus
+  idempotencias/auditorías se limpiaron; los 4 tombstones preexistentes
+  permanecen intactos. Una caída real de red/servicio Turso no se inyectó porque
+  la configuración disponible no expone un bloqueo seguro de lecturas/escrituras.
 - [x] Complemento local F5-B2f de reconciliación durable de documentos verificado
   el 2026-09-01: `document_files` selecciona tombstones por scope en orden
   estable y lote acotado, reintenta `delete_failed`, conserva el tombstone tras
@@ -653,8 +653,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   smoke autenticado siguen pendientes. Evidencia en
   `docs/verification/2026-08-31-list-alignment-local.md`.
 
-**Siguiente gate propuesto:** cerrar el residuo operativo de F4-A2 solo si se
-necesita una prueba de indisponibilidad de red/servicio Turso y aprobar el
+**Siguiente gate propuesto:** la contención local de transporte Turso ya está
+verificada; solo queda ejecutar una caída real si se exige y aprobar el
 lote/migración de archivos. El selector multipart real, el fallback, el modal
 propio, la compensación/idempotencia y la reconciliación durable con lote
 acotado y filtro de scope ya están verificados en staging. Después se podrá
@@ -1075,9 +1075,10 @@ Reglas de cierre transversal:
    carga/preview de banners, F4-A2d prueba la compensación/idempotencia con
    fallos controlados y F4-A2e cubre reemplazo/retirada coordinados con
    limpieza posterior al commit. El reconciliador programado se verificó con
-   cron real, lote acotado y aislamiento por scope. Sigue pendiente, si se
-   exige, una indisponibilidad de red/servicio Turso reproducible, además del
-   lote/migración y la política pública.
+   cron real, lote acotado y aislamiento por scope. La contención local de un
+   transporte Turso no disponible está cubierta por pruebas; una caída real,
+   si se exige, además del lote/migración y la política pública, permanece fuera
+   del gate ejecutado.
 5. **F5, operación comercial:** Cotizaciones, Pedidos y su conversión están
    verificados en staging; pagos y recibos están cerrados localmente en F5-B2a/e.
    F5-B2f-PDF y F5-B2f-PDF-on-demand generan el PDF desde el snapshot sin
@@ -1355,9 +1356,10 @@ migraciones, deploys ni operaciones de R2.
 **Estado:** ejecutado y verificado en staging el 2026-09-01: el bundle quedó
 promovido, el selector multipart real confirmó carga y preview, y los fixtures
 acreditaron fallback, diálogo propio, compensación/idempotencia y reconciliación
-durable con lote acotado y scope aislado. El gate padre sigue abierto solo para
-una indisponibilidad de red/servicio Turso reproducible, lote/migración masiva y
-política pública de imágenes.
+durable con lote acotado y scope aislado. La contención local de un transporte
+Turso no disponible está cubierta por pruebas; el gate padre sigue abierto para
+una caída real solo si se exige, el lote/migración masiva y la política pública
+de imágenes.
 Evidencia del subcorte:
 `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`.
 
@@ -1708,10 +1710,10 @@ no activa proveedor ni envía correo. Evidencia:
   errores; el cron real produjo `scanned=1, completed=1`. F4-A2c cubre la
   primera imagen y preview privado de banners localmente, F4-A2d cubre
   compensación e idempotencia bajo fallo controlado local y F4-A2e cubre el
-  reemplazo/retirada coordinados con limpieza posterior al commit. F4-A2 sigue
-  abierto únicamente para una indisponibilidad de red/servicio Turso
-  reproducible, lote/migración y política pública; no se marca todo como
-  operativo hasta aprobar esos gates.
+  reemplazo/retirada coordinados con limpieza posterior al commit. La
+  contención local de transporte Turso está cubierta por pruebas; F4-A2 sigue
+  abierto para una caída real solo si se exige, el lote/migración y la política
+  pública. No se marca todo como operativo hasta aprobar esos gates.
   Evidencias:
   `docs/verification/2026-08-29-f4a2-product-upload-ui-local.md`,
   `docs/verification/2026-08-30-f4a2-r2-binding-dry-run.md` y
