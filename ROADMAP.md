@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -46,7 +46,7 @@
 ## Estado vigente y siguiente corte
 
 Separar siempre **local** de **staging**: la rama de integración contiene los
-  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-A1, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
+  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
   migraciones `0001`–`0028` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
@@ -1136,8 +1136,11 @@ Reglas de cierre transversal:
    los cuatro previews y controles de Informes también pasaron smoke con el
    fixture sintético, incluyendo CSV, XLSX y PDF bajo demanda en cada categoría.
    F6-A1 ya comprobó localmente los destinos de las acciones rápidas y el
-   montaje/cancelación de altas; falta validar las mutaciones persistidas y
-   exportaciones con un conjunto más amplio. ORD-R1 añadió localmente la
+   montaje/cancelación de altas. F6-A2 recorre localmente el alta de cliente
+   desde el contrato HTTP del Worker hasta SQLite efímera, comprueba el reintento
+   idempotente, la recarga y el agregado de clientes inactivos del Dashboard;
+   el smoke remoto y la validación con un conjunto más amplio siguen pendientes.
+   ORD-R1 añadió localmente la
    confirmación previa al estado `Hecho`, sin activar delivery; el proveedor,
    publicación, analítica y escrituras permanecen pendientes. Marketing y
    Página web tienen smoke de lectura.
@@ -1660,12 +1663,16 @@ no activa proveedor ni envía correo. Evidencia:
    el último día del mes. El smoke autenticado de métricas, actividad, moneda,
    navegación y móvil pasó en staging. F6-A1 verificó localmente las acciones
    rápidas y su montaje de formularios/modales; la alta de `Nuevo cliente` ya
-   tiene cobertura del handoff al cliente API y recarga, pero las mutaciones
-   persistidas iniciadas desde ellas quedan fuera de este corte. Evidencias:
+   tiene cobertura del handoff al cliente API y recarga. F6-A2 añade la
+   persistencia local del alta mediante el Worker y SQLite efímera, un reintento
+   idempotente, una recarga en un handler nuevo y la actualización de la
+   atención de clientes inactivos. El smoke remoto y la validación con un
+   conjunto de datos más amplio siguen pendientes. Evidencias:
    `docs/verification/2026-08-26-dashboard-local.md`,
    `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
-   `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
-   `docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
+   `docs/verification/2026-09-02-dashboard-staging-smoke.md`,
+   `docs/verification/2026-09-02-dashboard-quick-actions-local.md` y
+   `docs/verification/2026-09-02-f6-a2-dashboard-action-persistence-local.md`.
  - [x] **F6-B — Informes local:** contrato y validadores estrictos, consultas
     server-side de ventas/productos/clientes/pagos, filtros de período/categoría,
     comparaciones mensuales, métricas monetarias en enteros, cliente API y

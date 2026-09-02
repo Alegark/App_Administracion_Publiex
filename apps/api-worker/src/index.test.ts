@@ -2099,6 +2099,127 @@ describe("customer routes (Turso)", () => {
   });
 });
 
+describe("F6-A2 — persistencia local de la acción rápida de clientes", () => {
+  it("recorre alta, reintento idempotente, recarga y atención del dashboard", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+
+    let uuidSequence = 0;
+    const clock = {
+      nowIso: () => "2026-08-26T12:00:00.000Z",
+      uuid: () => `f6-a2-${String(++uuidSequence).padStart(4, "0")}`,
+    };
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor, clock },
+    });
+
+    function request(url: string, init: RequestInit = {}) {
+      const headers = new Headers(init.headers);
+      headers.set("cf-access-jwt-assertion", token);
+      return new Request(`https://publiex.test${url}`, { ...init, headers });
+    }
+
+    const input = {
+      type: "persona" as const,
+      name: "Ana F6-A2",
+      phone: "+584141234567",
+      whatsapp_available: true,
+      email: "ana.f6-a2@example.test",
+    };
+    const idempotencyKey = "f6a2f6a2-f6a2-4f6a-8f6a-f6a2f6a2f6a2";
+    const create = await handler(
+      request("/api/v1/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(create.status).toBe(201);
+    const createdBody = (await create.json()) as { customer: { id: string; name: string } };
+    expect(createdBody.customer).toMatchObject({ name: input.name });
+
+    const replay = await handler(
+      request("/api/v1/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    const replayBody = (await replay.json()) as { customer: { id: string } };
+    expect(replayBody.customer.id).toBe(createdBody.customer.id);
+
+    const reloadedHandler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor, clock },
+    });
+    const list = await reloadedHandler(
+      request("/api/v1/customers?q=Ana%20F6-A2&limit=50&offset=0"),
+      authorizedEnv(),
+    );
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as {
+      total: number;
+      customers: Array<{ id: string; name: string }>;
+    };
+    expect(listBody.total).toBe(1);
+    expect(listBody.customers).toEqual([
+      expect.objectContaining({
+        id: createdBody.customer.id,
+        name: input.name,
+      }),
+    ]);
+
+    const detail = await reloadedHandler(
+      request(`/api/v1/customers/${createdBody.customer.id}`),
+      authorizedEnv(),
+    );
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      customer: { id: createdBody.customer.id, email: input.email },
+    });
+
+    const persisted = await executor.execute(
+      "SELECT COUNT(*) AS count FROM customers WHERE id = ? AND deleted_at IS NULL",
+      [createdBody.customer.id],
+    );
+    expect(Number(persisted.rows[0]?.count)).toBe(1);
+
+    const dashboard = await reloadedHandler(
+      request("/api/v1/dashboard?month=2026-08"),
+      authorizedEnv(),
+    );
+    expect(dashboard.status).toBe(200);
+    const dashboardBody = (await dashboard.json()) as {
+      attention: Array<{ key: string; count: number }>;
+      opportunities: Array<{ key: string; count: number }>;
+    };
+    expect(dashboardBody.attention).toContainEqual({
+      key: "inactive-customers",
+      count: 1,
+      action: "Ver",
+      target: "Clientes",
+    });
+    expect(dashboardBody.opportunities).toContainEqual({
+      key: "inactive-customers",
+      count: 1,
+      target: "Clientes",
+    });
+  });
+});
+
 describe("product routes (Turso)", () => {
   async function setup() {
     const executor = sqliteExecutor();
