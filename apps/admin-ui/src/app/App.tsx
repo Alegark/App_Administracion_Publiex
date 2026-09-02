@@ -19,6 +19,10 @@ import { Drawer, ServiceStatusIndicator } from "@publiex/ui";
 
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { CustomersPage } from "../features/customers/CustomersPage";
+import {
+  resolveCustomerNavigation,
+  type CustomerNavigationIntent,
+} from "../features/customers/customer-navigation";
 import { MarketingPage } from "../features/marketing/MarketingPage";
 import { NewOrderPage } from "../features/orders/NewOrderPage";
 import { OrdersPage } from "../features/orders/OrdersPage";
@@ -108,6 +112,7 @@ function AdminApp() {
     typeof window === "undefined" ? "Dashboard" : adminModuleFromPath(window.location.pathname),
   );
   const [productIntent, setProductIntent] = useState<ProductNavigationIntent | null>(null);
+  const [customerIntent, setCustomerIntent] = useState<CustomerNavigationIntent | null>(null);
   const [recordIntent, setRecordIntent] = useState<RecordNavigationIntent | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const { currency, setCurrency } = useCurrency();
@@ -119,6 +124,7 @@ function AdminApp() {
       const next = adminModuleFromPath(window.location.pathname);
       setActive(next);
       setProductIntent(null);
+      setCustomerIntent(null);
       setRecordIntent(null);
       setMoreOpen(false);
     };
@@ -135,9 +141,11 @@ function AdminApp() {
 
   const navigate = (module: string) => {
     const target = resolveProductNavigation(module);
-    updatePath(target.module);
-    setActive(target.module);
+    const customerTarget = resolveCustomerNavigation(target.module);
+    updatePath(customerTarget.module);
+    setActive(customerTarget.module);
     setProductIntent(target.intent);
+    setCustomerIntent(customerTarget.intent);
     setRecordIntent(null);
     setMoreOpen(false);
   };
@@ -147,11 +155,13 @@ function AdminApp() {
     updatePath(target.module);
     setActive(target.module);
     setProductIntent(target.intent);
+    setCustomerIntent(null);
     setRecordIntent(isSearchModule(target.module) ? { module: target.module, id } : null);
     setMoreOpen(false);
   };
 
   const consumeProductIntent = useCallback(() => setProductIntent(null), []);
+  const consumeCustomerIntent = useCallback(() => setCustomerIntent(null), []);
 
   const goHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -253,7 +263,9 @@ function AdminApp() {
           ) : active === "Clientes" ? (
             <CustomersPage
               onNavigate={navigate}
+              initialIntent={customerIntent}
               initialCustomerId={recordIntent?.module === "Clientes" ? recordIntent.id : null}
+              onIntentConsumed={consumeCustomerIntent}
             />
           ) : active === "Productos" ? (
             <ProductsPage

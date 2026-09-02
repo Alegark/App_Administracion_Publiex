@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardResponse } from "@publiex/api-contract";
 
@@ -40,6 +43,10 @@ const dashboard: DashboardResponse = {
 };
 
 describe("DashboardView", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   it("renderiza métricas monetarias, atención y pedidos desde el contrato", () => {
     const html = renderToStaticMarkup(
       <CurrencyProvider>
@@ -110,5 +117,38 @@ describe("DashboardView", () => {
 
     expect(html).toContain("Ver pedido");
     expect(html).not.toContain("Marcar hecho");
+  });
+
+  it("envía cada acción rápida a su destino sin ejecutar mutaciones", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const onNavigate = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <CurrencyProvider>
+          <DashboardView dashboard={dashboard} onNavigate={onNavigate} />
+        </CurrencyProvider>,
+      );
+    });
+
+    const buttonByLabel = (label: string) =>
+      [...container.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === label,
+      );
+
+    await act(async () => buttonByLabel("Nuevo pedido")?.click());
+    await act(async () => buttonByLabel("Nueva cotización")?.click());
+    await act(async () => buttonByLabel("Ver clientes")?.click());
+    await act(async () => buttonByLabel("Ver pedido")?.click());
+
+    expect(onNavigate.mock.calls).toEqual([
+      ["Nuevo pedido"],
+      ["Nueva cotizacion"],
+      ["Clientes"],
+      ["Pedidos"],
+    ]);
+    root.unmount();
   });
 });

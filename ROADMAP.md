@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -46,7 +46,7 @@
 ## Estado vigente y siguiente corte
 
 Separar siempre **local** de **staging**: la rama de integración contiene los
-  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
+  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-A1, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
   migraciones `0001`–`0028` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
@@ -412,14 +412,18 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y moneda USD/VES. El eje mensual conserva una barra por día y marca semanas
   en 1/7/14/21/28 más el último día real del mes, sin duplicar el 28 en febrero.
   Una prueba de integración con SQLite y todas las migraciones compara las
-  métricas contra consultas de control independientes. Las escrituras iniciadas
-  desde acciones rápidas y la validación con un conjunto de datos más amplio
-  siguen pendientes; no incluye informes, marketing ni analítica de visitas.
+  métricas contra consultas de control independientes. F6-A1 verifica los
+  destinos de las acciones rápidas, incluido el intent de alta directa de
+  cliente, y conserva carga/error/cancelación en los formularios existentes;
+  la persistencia extremo a extremo de esas escrituras y la validación con un
+  conjunto de datos más amplio siguen pendientes. No incluye informes,
+  marketing ni analítica de visitas.
   Evidencias en
   `docs/verification/2026-08-26-dashboard-local.md`,
   `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
   `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
-  `docs/verification/2026-09-02-dashboard-query-control-local.md`.
+  `docs/verification/2026-09-02-dashboard-query-control-local.md` y
+  `docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
 - [x] Corte local F6-B Informes verificado el 2026-08-26: contrato estricto,
   filtros, consultas server-side de ventas/productos/clientes/pagos, agregación
   de clientes sin duplicar líneas, ruta privada y preview responsive sin
@@ -1119,8 +1123,9 @@ Reglas de cierre transversal:
    pasó smoke autenticado de métricas, actividad, moneda, navegación y móvil;
    los cuatro previews y controles de Informes también pasaron smoke con el
    fixture sintético, incluyendo CSV, XLSX y PDF bajo demanda en cada categoría.
-   Falta validar acciones del Dashboard que escriben datos y exportaciones con
-   un conjunto más amplio. Marketing y Página web tienen smoke de lectura;
+   F6-A1 ya comprobó localmente los destinos de las acciones rápidas y el
+   montaje/cancelación de altas; falta validar las mutaciones persistidas y
+   exportaciones con un conjunto más amplio. Marketing y Página web tienen smoke de lectura;
    proveedor, publicación, analítica y escrituras permanecen pendientes.
 7. **SET-A2, empresa y documentos:** contrato, migración `0019`, repositorios,
    endpoints privados, cliente y UI responsive quedaron verificados en local.
@@ -1449,8 +1454,11 @@ sin fixtures; su evidencia está en
 `docs/verification/2026-08-26-dashboard-local.md`. El eje semanal está
 verificado localmente. El smoke autenticado de la versión actual en staging
 comprobó métricas, actividad, moneda, navegación y viewport móvil; la revisión
-de acciones que escriben datos queda como corte separado. Evidencia remota en
-`docs/verification/2026-09-02-dashboard-staging-smoke.md`.
+de acciones que escriben datos queda como corte separado. F6-A1 corrigió el
+destino de `Nuevo cliente` para abrir su modal directamente y verificó los
+destinos de las demás acciones sin mutar datos. Evidencia remota en
+`docs/verification/2026-09-02-dashboard-staging-smoke.md` y local en
+`docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
 
 F6-B agregó `GET /api/v1/reports`, contratos estrictos y consultas server-side
 para ventas, productos, clientes y pagos, además del preview conectado sin
@@ -1629,11 +1637,13 @@ no activa proveedor ni envía correo. Evidencia:
    cliente API tipado y UI sin fixtures con estados de carga/error/vacío,
    reintento y formato USD/VES. El eje X diario usa marcas semanales y conserva
    el último día del mes. El smoke autenticado de métricas, actividad, moneda,
-   navegación y móvil pasó en staging; las acciones que escriben datos quedan
-   fuera de este corte. Evidencias:
+   navegación y móvil pasó en staging. F6-A1 verificó localmente las acciones
+  rápidas y su montaje de formularios/modales; las mutaciones persistidas
+  iniciadas desde ellas quedan fuera de este corte. Evidencias:
    `docs/verification/2026-08-26-dashboard-local.md`,
    `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
-   `docs/verification/2026-09-02-dashboard-staging-smoke.md`.
+   `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
+   `docs/verification/2026-09-02-dashboard-quick-actions-local.md`.
  - [x] **F6-B — Informes local:** contrato y validadores estrictos, consultas
     server-side de ventas/productos/clientes/pagos, filtros de período/categoría,
     comparaciones mensuales, métricas monetarias en enteros, cliente API y

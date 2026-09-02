@@ -11,7 +11,7 @@ interface QuickMenuProps {
 const QUICK_ACTIONS: Array<{ module: string; label: string; icon: LucideIcon }> = [
   { module: "Nuevo pedido", label: "Nuevo pedido", icon: Package },
   { module: "Pagos", label: "Registrar pago", icon: CreditCard },
-  { module: "Clientes", label: "Nuevo cliente", icon: UserPlus },
+  { module: "Nuevo cliente", label: "Nuevo cliente", icon: UserPlus },
   { module: "Nueva cotizacion", label: "Nueva cotización", icon: FileText },
   { module: "Nuevo producto", label: "Nuevo producto", icon: Boxes },
 ];

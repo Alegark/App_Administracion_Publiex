@@ -8,6 +8,7 @@ import { CurrencyContext } from "../../app/currency-utils";
 import { getCustomer } from "./customers-api";
 import { CustomerDetailPage } from "./CustomerDetailPage";
 import { CustomerFormModal } from "./CustomerFormModal";
+import type { CustomerNavigationIntent } from "./customer-navigation";
 import { createCustomerDetailCoordinator, type CustomerDetailState } from "./customer-contact";
 import {
   countCustomerAdvancedFilters,
@@ -33,7 +34,9 @@ type CustomerFilter = "todos" | "saldo" | "inactivos";
 
 interface CustomersPageProps {
   onNavigate: (module: string) => void;
+  readonly initialIntent?: CustomerNavigationIntent | null;
   readonly initialCustomerId?: string | null;
+  readonly onIntentConsumed?: () => void;
 }
 
 const FILTERS = [
@@ -166,7 +169,12 @@ export function CustomersListPanel({
   );
 }
 
-export function CustomersPage({ onNavigate, initialCustomerId = null }: CustomersPageProps) {
+export function CustomersPage({
+  onNavigate,
+  initialIntent = null,
+  initialCustomerId = null,
+  onIntentConsumed,
+}: CustomersPageProps) {
   const [filter, setFilter] = useState<CustomerFilter>("todos");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedDraft, setAdvancedDraft] = useState<CustomerAdvancedFilterDraft>(
@@ -206,6 +214,14 @@ export function CustomersPage({ onNavigate, initialCustomerId = null }: Customer
       searchController.current?.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    if (initialIntent !== "create-customer") return;
+    setSelectedId(null);
+    setDetailState({ status: "idle" });
+    setCreateOpen(true);
+    onIntentConsumed?.();
+  }, [initialIntent, onIntentConsumed]);
 
   useEffect(() => {
     if (!initialCustomerId) return;
