@@ -34,18 +34,22 @@ las cinco acciones del menú y sus estados de cierre:
   navegación ordinaria.
 - `CustomersPage.intent.test.tsx`: modal de alta, consumo del intent y
   cancelación.
+- `CustomersPage.create-intent.test.tsx`: envío del payload real de alta a
+  `createCustomer`, cierre del modal y recarga posterior de la lista.
 - Las pruebas existentes de `NewOrderPage`, `QuoteEditorPage`, `ProductsPage`
   y `PaymentsPage` conservan los estados de carga/error, validación y guardado
   de sus formularios de destino.
 
-El paquete Admin UI quedó en verde con 65 archivos y 332 pruebas. No se
-enviaron formularios ni se modificaron Turso, R2, staging, producción o la web
-pública durante este corte.
+El paquete Admin UI quedó en verde con 68 archivos y 338 pruebas. La prueba de
+alta cubre el handoff UI → cliente API con una respuesta controlada; no se
+enviaron formularios contra un Worker remoto ni se modificaron Turso, R2,
+staging, producción o la web pública durante este corte.
 
 ## Límite del corte
 
-La persistencia extremo a extremo de una nueva escritura iniciada desde esos
-formularios y la validación con mayor volumen siguen siendo gates separados.
+La persistencia extremo a extremo UI → Worker → Turso de una nueva escritura
+iniciada desde esos formularios, la recarga contra datos persistidos y la
+validación con mayor volumen siguen siendo gates separados.
 La confirmación ORD-R1 al marcar `Hecho` ya se muestra desde el listado y el
 detalle; el envío externo, la plantilla, el remitente, el destinatario y el
 recordatorio automático siguen fuera de alcance hasta definirlos y autorizar

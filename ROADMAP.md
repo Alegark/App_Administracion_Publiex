@@ -415,8 +415,9 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   métricas contra consultas de control independientes. F6-A1 verifica los
   destinos de las acciones rápidas, incluido el intent de alta directa de
   cliente, y conserva carga/error/cancelación en los formularios existentes;
-  la persistencia extremo a extremo de esas escrituras y la validación con un
-  conjunto de datos más amplio siguen pendientes. No incluye informes,
+  una prueba adicional cubre el payload de alta y la recarga posterior a través
+  del cliente API. La persistencia extremo a extremo de esas escrituras y la
+  validación con un conjunto de datos más amplio siguen pendientes. No incluye informes,
   marketing ni analítica de visitas.
   Evidencias en
   `docs/verification/2026-08-26-dashboard-local.md`,
@@ -1653,8 +1654,9 @@ no activa proveedor ni envía correo. Evidencia:
    reintento y formato USD/VES. El eje X diario usa marcas semanales y conserva
    el último día del mes. El smoke autenticado de métricas, actividad, moneda,
    navegación y móvil pasó en staging. F6-A1 verificó localmente las acciones
-  rápidas y su montaje de formularios/modales; las mutaciones persistidas
-  iniciadas desde ellas quedan fuera de este corte. Evidencias:
+   rápidas y su montaje de formularios/modales; la alta de `Nuevo cliente` ya
+   tiene cobertura del handoff al cliente API y recarga, pero las mutaciones
+   persistidas iniciadas desde ellas quedan fuera de este corte. Evidencias:
    `docs/verification/2026-08-26-dashboard-local.md`,
    `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
    `docs/verification/2026-09-02-dashboard-staging-smoke.md` y
