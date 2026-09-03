@@ -104,7 +104,9 @@ export function Select({
   const selectedValue = controlledValue ?? uncontrolledValue;
   const selectedIndex = options.findIndex((option) => option.value === selectedValue);
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : undefined;
-  const describedBy = nativeProps["aria-describedby"];
+  const messageId = error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined;
+  const describedBy =
+    [nativeProps["aria-describedby"], messageId].filter(Boolean).join(" ") || undefined;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -245,6 +247,7 @@ export function Select({
                 role="option"
                 aria-selected={option.value === selectedValue}
                 aria-disabled={option.disabled ? true : undefined}
+                tabIndex={-1}
                 className={`publiex-select__option ${index === activeIndex ? "publiex-select__option--active" : ""} ${option.value === selectedValue ? "publiex-select__option--selected" : ""}`.trim()}
                 disabled={option.disabled}
                 onMouseEnter={() => setActiveIndex(index)}
@@ -273,9 +276,13 @@ export function Select({
         {children}
       </select>
       {error ? (
-        <p className="publiex-field__message publiex-field__message--error">{error}</p>
+        <p id={messageId} className="publiex-field__message publiex-field__message--error">
+          {error}
+        </p>
       ) : hint ? (
-        <p className="publiex-field__message">{hint}</p>
+        <p id={messageId} className="publiex-field__message">
+          {hint}
+        </p>
       ) : null}
     </div>
   );

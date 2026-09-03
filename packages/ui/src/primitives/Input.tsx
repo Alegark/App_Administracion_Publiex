@@ -12,7 +12,11 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 export function Input({ className = "", label, hint, error, id, ...props }: InputProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
-  const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
+  const describedBy =
+    [props["aria-describedby"], error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const ariaInvalid = error ? true : props["aria-invalid"];
 
   return (
     <div className={`publiex-field ${className}`.trim()}>
@@ -22,11 +26,11 @@ export function Input({ className = "", label, hint, error, id, ...props }: Inpu
         </label>
       ) : null}
       <input
+        {...props}
         id={inputId}
         className={`publiex-input ${error ? "publiex-input--error" : ""}`.trim()}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={ariaInvalid}
         aria-describedby={describedBy}
-        {...props}
       />
       {error ? (
         <p id={`${inputId}-error`} className="publiex-field__message publiex-field__message--error">

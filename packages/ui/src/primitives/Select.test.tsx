@@ -51,6 +51,11 @@ describe("Select", () => {
 
     act(() => trigger?.click());
     expect(container.querySelector('[role="listbox"]')?.textContent).toContain("Días hábiles");
+    expect(
+      [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')].every(
+        (option) => option.tabIndex === -1,
+      ),
+    ).toBe(true);
 
     const option = [...container.querySelectorAll('[role="option"]')].find(
       (element) => element.textContent?.trim() === "Días hábiles",

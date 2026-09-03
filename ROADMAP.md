@@ -14,7 +14,10 @@
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
 > Esta revisión incorpora F8-A2: degradación local accionable ante fallos
 > inyectados de Turso/R2, reintento explícito en lecturas y conservación del
-> borrador ante mutaciones rechazadas.
+> borrador ante mutaciones rechazadas. También incorpora F8-A3: foco inicial,
+> trapping de teclado, Escape, restauración del foco y asociaciones de hints y
+> errores en los primitives compartidos, con regresiones de alta rápida,
+> pagos, marketing y cotización cubiertas localmente.
 
 ## Reglas de ejecución
 
@@ -133,6 +136,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `EROFS` preexistente del log local; no hizo escrituras remotas. Las pruebas
   nuevas de F5-G2 y F8-A2 usan únicamente fixtures, SQLite efímera y fallos
   inyectados; no tocan servicios externos.
+- [x] Revalidación del workspace el 2026-09-02 después de F8-A3:
+  estructura, lint, formato, typecheck, 752 pruebas, manifest, builds,
+  Wrangler dry-run y escaneo del bundle aprobados. El corte cubre foco,
+  navegación por teclado, Escape, restauración y asociaciones de mensajes en
+  primitives compartidos; las pruebas nuevas usan `happy-dom`, fixtures y
+  SQLite efímera, sin escrituras remotas. El dry-run solo mostró el `EROFS`
+  preexistente del log local. Evidencia:
+  `docs/verification/2026-09-02-f8-a3-accessibility-local.md`.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
   contratos estrictos, rutas privadas de resumen/tasa/publicación, historial
   auditable en centésimas de BsF, revisión optimista, cliente API y UI
@@ -1087,6 +1098,13 @@ Gate:
   SQL, tokens, claves R2 ni PII; Dashboard e Informes permiten reintentar y
   el editor de pedidos conserva el borrador sin falso éxito. Evidencia en
   `docs/verification/2026-09-02-f8-a2-degradation-local.md`.
+- [x] F8-A3 — Accesibilidad operativa de primitives compartidos: `Modal` y
+  `Drawer` gestionan foco inicial, `Tab`/`Shift+Tab`, `Escape` y restauración;
+  `Select` mantiene las opciones del listbox fuera del orden de tabulación;
+  `Input`, `Textarea` y `Select` asocian hints y errores mediante
+  `aria-describedby`. La alta rápida de clientes y las regresiones de pagos,
+  marketing y cotización pasan. Evidencia:
+  `docs/verification/2026-09-02-f8-a3-accessibility-local.md`.
 - [ ] Auditar autenticación, autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
 - [ ] Probar fallos de Cloudflare, Turso y R2 con mensajes accionables.
@@ -1116,7 +1134,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
-| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
+| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
@@ -1904,6 +1922,13 @@ no activa proveedor ni envía correo. Evidencia:
   ofrecen reintento y el editor de pedidos conserva el borrador ante un rechazo
   de guardado. Evidencia:
   `docs/verification/2026-09-02-f8-a2-degradation-local.md`.
+- [x] **F8-A3 — Accesibilidad operativa:** `Modal` y `Drawer` gestionan foco
+  inicial, trapping de `Tab`, `Escape` y restauración del foco; `Select` evita
+  que las opciones del listbox entren al orden de tabulación; `Input`,
+  `Textarea` y `Select` enlazan hints y errores por `aria-describedby`.
+  Alta rápida de clientes y regresiones de pagos, marketing y cotización pasan
+  localmente. Evidencia:
+  `docs/verification/2026-09-02-f8-a3-accessibility-local.md`.
 - [x] **Preflight remoto F4-A2 (2026-09-01):** Wrangler y el bucket
   `publiex-admin-staging-private` están disponibles y Access mantiene el Worker
   protegido. El `.env` raíz sigue apuntando a la base histórica
