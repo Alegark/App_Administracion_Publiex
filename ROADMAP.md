@@ -152,7 +152,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `mode: "plan-only"` sin red. No marca la copia ni la migración remota como
   operativas. El snapshot inspeccionado contiene 78 registros (77 de productos
   y 1 de banners), pero no incluye binarios físicos ni `media-mapping.json`, por
-  lo que aún no existe un lote ejecutable. Evidencia en
+  lo que aún no existe un lote ejecutable. Una comprobación de fuente pública
+  encontró 67 URLs de productos y el banner disponibles, pero 10 URLs de
+  productos devuelven `NoSuchKey` y requieren backup o export alternativo.
+  Evidencia en
   `docs/verification/2026-09-03-r2-batch-plan-local.md`.
 - [x] Smoke de runtime local revalidado el 2026-09-03: Worker en `8787` con
   `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;
