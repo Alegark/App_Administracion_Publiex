@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -970,7 +970,12 @@ Gate:
   acciones de escritura y el volumen ampliado conservan su gate.
 - [x] Implementar informes de ventas, productos, clientes y pagos; previews y
   controles CSV/XLSX/PDF quedaron verificados localmente y en staging con el
-  fixture sintético. La consistencia a mayor escala sigue pendiente.
+  fixture sintético.
+- [x] F6-B2 añade un fixture sintético amplio con varios meses, estados,
+  clientes activos/inactivos, variantes, descuentos, saldos y pagos USD/VES.
+  Las cuatro categorías se comparan con controles SQL independientes y se
+  verifica que CSV/XLSX conserven las mismas filas visibles. La validación con
+  datos reales de negocio a mayor escala y la carga siguen pendientes.
 - [ ] Implementar campañas, destinatarios, respuesta y compra atribuida.
 - [ ] Integrar Cloudflare Web Analytics para visitas y rendimiento.
 - [ ] Instrumentar eventos comerciales propios en Turso sin PII innecesaria.
@@ -1077,7 +1082,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación, resumen MKT-A6 y despacho Gmail MKT-A4d con activación/pausa, presupuesto, reintentos y estado desconocido. Secrets de staging configurados y smoke controlado de un mensaje aceptado; `EMAIL_DELIVERY_ENABLED` quedó apagado después de la prueba. No hay atribución | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
-| Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; CSV/XLSX/PDF se activaron en cada categoría y la consistencia con datos reales de negocio a mayor escala sigue pendiente | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
+| Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
@@ -1148,10 +1153,13 @@ Reglas de cierre transversal:
    automáticamente. La selección persistente de portada R2 y su reconciliación
    permanecen separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
-   quedaron cerrados con contrato, consultas y UI sin fixtures. El Dashboard
-   pasó smoke autenticado de métricas, actividad, moneda, navegación y móvil;
-   los cuatro previews y controles de Informes también pasaron smoke con el
-   fixture sintético, incluyendo CSV, XLSX y PDF bajo demanda en cada categoría.
+   quedaron cerrados con contrato, consultas y UI sin fixtures. F6-B2 añadió
+   un fixture amplio de varios meses y controles SQL independientes para las
+   cuatro categorías, además de paridad de filas entre preview, CSV y XLSX. El
+   Dashboard pasó smoke autenticado de métricas, actividad, moneda,
+   navegación y móvil; los cuatro previews y controles de Informes también
+   pasaron smoke con el fixture sintético, incluyendo CSV, XLSX y PDF bajo
+   demanda en cada categoría.
    F6-A1 ya comprobó localmente los destinos de las acciones rápidas y el
    montaje/cancelación de altas. F6-A2 recorre localmente el alta de cliente
    desde el contrato HTTP del Worker hasta SQLite efímera, comprueba el reintento
@@ -1713,6 +1721,15 @@ no activa proveedor ni envía correo. Evidencia:
   y sin errores/advertencias del navegador. No se guardan PDFs ni se tocaron
   datos reales. Evidencia:
   `docs/verification/2026-09-02-reports-export-staging-smoke.md`.
+- [x] **F6-B2 — Consistencia local de Informes con fixture amplio:** la base
+  efímera con todas las migraciones cubre varios meses, clientes activos e
+  inactivos, pedidos pendientes/hechos/entregados, pagos parciales/completos
+  USD/VES, variantes, descuentos, artículos personalizados y saldos. Ventas,
+  Productos, Clientes y Pagos coinciden con controles SQL independientes;
+  Productos conserva su filtro por categoría y CSV/XLSX representan las
+  mismas filas que el preview. No añade migraciones, datos remotos ni archivos
+  PDF persistentes. Evidencia:
+  `docs/verification/2026-09-02-f6-b2-report-consistency-local.md`.
 - [x] **SET-A1 — Configuración funcional local:** nombre comercial y backup
    conectados al endpoint privado, defaults solo para claves ausentes, estados
    de carga/error/guardado, errores 401/404/409/503, responsive y retiro de

@@ -1,6 +1,6 @@
 # Publiex Administrativo — visión V1
 
-> Última actualización: 2026-08-31.
+> Última actualización: 2026-09-02.
 > El dueño aprobó sustituir la arquitectura local-first por una aplicación web
 > online. `SPECS.md` contiene el contrato completo y `ROADMAP.md` el orden de
 > transición.
@@ -211,8 +211,8 @@ pnpm build
 pnpm check
 ```
 
-El último `pnpm.cmd check` completo fue aprobado localmente el 2026-08-31 con
-675 pruebas del workspace y 2 del manifest (677 comprobaciones), estructura,
+El último `pnpm check` completo fue aprobado localmente el 2026-09-02 con
+735 pruebas del workspace y 1 del manifest (736 comprobaciones), estructura,
 lint, formato, TypeScript, builds, Wrangler dry-run y escaneo del bundle. Los
 detalles verificables y la diferencia entre local, staging y producción viven
 en `ROADMAP.md` y `docs/verification/`; este README no sustituye ese estado.
