@@ -68,4 +68,32 @@ describe("OrderDoneReminderDialog", () => {
     expect(onSendNow).not.toHaveBeenCalled();
     root.unmount();
   });
+
+  it("mantiene el diálogo abierto con el teclado mientras guarda", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const onCancel = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <OrderDoneReminderDialog
+          open
+          orderLabel="#PED-00001"
+          saving
+          onSendNow={vi.fn()}
+          onNowNo={vi.fn()}
+          onCancel={onCancel}
+        />,
+      );
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    root.unmount();
+  });
 });

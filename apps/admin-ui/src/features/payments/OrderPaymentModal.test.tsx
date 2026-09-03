@@ -174,4 +174,55 @@ describe("OrderPaymentModal", () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  it("mantiene el modal abierto con Escape mientras registra el pago", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const onClose = vi.fn();
+    let resolveSubmit!: (payment: Payment) => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<Payment>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <OrderPaymentModal
+            open
+            onClose={onClose}
+            order={order}
+            balance={{
+              total_minor: 1000,
+              paid_minor: 250,
+              balance_minor: 750,
+              currency: "USD",
+            }}
+            methods={methods}
+            onSubmit={onSubmit}
+          />
+        </ToastProvider>,
+      );
+    });
+
+    const submitButton = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Registrar pago"),
+    ) as HTMLButtonElement;
+    await act(async () => submitButton.click());
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    await act(async () => resolveSubmit({} as Payment));
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+    container.remove();
+  });
 });

@@ -317,7 +317,7 @@ export function OrderPaymentModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Registrar pago">
+    <Modal open={open} onClose={submitting ? () => undefined : onClose} title="Registrar pago">
       <div className="order-payment-modal">
         <div className="order-payment-modal__order">
           <span className="register-payment__label">Pedido</span>

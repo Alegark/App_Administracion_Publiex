@@ -83,6 +83,7 @@ describe("SettingsView", () => {
     expect(html).toContain("IVA predeterminado");
     expect(html).toContain("Secuencia de cotizaciones");
     expect(html).toContain("Backup automático diario");
+    expect(html).toContain("la ejecución queda pendiente de configurar el servicio de backups");
     expect(html).toContain("Recordatorios");
     expect(html).toContain("Pedidos hechos sin entregar");
     expect(html).toContain("Cotizaciones abiertas");

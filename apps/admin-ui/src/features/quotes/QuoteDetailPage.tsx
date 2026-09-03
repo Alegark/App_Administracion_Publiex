@@ -56,6 +56,7 @@ export function QuoteCloseDialog({
   onConfirm,
 }: QuoteCloseDialogProps) {
   const closeDialog = () => {
+    if (saving) return;
     onClose();
     restoreQuoteCloseFocus();
   };

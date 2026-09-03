@@ -29,7 +29,7 @@ export function OrderDoneReminderDialog({
   return (
     <Modal
       open={open}
-      onClose={onCancel}
+      onClose={saving ? () => undefined : onCancel}
       title="Aviso al marcar pedido como hecho"
       className="order-done-reminder-modal"
       footer={

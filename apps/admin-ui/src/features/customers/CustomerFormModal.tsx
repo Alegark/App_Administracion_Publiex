@@ -126,7 +126,7 @@ export function CustomerFormModal(props: CustomerFormModalProps) {
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={saving ? () => undefined : onClose}
       title={title}
       className="customer-form-modal"
       footer={

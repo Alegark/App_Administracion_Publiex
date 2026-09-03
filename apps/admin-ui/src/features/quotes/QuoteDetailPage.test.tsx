@@ -175,6 +175,35 @@ describe("QuoteCloseDialog", () => {
     expect(html).not.toContain("<main");
   });
 
+  it("ignora Escape mientras confirma el cierre", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const onClose = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <QuoteCloseDialog
+          open
+          reason=""
+          saving
+          onReasonChange={vi.fn()}
+          onClose={onClose}
+          onConfirm={vi.fn()}
+        />,
+      );
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    root.unmount();
+    container.remove();
+  });
+
   it("restaura el foco tras una confirmación exitosa de la página", async () => {
     vi.mocked(getQuote).mockResolvedValue(quoteFixture);
     vi.mocked(closeQuote).mockResolvedValue({

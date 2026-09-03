@@ -670,7 +670,8 @@ export function SettingsView({
                 <div className="data-row__main">
                   <strong>Backup automático diario</strong>
                   <span className="data-row__hint">
-                    Programa una copia diaria cuando el servicio esté configurado
+                    Solo guarda esta preferencia; la ejecución queda pendiente de configurar el
+                    servicio de backups
                   </span>
                 </div>
                 <Switch
