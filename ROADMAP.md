@@ -146,6 +146,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `EROFS` preexistente del log local; no hizo escrituras remotas. Las pruebas
   nuevas de F5-G2 y F8-A2 usan únicamente fixtures, SQLite efímera y fallos
   inyectados; no tocan servicios externos.
+- [x] Preparación local F4-A2 verificada el 2026-09-03: `create-batch-plan.mjs`
+  exige mapping explícito, SHA-256, tamaños, claves seguras y scope de staging;
+  limita a 25 operaciones, ordena determinísticamente y solo emite
+  `mode: "plan-only"` sin red. No marca la copia ni la migración remota como
+  operativas. Evidencia en
+  `docs/verification/2026-09-03-r2-batch-plan-local.md`.
 - [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5,
   F8-A6 y F8-A7: estructura, lint, formato, typecheck, 763 pruebas, manifest,
   builds, Wrangler dry-run y escaneo del bundle aprobados. Los cortes cubren
@@ -998,6 +1004,9 @@ Gate:
 - [x] Crear manifest reproducible de objetos y reporte de faltantes mediante
   `scripts/export-inventory/create-manifest.mjs`; el corte es local, no copia
   binarios ni sustituye el backup o la reconciliación de la fuente.
+- [x] Preparar un plan determinista de lote R2 mediante
+  `scripts/export-inventory/create-batch-plan.mjs`; el mapping, el scope de
+  staging, la clave final y el checksum se revisan antes de cualquier copia.
 - [ ] Probar un lote pequeño; autorizar después la migración masiva.
 
 Gate:
