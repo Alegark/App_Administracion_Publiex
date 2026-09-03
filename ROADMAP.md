@@ -152,6 +152,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `mode: "plan-only"` sin red. No marca la copia ni la migración remota como
   operativas. Evidencia en
   `docs/verification/2026-09-03-r2-batch-plan-local.md`.
+- [x] Smoke de runtime local revalidado el 2026-09-03: Worker en `8787` con
+  `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;
+  `/products` renderiza sus estados no autenticados sin afirmar datos guardados.
+  Evidencia en `docs/verification/2026-09-03-local-runtime-smoke.md`.
 - [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5,
   F8-A6 y F8-A7: estructura, lint, formato, typecheck, 763 pruebas, manifest,
   builds, Wrangler dry-run y escaneo del bundle aprobados. Los cortes cubren
