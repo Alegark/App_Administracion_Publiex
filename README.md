@@ -1,6 +1,6 @@
 # Publiex Administrativo — visión V1
 
-> Última actualización: 2026-09-02.
+> Última actualización: 2026-09-03.
 > El dueño aprobó sustituir la arquitectura local-first por una aplicación web
 > online. `SPECS.md` contiene el contrato completo y `ROADMAP.md` el orden de
 > transición.
@@ -22,19 +22,13 @@
 - El catálogo XLSX y los snapshots de Supabase ya fueron analizados. Consultar
   `docs/data/PRODUCT_CATALOG_MODEL.md` y los informes de `docs/spikes/`.
 - El Worker de staging `publiex-admin` está desplegado en la cuenta personal y
-  protegido por Cloudflare Access OTP. El preflight remoto del 2026-08-31
-  confirmó que Turso staging v2 y el bucket privado
-  `publiex-admin-staging-private` están disponibles, y que el binding
-  `MEDIA_BUCKET` con alcance `staging-private` pasa el dry-run. El build actual
-  se promovió el 2026-08-31 como versión
-  `f9b8f550-f701-4d3b-955a-1a0ad259f0f2`; la versión anterior
-  `e7cb5b69-49f4-4a12-8873-f5defa1088b8` queda como rollback. El smoke
-  autenticado comprobó la portada privada, el fallback y el modal propio de
-  eliminación con un fixture sintético que fue retirado después. La carga
-  multipart mediante el selector real del navegador y el ciclo completo de
-  banners/R2 siguen pendientes; ver
-  `docs/verification/2026-08-31-f4a2-product-media-staging-smoke.md`. No se han
-  creado recursos de producción desde este repo.
+  protegido por Cloudflare Access OTP. Turso staging v2, el bucket privado y
+  el binding `MEDIA_BUCKET` permanecen separados de producción. El estado
+  exacto del Worker promovido, los smokes autenticados de media, sus fixtures
+  retirados y los gates todavía pendientes se conserva únicamente en
+  `ROADMAP.md` y en las evidencias fechadas; este README no duplica versiones
+  remotas que puedan quedar obsoletas. No se han creado recursos de producción
+  desde este repo.
 - El árbol local ya contiene el primer corte parcial de clientes conectado al
   Worker/Turso. El estado exacto, sus faltantes y la diferencia local/staging se
   mantienen únicamente en `ROADMAP.md`.
@@ -211,8 +205,8 @@ pnpm build
 pnpm check
 ```
 
-El último `pnpm check` completo fue aprobado localmente el 2026-09-02 con
-763 pruebas del workspace y 1 del manifest (764 comprobaciones), estructura,
+El último `pnpm check` completo fue aprobado localmente el 2026-09-03 con
+763 pruebas del workspace y 2 del manifest (765 comprobaciones), estructura,
 lint, formato, TypeScript, builds, Wrangler dry-run y escaneo del bundle. Los
 detalles verificables y la diferencia entre local, staging y producción viven
 en `ROADMAP.md` y `docs/verification/`; este README no sustituye ese estado.
