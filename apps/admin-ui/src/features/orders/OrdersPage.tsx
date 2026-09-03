@@ -95,9 +95,11 @@ export function OrderListContent({
             <div className="data-row__main" data-label="Fecha">
               <span>{formatOrderDate(order.business_date)}</span>
             </div>
-            <div className="data-row__main" data-label="Productos">
-              <strong>{order.item_count}</strong>
-              <span>{order.item_count === 1 ? "línea" : "líneas"}</span>
+            <div className="data-row__main orders-list__products" data-label="Productos">
+              <span className="orders-list__products-values">
+                <strong>{order.item_count}</strong>
+                <span>{order.item_count === 1 ? "línea" : "líneas"}</span>
+              </span>
             </div>
             <div className="data-row__main orders-list__money" data-label="Total">
               <strong>{formatOrderMoney(order.total_minor)}</strong>

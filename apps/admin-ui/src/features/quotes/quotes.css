@@ -43,6 +43,13 @@
     minmax(110px, 0.95fr) minmax(110px, 0.9fr) minmax(176px, 1.2fr);
   gap: var(--space-3);
 }
+.data-list__head.quotes-list__row > span:nth-child(3) {
+  text-align: center;
+}
+.data-list__head.quotes-list__row > span:nth-child(4),
+.data-list__head.quotes-list__row > span:nth-child(6) {
+  text-align: right;
+}
 .quotes-list__money {
   font-weight: 700;
   text-align: right;

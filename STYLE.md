@@ -1375,6 +1375,13 @@ Preferencias:
 - Clientes: híbrido.
 - Pagos: tabla compacta.
 
+En tablas y listas con encabezado, cada etiqueta debe compartir exactamente la
+misma pista de columna que su valor: importes y acciones se alinean al extremo
+derecho, mientras que cantidades conservan un eje estable entre filas. En la
+lista de Pedidos, la cantidad y `línea(s)` se presentan juntas en una sola fila
+en escritorio; en móvil la etiqueta queda a la izquierda y el grupo de valor
+se mantiene unido a la derecha sin desbordamiento.
+
 ---
 
 # 45. Empty states

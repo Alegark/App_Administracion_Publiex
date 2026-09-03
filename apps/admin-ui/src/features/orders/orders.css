@@ -39,9 +39,19 @@
   text-align: right;
 }
 
-.orders-list__row > .data-row__main:nth-child(3) {
-  justify-items: end;
+.orders-list__products {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
   text-align: right;
+}
+
+.orders-list__products-values {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 
 .orders-list__money {
@@ -112,6 +122,10 @@
     justify-content: space-between;
     gap: var(--space-3);
     text-align: left;
+  }
+
+  .orders-list__row > .orders-list__products {
+    justify-content: space-between;
   }
 
   .orders-list__row > .data-row__main::before,
