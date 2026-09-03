@@ -12,6 +12,9 @@
 > propio Worker/API. Turso Cloud es la base única y Cloudflare R2 almacena
 > archivos. El scaffold local-first queda congelado. La web y
 > Supabase no se retiran hasta tener el reemplazo completo, validado y aprobado.
+> Esta revisión incorpora F8-A2: degradación local accionable ante fallos
+> inyectados de Turso/R2, reintento explícito en lecturas y conservación del
+> borrador ante mutaciones rechazadas.
 
 ## Reglas de ejecución
 
@@ -125,10 +128,11 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   escaneo del bundle aprobados. El dry-run solo mostró el `EROFS` preexistente
   del log local y no hizo escrituras remotas.
 - [x] Revalidación del workspace el 2026-09-02 después de F5-G1 y F5-G2:
-  estructura, lint, formato, typecheck, 742 pruebas, manifest, builds,
+  estructura, lint, formato, typecheck, 748 pruebas, manifest, builds,
   Wrangler dry-run y escaneo del bundle aprobados. El dry-run solo mostró el
-  `EROFS` preexistente del log local; no hizo escrituras remotas. Las cinco
-  pruebas nuevas de F5-G2 usan únicamente fixtures y SQLite efímera.
+  `EROFS` preexistente del log local; no hizo escrituras remotas. Las pruebas
+  nuevas de F5-G2 y F8-A2 usan únicamente fixtures, SQLite efímera y fallos
+  inyectados; no tocan servicios externos.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
   contratos estrictos, rutas privadas de resumen/tasa/publicación, historial
   auditable en centésimas de BsF, revisión optimista, cliente API y UI
@@ -1078,6 +1082,11 @@ Gate:
 - [x] F8-A1 — Añadir cabeceras JSON de seguridad y guard de origen para
   mutaciones API; pruebas focales y pipeline local aprobados. Evidencia en
   `docs/verification/2026-08-28-f8a1-request-security-local.md`.
+- [x] F8-A2 — Probar degradación local accionable ante fallos de Turso/R2:
+  respuestas `503 SERVICE_UNAVAILABLE` con `ApiErrorBody` y `request_id` sin
+  SQL, tokens, claves R2 ni PII; Dashboard e Informes permiten reintentar y
+  el editor de pedidos conserva el borrador sin falso éxito. Evidencia en
+  `docs/verification/2026-09-02-f8-a2-degradation-local.md`.
 - [ ] Auditar autenticación, autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
 - [ ] Probar fallos de Cloudflare, Turso y R2 con mensajes accionables.
@@ -1107,7 +1116,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
-| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; el reintento sigue siendo explícito y depende de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
+| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
@@ -1889,6 +1898,12 @@ no activa proveedor ni envía correo. Evidencia:
   HSTS, alertas/retención de logs, proveedor de correo y smoke remoto
   permanecen en sus gates externos; no se marca F8 completo. Evidencia:
   `docs/verification/2026-08-31-f8-security-audit-local.md`.
+- [x] **F8-A2 — Degradación local accionable:** fallos inyectados de Turso y R2
+  conservan el contrato `ApiErrorBody` con `503 SERVICE_UNAVAILABLE` y
+  `request_id`, sin mensajes internos, secretos ni PII; Dashboard e Informes
+  ofrecen reintento y el editor de pedidos conserva el borrador ante un rechazo
+  de guardado. Evidencia:
+  `docs/verification/2026-09-02-f8-a2-degradation-local.md`.
 - [x] **Preflight remoto F4-A2 (2026-09-01):** Wrangler y el bucket
   `publiex-admin-staging-private` están disponibles y Access mantiene el Worker
   protegido. El `.env` raíz sigue apuntando a la base histórica

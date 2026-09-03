@@ -17,6 +17,7 @@ import {
   MARKETING_EMAIL_CONSENTS_ENDPOINT,
   MARKETING_TEMPLATES_ENDPOINT,
   REPORTS_ENDPOINT,
+  isApiErrorBody,
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
 } from "@publiex/api-contract";
@@ -72,11 +73,11 @@ function authorizedEnv() {
   return { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
 }
 
-function requestWithToken(path: string, token?: string): Request {
-  const headers = new Headers();
+function requestWithToken(path: string, token?: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers);
   if (token) headers.set("cf-access-jwt-assertion", token);
 
-  return new Request(`https://publiex.test${path}`, { headers });
+  return new Request(`https://publiex.test${path}`, { ...init, headers });
 }
 
 beforeAll(async () => {
@@ -243,6 +244,71 @@ describe("api worker", () => {
       report: "sales",
       period: { from: "2026-08-01", to: "2026-08-31" },
     });
+  });
+});
+
+describe("F8-A2 — degradación segura ante dependencias indisponibles", () => {
+  const leakedFailure =
+    "SQLITE_AUTH: SELECT customer_email FROM customers; bearer=secret-token; owner@publiex.test";
+
+  async function expectSafeServiceUnavailable(response: Response) {
+    expect(response.status).toBe(503);
+    const body: unknown = await response.json();
+    expect(isApiErrorBody(body)).toBe(true);
+    if (!isApiErrorBody(body)) throw new Error("La respuesta no cumple ApiErrorBody");
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+    expect(body.error.request_id).toBeTruthy();
+    expect(JSON.stringify(body)).not.toContain(leakedFailure);
+    expect(JSON.stringify(body)).not.toContain("secret-token");
+    expect(JSON.stringify(body)).not.toContain("owner@publiex.test");
+    return body;
+  }
+
+  it("sanitiza un fallo de Turso en una lectura y conserva request_id", async () => {
+    const token = await signToken();
+    const failingExecutor: TursoExecutor = {
+      async execute() {
+        throw new Error(leakedFailure);
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+
+    await expectSafeServiceUnavailable(
+      await handler(requestWithToken("/api/v1/dashboard", token), authorizedEnv()),
+    );
+  });
+
+  it("no confirma una mutación cuando falla la transacción y no expone el error interno", async () => {
+    const token = await signToken();
+    const failingExecutor: TursoExecutor = {
+      async execute() {
+        throw new Error(leakedFailure);
+      },
+      async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+        return callback(failingExecutor);
+      },
+    };
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+
+    const response = await handler(
+      requestWithToken("/api/v1/control/settings", token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: "tasa", value: "100.50" }),
+      }),
+      authorizedEnv(),
+    );
+    const body = await expectSafeServiceUnavailable(response);
+    expect(body).not.toHaveProperty("setting");
+    expect(JSON.stringify(body)).not.toContain("guardada");
   });
 });
 
@@ -4327,5 +4393,53 @@ describe("document files (R2)", () => {
       authorizedEnv(),
     );
     expect(withoutDatabase.status).toBe(410);
+  });
+
+  it("devuelve un error sanitizado si R2 falla al leer un PDF histórico", async () => {
+    const { executor, authorizedRequest } = await setup();
+    const storageKey = "documents/quote/quote-doc-1/document-r2-failure.pdf";
+    await executor.execute(
+      `INSERT INTO document_files (
+         id, document_type, document_id, r2_key, bucket_scope, mime_type,
+         size_bytes, checksum_sha256, original_filename, status, created_by,
+         created_at, updated_at, deleted_at
+       ) VALUES (?, 'quote', ?, ?, 'test-private', 'application/pdf', ?, ?, ?, 'ready', ?, ?, ?, NULL)`,
+      [
+        "document-r2-failure",
+        "quote-doc-1",
+        storageKey,
+        6,
+        "b".repeat(64),
+        "presupuesto-r2-failure.pdf",
+        "owner",
+        "2026-08-31T11:00:00.000Z",
+        "2026-08-31T11:00:00.000Z",
+      ],
+    );
+    const leakedFailure = "R2_ACCESS_DENIED: bucket-token=private-secret customer@example.com";
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+      mediaReader: {
+        async get() {
+          throw new Error(leakedFailure);
+        },
+      },
+    });
+
+    const response = await handler(
+      authorizedRequest("/api/v1/documents/quote/quote-doc-1/files/document-r2-failure/content"),
+      authorizedEnv(),
+    );
+    expect(response.status).toBe(503);
+    const body: unknown = await response.json();
+    expect(isApiErrorBody(body)).toBe(true);
+    if (!isApiErrorBody(body)) throw new Error("La respuesta no cumple ApiErrorBody");
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+    expect(body.error.request_id).toBeTruthy();
+    expect(JSON.stringify(body)).not.toContain(leakedFailure);
+    expect(JSON.stringify(body)).not.toContain("private-secret");
+    expect(JSON.stringify(body)).not.toContain("customer@example.com");
   });
 });

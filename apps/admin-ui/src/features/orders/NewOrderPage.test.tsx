@@ -161,4 +161,40 @@ describe("NewOrderPage real editor", () => {
     root.unmount();
     container.remove();
   });
+
+  it("conserva el borrador y no llama onSaved si el Worker rechaza el guardado", async () => {
+    vi.mocked(getOrder).mockResolvedValue(order);
+    vi.mocked(updateOrder).mockRejectedValue(new OrderMutationError(503, "SERVICE_UNAVAILABLE"));
+    const onSaved = vi.fn();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage orderId="order-1" mode="pedido" onBack={vi.fn()} onSaved={onSaved} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const save = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Guardar pedido"),
+    );
+    expect(save).toBeTruthy();
+    await act(async () => {
+      (save as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Editar pedido");
+    expect(container.textContent).toContain("No se pudo modificar el pedido");
+    expect(
+      [...container.querySelectorAll("input")].map((input) => (input as HTMLInputElement).value),
+    ).toContain("Cliente snapshot");
+    root.unmount();
+    container.remove();
+  });
 });
