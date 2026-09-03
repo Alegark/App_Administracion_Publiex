@@ -2137,7 +2137,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           return json(
             {
               error: {
-                code: "INTERNAL",
+                code: "VALIDATION_ERROR",
                 message: "El cuerpo no es JSON valido.",
                 request_id: requestId,
               },
@@ -2150,7 +2150,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           return json(
             {
               error: {
-                code: "INTERNAL",
+                code: "VALIDATION_ERROR",
                 message: "La solicitud requiere clave y valor.",
                 request_id: requestId,
               },

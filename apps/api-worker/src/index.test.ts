@@ -4443,3 +4443,332 @@ describe("document files (R2)", () => {
     expect(JSON.stringify(body)).not.toContain("customer@example.com");
   });
 });
+
+describe("F8-A5 — integridad transversal de mutaciones privadas", () => {
+  function matrixRequest(pathname: string, token: string, init: RequestInit = {}): Request {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${pathname}`, { ...init, headers });
+  }
+
+  async function matrixSetup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    return { executor, handler, token };
+  }
+
+  it("rechaza mutaciones de todas las familias cuando el origen no está permitido", async () => {
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+    });
+    const mutationFamilies = [
+      "/api/v1/control/settings",
+      "/api/v1/control/company",
+      "/api/v1/control/documents",
+      "/api/v1/control/reminders",
+      "/api/v1/control/payment-methods",
+      "/api/v1/control/exports",
+      "/api/v1/web/rate",
+      "/api/v1/web/publication",
+      "/api/v1/web/banners",
+      "/api/v1/customers",
+      "/api/v1/categories",
+      "/api/v1/products",
+      "/api/v1/quotes",
+      "/api/v1/orders",
+      "/api/v1/payments",
+      "/api/v1/marketing/campaigns",
+      "/api/v1/marketing/templates",
+    ];
+
+    for (const pathname of mutationFamilies) {
+      const response = await handler(
+        matrixRequest(pathname, token, {
+          method: "POST",
+          headers: {
+            Origin: "https://evil.example",
+            "content-type": "application/json",
+          },
+          body: "{}",
+        }),
+        { ...authorizedEnv(), APP_ORIGIN: "https://publiex.test" },
+      );
+      expect(response.status, pathname).toBe(403);
+      const body = (await response.json()) as { error: { code: string; request_id: string } };
+      expect(body.error.code, pathname).toBe("FORBIDDEN");
+      expect(body.error.request_id, pathname).toBeTruthy();
+    }
+  });
+
+  it("rechaza campos desconocidos antes de reservar idempotencia en cada familia", async () => {
+    const { executor, handler, token } = await matrixSetup();
+    const quoteLike = {
+      currency: "USD",
+      business_date: "2026-09-02",
+      customer_id: null,
+      customer_name_snapshot: "Cliente matriz",
+      contact_phone_snapshot: "+584121234567",
+      contact_email_snapshot: null,
+      general_discount_minor: 0,
+      tax_enabled: false,
+      tax_rate_basis_points: 0,
+      items: [
+        {
+          sort_order: 0,
+          category_name_snapshot: "Categoria",
+          product_name_snapshot: "Producto",
+          quantity: 1,
+          listed_unit_price_minor: 100,
+          applied_unit_price_minor: 100,
+          is_custom: true,
+        },
+      ],
+    };
+    const invalidMutations = [
+      {
+        name: "configuración",
+        pathname: "/api/v1/control/settings",
+        method: "PUT",
+        body: { key: "f8_a5", value: "1", unknown_field: true },
+      },
+      {
+        name: "cliente",
+        pathname: "/api/v1/customers",
+        method: "POST",
+        body: { type: "persona", name: "Cliente matriz", unknown_field: true },
+      },
+      {
+        name: "categoría",
+        pathname: "/api/v1/categories",
+        method: "POST",
+        body: { name: "Categoría matriz", unknown_field: true },
+      },
+      {
+        name: "producto",
+        pathname: "/api/v1/products",
+        method: "POST",
+        body: {
+          name: "Producto matriz",
+          category_id: "missing-category",
+          base_price_minor_usd: 100,
+          unknown_field: true,
+        },
+      },
+      {
+        name: "cotización",
+        pathname: "/api/v1/quotes",
+        method: "POST",
+        body: { ...quoteLike, unknown_field: true },
+      },
+      {
+        name: "pedido",
+        pathname: "/api/v1/orders",
+        method: "POST",
+        body: { ...quoteLike, unknown_field: true },
+      },
+      {
+        name: "campaña",
+        pathname: "/api/v1/marketing/campaigns",
+        method: "POST",
+        body: {
+          name: "Campaña matriz",
+          subject: "Asunto",
+          message: "Mensaje",
+          selection: "all",
+          unknown_field: true,
+        },
+      },
+      {
+        name: "plantilla",
+        pathname: "/api/v1/marketing/templates",
+        method: "POST",
+        body: {
+          name: "Plantilla matriz",
+          subject_template: "Asunto",
+          body_template: "Mensaje",
+          unknown_field: true,
+        },
+      },
+      {
+        name: "banner",
+        pathname: "/api/v1/web/banners",
+        method: "POST",
+        body: { title: "Banner matriz", unknown_field: true },
+      },
+    ] as const;
+
+    for (const [index, mutation] of invalidMutations.entries()) {
+      const response = await handler(
+        matrixRequest(mutation.pathname, token, {
+          method: mutation.method,
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": `f8a5000${index}-0000-4000-8000-000000000000`,
+          },
+          body: JSON.stringify(mutation.body),
+        }),
+        authorizedEnv(),
+      );
+      expect(response.status, mutation.name).toBe(400);
+      expect(await response.json(), mutation.name).toMatchObject({
+        error: { code: "VALIDATION_ERROR" },
+      });
+    }
+
+    const malformed = await handler(
+      matrixRequest("/api/v1/control/settings", token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: "not-json",
+      }),
+      authorizedEnv(),
+    );
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const idempotencyRows = await executor.execute(
+      "SELECT COUNT(*) AS total FROM idempotency_keys",
+    );
+    const auditRows = await executor.execute("SELECT COUNT(*) AS total FROM audit_log");
+    expect(Number(idempotencyRows.rows[0]?.total)).toBe(0);
+    expect(Number(auditRows.rows[0]?.total)).toBe(0);
+  });
+
+  it("mantiene una mutación de cliente idempotente, auditable y protegida contra revisiones obsoletas", async () => {
+    const { executor, handler, token } = await matrixSetup();
+    const createBody = { type: "persona", name: "Cliente F8-A5", email: "f8a5@example.test" };
+    const createKey = "f8a50001-0000-4000-8000-000000000001";
+    const create = await handler(
+      matrixRequest("/api/v1/customers", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": createKey },
+        body: JSON.stringify(createBody),
+      }),
+      authorizedEnv(),
+    );
+    expect(create.status).toBe(201);
+    const created = (await create.json()) as { customer: { id: string } };
+    const customerId = created.customer.id;
+
+    const auditAfterCreate = await executor.execute(
+      "SELECT action, request_id FROM audit_log WHERE entity_type = 'customers' AND entity_id = ?",
+      [customerId],
+    );
+    expect(auditAfterCreate.rows).toEqual([
+      expect.objectContaining({ action: "create", request_id: expect.any(String) }),
+    ]);
+
+    const replay = await handler(
+      matrixRequest("/api/v1/customers", token, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": createKey },
+        body: JSON.stringify(createBody),
+      }),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(201);
+    expect(((await replay.json()) as { customer: { id: string } }).customer.id).toBe(customerId);
+
+    const update = await handler(
+      matrixRequest(`/api/v1/customers/${customerId}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "f8a50001-0000-4000-8000-000000000002",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ phone: "04141234567" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(update.status).toBe(200);
+    expect(update.headers.get("etag")).toBe('"2"');
+
+    const stale = await handler(
+      matrixRequest(`/api/v1/customers/${customerId}`, token, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "f8a50001-0000-4000-8000-000000000003",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({ phone: "04151234567" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "REVISION_CONFLICT" } });
+
+    const persisted = await executor.execute("SELECT phone, revision FROM customers WHERE id = ?", [
+      customerId,
+    ]);
+    expect(persisted.rows[0]).toMatchObject({ phone: "+584141234567", revision: 2 });
+    const auditAfterConflict = await executor.execute(
+      "SELECT action FROM audit_log WHERE entity_type = 'customers' AND entity_id = ? ORDER BY occurred_at, id",
+      [customerId],
+    );
+    expect(auditAfterConflict.rows.map((row) => row.action)).toEqual(["create", "update"]);
+  });
+
+  it("revierte la mutación y su auditoría si falla la persistencia", async () => {
+    const base = sqliteExecutor();
+    await applyMigrations(
+      base,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const failingExecutor = executorWithFailure(base, (sql) =>
+      sql.includes("INSERT INTO audit_log"),
+    );
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor: failingExecutor },
+    });
+    const response = await handler(
+      matrixRequest("/api/v1/categories", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "f8a50001-0000-4000-8000-000000000004",
+        },
+        body: JSON.stringify({ name: "Categoría revertida" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+
+    const categories = await base.execute(
+      "SELECT COUNT(*) AS total FROM categories WHERE name = ?",
+      ["Categoría revertida"],
+    );
+    const idempotencyRows = await base.execute(
+      "SELECT COUNT(*) AS total FROM idempotency_keys WHERE key = ?",
+      ["f8a50001-0000-4000-8000-000000000004"],
+    );
+    const auditRows = await base.execute(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE entity_type = 'categories' AND action = 'create'",
+    );
+    expect(Number(categories.rows[0]?.total)).toBe(0);
+    expect(Number(idempotencyRows.rows[0]?.total)).toBe(0);
+    expect(Number(auditRows.rows[0]?.total)).toBe(0);
+  });
+});

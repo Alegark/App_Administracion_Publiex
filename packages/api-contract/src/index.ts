@@ -2802,7 +2802,11 @@ export function isControlSettingsWriteRequest(
   if (!value || typeof value !== "object") return false;
 
   const candidate = value as Record<string, unknown>;
-  return typeof candidate.key === "string" && typeof candidate.value === "string";
+  return (
+    Object.keys(candidate).every((key) => key === "key" || key === "value") &&
+    typeof candidate.key === "string" &&
+    typeof candidate.value === "string"
+  );
 }
 
 export function isControlSettingsResponse(value: unknown): value is ControlSettingsResponse {
