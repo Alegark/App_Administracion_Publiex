@@ -213,6 +213,7 @@ import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-securit
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
+  "cdn-cache-control": "no-store",
   ...API_SECURITY_HEADERS,
 } as const;
 
@@ -1446,6 +1447,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             headers.set("content-type", media.mime_type);
             headers.set("content-length", String(media.size_bytes));
             headers.set("cache-control", "private, max-age=300");
+            headers.set("cdn-cache-control", "no-store");
             if (object.etag) headers.set("etag", `"${object.etag.replaceAll('"', "")}"`);
             return new Response(object.body, { headers });
           } catch {
@@ -1626,7 +1628,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
                 );
               }
             }
-            return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+            return new Response(null, {
+              status: 204,
+              headers: { "cache-control": "no-store", "cdn-cache-control": "no-store" },
+            });
           } catch (error) {
             if (error instanceof IdempotencyConflictError) {
               return errorResponse(
@@ -2394,6 +2399,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           headers.set("content-type", file.mime_type);
           headers.set("content-length", String(file.size_bytes));
           headers.set("cache-control", "private, max-age=300");
+          headers.set("cdn-cache-control", "no-store");
           headers.set("etag", `"${file.checksum_sha256}"`);
           headers.set(
             "content-disposition",
@@ -2766,6 +2772,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             headers.set("content-type", mediaItem.media.mime_type);
             headers.set("content-length", String(mediaItem.media.size_bytes));
             headers.set("cache-control", "private, max-age=300");
+            headers.set("cdn-cache-control", "no-store");
             if (object.etag) headers.set("etag", `"${object.etag.replaceAll('"', "")}"`);
             return new Response(object.body, { headers });
           } catch {
@@ -5838,7 +5845,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               return { archived: true };
             },
           );
-          return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+          return new Response(null, {
+            status: 204,
+            headers: { "cache-control": "no-store", "cdn-cache-control": "no-store" },
+          });
         } catch (error) {
           if (error instanceof IdempotencyConflictError) {
             return errorResponse(

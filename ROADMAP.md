@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5 y F8-A6, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6 y F8-A7, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -24,7 +24,10 @@
 > para origen, validación estricta, idempotencia, revisión optimista, auditoría
 > y rollback ante fallo de persistencia. F8-A6 añade la matriz de lecturas
 > privadas: autenticación uniforme, rechazo temprano de queries no admitidas y
-> allowlists exactas de respuestas sin credenciales ni detalles internos.
+> allowlists exactas de respuestas sin credenciales ni detalles internos. F8-A7
+> añade una política explícita de caché para respuestas privadas: JSON sin
+> almacenamiento en navegador o CDN, binarios históricos solo con caché privada
+> y `CDN-Cache-Control: no-store`, sin alterar las rutas públicas del catálogo.
 
 ## Reglas de ejecución
 
@@ -143,20 +146,23 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `EROFS` preexistente del log local; no hizo escrituras remotas. Las pruebas
   nuevas de F5-G2 y F8-A2 usan únicamente fixtures, SQLite efímera y fallos
   inyectados; no tocan servicios externos.
-- [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5
-  y F8-A6: estructura, lint, formato, typecheck, 762 pruebas, manifest,
+- [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5,
+  F8-A6 y F8-A7: estructura, lint, formato, typecheck, 763 pruebas, manifest,
   builds, Wrangler dry-run y escaneo del bundle aprobados. Los cortes cubren
   foco, navegación por teclado, Escape, restauración, asociaciones de mensajes,
   cierre seguro de mutaciones, la matriz transversal de origen, validación,
   idempotencia, revisión, auditoría y rollback, además de autenticación de
   lecturas privadas, rechazo temprano de queries no admitidas y allowlists
-  exactas de respuesta; las pruebas nuevas usan `happy-dom`, fixtures y
+  exactas de respuesta, así como `Cache-Control`/`CDN-Cache-Control` sin
+  almacenamiento compartido para JSON privados y binarios históricos con caché
+  privada; las pruebas nuevas usan `happy-dom`, fixtures y
   SQLite efímera, sin escrituras remotas. El dry-run solo mostró el `EROFS`
   preexistente del log local. Evidencias:
   `docs/verification/2026-09-02-f8-a3-accessibility-local.md`,
   `docs/verification/2026-09-02-f8-a4-visible-controls-local.md` y
   `docs/verification/2026-09-02-f8-a5-mutation-integrity-local.md` y
-  `docs/verification/2026-09-02-f8-a6-private-read-integrity-local.md`.
+  `docs/verification/2026-09-02-f8-a6-private-read-integrity-local.md` y
+  `docs/verification/2026-09-02-f8-a7-private-cache-local.md`.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
   contratos estrictos, rutas privadas de resumen/tasa/publicación, historial
   auditable en centésimas de BsF, revisión optimista, cliente API y UI
@@ -1154,7 +1160,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
-| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; F8-A4 evita cierres por Escape durante mutaciones y hace explícitos los límites de backup/delivery; F8-A5 prueba en matriz origen, validación estricta, idempotencia, revisión optimista, auditoría y rollback ante fallo de persistencia; F8-A6 extiende la matriz a lecturas privadas, queries desconocidas y allowlists de respuesta; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
+| Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; F8-A4 evita cierres por Escape durante mutaciones y hace explícitos los límites de backup/delivery; F8-A5 prueba en matriz origen, validación estricta, idempotencia, revisión optimista, auditoría y rollback ante fallo de persistencia; F8-A6 extiende la matriz a lecturas privadas, queries desconocidas y allowlists de respuesta; F8-A7 evita almacenamiento compartido de JSON privados y mantiene binarios históricos solo en caché privada; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
 | Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
@@ -1974,6 +1980,15 @@ no activa proveedor ni envía correo. Evidencia:
   serializa credenciales, claves R2 ni detalles internos. No añade tablas,
   secretos ni escrituras remotas. Evidencia:
   `docs/verification/2026-09-02-f8-a6-private-read-integrity-local.md`.
+- [x] **F8-A7 — Política de caché segura para lecturas privadas:** respuestas
+  JSON exitosas y de error (401/400/503) declaran `Cache-Control: no-store` y
+  `CDN-Cache-Control: no-store`, sin directivas `public` ni `s-maxage`; los
+  binarios privados de imágenes y PDFs históricos conservan
+  `private, max-age=300` para el navegador y bloquean almacenamiento en CDN.
+  Las respuestas `204` de archivo también quedan sin almacenamiento. Las rutas
+  públicas del catálogo conservan su comportamiento actual; no se añaden tablas,
+  secretos, migraciones ni escrituras remotas. Evidencia:
+  `docs/verification/2026-09-02-f8-a7-private-cache-local.md`.
 - [x] **Preflight remoto F4-A2 (2026-09-01):** Wrangler y el bucket
   `publiex-admin-staging-private` están disponibles y Access mantiene el Worker
   protegido. El `.env` raíz sigue apuntando a la base histórica

@@ -1895,6 +1895,8 @@ describe("customer routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(archived.status).toBe(204);
+    expect(archived.headers.get("cache-control")).toBe("no-store");
+    expect(archived.headers.get("cdn-cache-control")).toBe("no-store");
     const retry = await handler(
       request(`/api/v1/customers/${id}`, token, {
         method: "DELETE",
@@ -1903,6 +1905,8 @@ describe("customer routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(retry.status).toBe(204);
+    expect(retry.headers.get("cache-control")).toBe("no-store");
+    expect(retry.headers.get("cdn-cache-control")).toBe("no-store");
   });
 
   it("crea, lista y edita notas con revision optimista", async () => {
@@ -2904,6 +2908,8 @@ describe("product routes (Turso)", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(response.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).not.toMatch(/\bpublic\b|\bs-maxage\s*=/i);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("etag")).toBe('"etag-content-1"');
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
@@ -3882,6 +3888,8 @@ describe("website banners API", () => {
       authorizedEnv(),
     );
     expect(deleted.status).toBe(204);
+    expect(deleted.headers.get("cache-control")).toBe("no-store");
+    expect(deleted.headers.get("cdn-cache-control")).toBe("no-store");
     const remaining = await handler(
       authorizedRequest(WEBSITE_BANNERS_ENDPOINT, token),
       authorizedEnv(),
@@ -4001,6 +4009,8 @@ describe("website banners API", () => {
     expect(content.headers.get("content-type")).toBe("image/png");
     expect(content.headers.get("content-length")).toBe("24");
     expect(content.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(content.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(content.headers.get("cache-control")).not.toMatch(/\bpublic\b|\bs-maxage\s*=/i);
     expect(content.headers.get("x-content-type-options")).toBe("nosniff");
     expect(content.headers.get("etag")).toBe('"banner-etag-1"');
     expect(new Uint8Array(await content.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
@@ -4350,6 +4360,9 @@ describe("document files (R2)", () => {
     expect(content.status).toBe(200);
     expect(content.headers.get("content-type")).toBe("application/pdf");
     expect(content.headers.get("content-disposition")).toContain("presupuesto-historico.pdf");
+    expect(content.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(content.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(content.headers.get("cache-control")).not.toMatch(/\bpublic\b|\bs-maxage\s*=/i);
     expect(new Uint8Array(await content.arrayBuffer())).toEqual(bytes);
 
     const removed = await handler(
@@ -4995,6 +5008,42 @@ describe("F8-A6 — lecturas privadas, queries y minimización de datos", () => 
       expect(JSON.stringify(body), testCase.pathname).not.toMatch(
         /(?:access_token|refresh_token|client_secret|password|authorization|r2_key|bucket_scope|stack|sql)/i,
       );
+    }
+  });
+});
+
+describe("F8-A7 — política de caché para respuestas privadas", () => {
+  function privateRequest(pathname: string, token?: string): Request {
+    const headers = new Headers();
+    if (token) headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${pathname}`, { headers });
+  }
+
+  it("impide almacenamiento compartido en éxitos y errores JSON privados", async () => {
+    const token = await signToken();
+    const handler = authorizedHandler();
+    const cases = [
+      { pathname: "/api/v1/control", token, status: 200 },
+      { pathname: "/api/v1/control", token: undefined, status: 401 },
+      { pathname: "/api/v1/control?unknown=1", token, status: 400 },
+      { pathname: "/api/v1/dashboard", token, status: 503 },
+    ] as const;
+
+    for (const testCase of cases) {
+      const response = await handler(
+        privateRequest(testCase.pathname, testCase.token),
+        authorizedEnv(),
+      );
+      const cacheControl = response.headers.get("cache-control");
+      expect(response.status, testCase.pathname).toBe(testCase.status);
+      expect(response.headers.get("content-type"), testCase.pathname).toMatch(
+        /^application\/json/i,
+      );
+      expect(cacheControl, testCase.pathname).toBe("no-store");
+      expect(cacheControl, testCase.pathname).not.toMatch(/\bpublic\b|\bs-maxage\s*=/i);
+      expect(response.headers.get("cdn-cache-control"), testCase.pathname).toBe("no-store");
+      expect(response.headers.get("x-content-type-options"), testCase.pathname).toBe("nosniff");
+      expect(response.headers.get("referrer-policy"), testCase.pathname).toBe("no-referrer");
     }
   });
 });
