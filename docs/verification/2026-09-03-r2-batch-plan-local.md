@@ -45,6 +45,14 @@ La consulta se hizo fuera de la sandbox para evitar el proxy local que bloquea
 las salidas HTTPS. No se guardó ningún cuerpo ni se modificó Supabase, el
 repositorio público, Turso o R2.
 
+También se revisaron las ramas públicas de `Alegark/CatalogoPubliex` y su
+historial de `attached_assets`: todas conservan únicamente los nueve o diez
+assets genéricos ya conocidos y ninguno corresponde a esos seis grupos de
+productos faltantes. El endpoint público de listado de Supabase tampoco puede
+enumerarse anónimamente: responde `400` porque exige la cabecera de
+autorización. Por tanto, no existe una fuente pública adicional verificable;
+la recuperación requiere que el dueño aporte un export/backup autorizado.
+
 ## Verificación ejecutada
 
 - `pnpm.cmd check` terminó con código 0: estructura, lint, formato, TypeScript,
