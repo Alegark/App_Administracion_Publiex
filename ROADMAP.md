@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -965,9 +965,10 @@ Gate:
 
 ## Fase 6 — Dashboard, informes, marketing y analítica
 
-- [x] Implementar dashboard operativo y métricas verificables; el corte local y
-  el smoke autenticado de lectura/navegación en staging están cerrados. Las
-  acciones de escritura y el volumen ampliado conservan su gate.
+- [x] Implementar dashboard operativo y métricas verificables; el corte local,
+  el fixture amplio F6-A3 y el smoke autenticado de lectura/navegación en
+  staging están cerrados. Las acciones de escritura y los smokes de volumen
+  remoto conservan su gate.
 - [x] Implementar informes de ventas, productos, clientes y pagos; previews y
   controles CSV/XLSX/PDF quedaron verificados localmente y en staging con el
   fixture sintético.
@@ -1072,7 +1073,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
 | Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda de Producto, Pedido, Cotización y Cliente pasaron smoke autenticado remoto, incluidos estado sin resultados y móvil donde corresponde; cerrar sesión y revocación conservan su gate propio | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
-| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y alertas con mayor volumen siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
+| Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; F6-A3 compara métricas, serie diaria, pendientes, alertas, actividad y oportunidades con un fixture amplio y controles SQL independientes; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y smokes de volumen remoto siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; smoke autenticado de la ficha comercial verificado con fixture sintético y limpieza posterior | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
@@ -1163,8 +1164,10 @@ Reglas de cierre transversal:
    F6-A1 ya comprobó localmente los destinos de las acciones rápidas y el
    montaje/cancelación de altas. F6-A2 recorre localmente el alta de cliente
    desde el contrato HTTP del Worker hasta SQLite efímera, comprueba el reintento
-   idempotente, la recarga y el agregado de clientes inactivos del Dashboard;
-   el smoke remoto y la validación con un conjunto más amplio siguen pendientes.
+   idempotente, la recarga y el agregado de clientes inactivos del Dashboard.
+   F6-A3 valida localmente el Dashboard con pedidos, pagos, cotizaciones,
+   actividades y clientes de varios meses; el smoke remoto de mutaciones y
+   volumen sigue pendiente.
    ORD-R1 añadió localmente la
    confirmación previa al estado `Hecho`, sin activar delivery; el proveedor,
    publicación, analítica y escrituras permanecen pendientes. Marketing y
@@ -1694,13 +1697,22 @@ no activa proveedor ni envía correo. Evidencia:
    tiene cobertura del handoff al cliente API y recarga. F6-A2 añade la
    persistencia local del alta mediante el Worker y SQLite efímera, un reintento
    idempotente, una recarga en un handler nuevo y la actualización de la
-   atención de clientes inactivos. El smoke remoto y la validación con un
-   conjunto de datos más amplio siguen pendientes. Evidencias:
+   atención de clientes inactivos. F6-A3 cubre localmente el conjunto de datos
+   más amplio; el smoke remoto de mutaciones y volumen sigue pendiente.
+   Evidencias:
    `docs/verification/2026-08-26-dashboard-local.md`,
    `docs/verification/2026-08-30-dashboard-weekly-axis-local.md` y
    `docs/verification/2026-09-02-dashboard-staging-smoke.md`,
    `docs/verification/2026-09-02-dashboard-quick-actions-local.md` y
    `docs/verification/2026-09-02-f6-a2-dashboard-action-persistence-local.md`.
+- [x] **F6-A3 — Fixture amplio y controles independientes del Dashboard:**
+   la base efímera con todas las migraciones cubre varios meses, pedidos
+   `pending`/`done`/`delivered`, pagos parciales/completos, saldos, clientes
+   activos/inactivos, cotizaciones y actividad. Las métricas, serie diaria,
+   pendientes, cuatro alertas, actividad y oportunidades coinciden con
+   consultas SQL independientes; febrero, marzo y abril conservan 28, 31 y
+   30 días. No añade migraciones, datos remotos ni cambia umbrales. Evidencia:
+   `docs/verification/2026-09-02-f6-a3-dashboard-wide-fixture-local.md`.
  - [x] **F6-B — Informes local:** contrato y validadores estrictos, consultas
     server-side de ventas/productos/clientes/pagos, filtros de período/categoría,
     comparaciones mensuales, métricas monetarias en enteros, cliente API y
