@@ -150,7 +150,9 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   exige mapping explícito, SHA-256, tamaños, claves seguras y scope de staging;
   limita a 25 operaciones, ordena determinísticamente y solo emite
   `mode: "plan-only"` sin red. No marca la copia ni la migración remota como
-  operativas. Evidencia en
+  operativas. El snapshot inspeccionado contiene 78 registros (77 de productos
+  y 1 de banners), pero no incluye binarios físicos ni `media-mapping.json`, por
+  lo que aún no existe un lote ejecutable. Evidencia en
   `docs/verification/2026-09-03-r2-batch-plan-local.md`.
 - [x] Smoke de runtime local revalidado el 2026-09-03: Worker en `8787` con
   `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;

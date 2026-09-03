@@ -14,6 +14,22 @@ nombre indique staging. Ordena las fuentes de forma determinista y limita cada
 lote a 25 operaciones. La salida declara `mode: "plan-only"`,
 `writes_remote: false` y `requires_operational_approval: true`.
 
+## Estado del snapshot de origen
+
+La inspección fechada del snapshot `migration-staging/snapshot-2026-08-13`
+confirma seis archivos JSON y 78 registros de Storage: 77 objetos del bucket
+`products` y uno de `banners`, con 15.175.013 bytes de metadatos de tamaño
+agregados. La distribución declarada es 38 JPEG, 33 PNG y 7 WEBP. El snapshot
+no contiene los binarios descargados ni un `media-mapping.json`; tampoco se
+interpretan los `eTag` como SHA-256. Por eso todavía no existe un lote apto
+para copiar: cada operación necesita el binario físico, su checksum SHA-256 y
+la clave final revisada explícitamente.
+
+Esta comprobación es informativa y no incorpora los objetos al repositorio ni
+lee/escribe R2 o Turso. El siguiente insumo es un export de binarios con su
+mapping por entorno, manteniendo separados los nombres heredados de las claves
+R2 finales.
+
 ## Verificación ejecutada
 
 - `pnpm.cmd check` terminó con código 0: estructura, lint, formato, TypeScript,
