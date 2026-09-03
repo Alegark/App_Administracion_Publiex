@@ -993,10 +993,18 @@ Gate:
 
 ## Fase 4 — R2, imágenes y banners
 
-- [ ] Crear esquema de metadatos para objetos, posición, portada y borrado.
-- [ ] Definir rutas `products/`, `banners/` y `documents/`.
-- [ ] Implementar optimización de imagen y límites de formato/tamaño.
-- [ ] Implementar carga segura, checksum, reordenamiento, portada y eliminación.
+- [x] Crear esquema de metadatos para objetos, posición, portada y borrado
+  mediante `0011_product_media`; el contrato y repositorio están verificados
+  localmente y el esquema remoto se conserva bajo sus gates propios.
+- [x] Definir rutas `products/`, `banners/` y `documents/` en los contratos y
+  adaptadores del Worker; la política de entrega pública de imágenes sigue
+  separada del administrativo.
+- [ ] Completar optimización de imagen; los límites de 5 MiB, MIME, dimensiones,
+  nombres y checksum ya están implementados y verificados, pero el formato de
+  salida/transcodificación requiere una decisión de infraestructura pendiente.
+- [x] Implementar carga segura, checksum, reordenamiento, portada y eliminación
+  coordinada; el código local y el smoke de staging cubren el flujo, mientras
+  la migración del inventario legado permanece en su gate independiente.
 - [x] Implementar gestión de banners desde el administrativo en local: CRUD,
   orden, carga de la primera imagen en R2 privado, preview autenticado y ciclo
   de vida coordinado de reemplazo/retirada. La migración y publicación pública
