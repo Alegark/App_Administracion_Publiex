@@ -30,6 +30,21 @@ lee/escribe R2 o Turso. El siguiente insumo es un export de binarios con su
 mapping por entorno, manteniendo separados los nombres heredados de las claves
 R2 finales.
 
+## Disponibilidad de la fuente histórica
+
+El 2026-09-03 se consultaron las 77 URLs públicas de productos que aparecen en
+`products.json` y la ruta pública del banner. 67 imágenes de productos y el
+banner respondieron HTTP 200. Las otras 10 referencias de productos devolvieron
+HTTP 400 desde el endpoint; una comprobación GET de control expuso
+`404 NoSuchKey`. Se agrupan así: `porta-precios` (1), `buzon` (4),
+`biombo-giratorio` (2), `carteleras-14` (1), `carteleras-12` (1) y
+`carteleras-carta` (1). Deben recuperarse desde un backup o export alternativo;
+no se deben sustituir por imágenes inventadas ni copiar solo sus metadatos.
+
+La consulta se hizo fuera de la sandbox para evitar el proxy local que bloquea
+las salidas HTTPS. No se guardó ningún cuerpo ni se modificó Supabase, el
+repositorio público, Turso o R2.
+
 ## Verificación ejecutada
 
 - `pnpm.cmd check` terminó con código 0: estructura, lint, formato, TypeScript,
