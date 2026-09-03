@@ -161,6 +161,13 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;
   `/products` renderiza sus estados no autenticados sin afirmar datos guardados.
   Evidencia en `docs/verification/2026-09-03-local-runtime-smoke.md`.
+- [x] Verificación integrada del workspace revalidada el 2026-09-03 después de
+  la auditoría de fuentes de media: 768 pruebas/comprobaciones, estructura,
+  lint, formato, typecheck, builds, Wrangler dry-run y escaneo del bundle
+  aprobados. La primera ejecución dentro del sandbox fue inválida por
+  `spawn EPERM`; la repetición fuera del sandbox terminó con código 0. No se
+  hicieron escrituras remotas. Evidencia en
+  `docs/verification/2026-09-03-workspace-check.md`.
 - [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5,
   F8-A6 y F8-A7: estructura, lint, formato, typecheck, 763 pruebas, manifest,
   builds, Wrangler dry-run y escaneo del bundle aprobados. Los cortes cubren
