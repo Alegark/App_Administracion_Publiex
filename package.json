@@ -20,7 +20,7 @@
     "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=1 --if-present test",
     "scan:bundle": "node scripts/scan-browser-bundle.mjs",
-    "test:inventory": "node --test scripts/export-inventory/create-manifest.test.mjs",
+    "test:inventory": "node --test scripts/export-inventory/create-manifest.test.mjs scripts/export-inventory/create-batch-plan.test.mjs",
     "verify:structure": "node scripts/verify-structure.mjs",
     "check": "pnpm verify:structure && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:inventory && pnpm build && pnpm scan:bundle"
   },
