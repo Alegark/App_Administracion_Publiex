@@ -292,6 +292,43 @@ function dashboardQueryIssues(params: URLSearchParams): readonly ApiValidationIs
   ];
 }
 
+function hasOnlyQueryKeys(params: URLSearchParams, allowedKeys: readonly string[]): boolean {
+  const allowed = new Set(allowedKeys);
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.has(key) || seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
+function unexpectedQueryResponse(
+  request: Request,
+  url: URL,
+  requestId: string,
+  allowedKeys: readonly string[] = [],
+): Response | undefined {
+  if (request.method !== "GET" || hasOnlyQueryKeys(url.searchParams, allowedKeys)) {
+    return undefined;
+  }
+  return errorResponse(
+    "VALIDATION_ERROR",
+    "Los parametros de la consulta no son validos.",
+    requestId,
+    400,
+    [
+      {
+        field: "query",
+        rule: "unsupported",
+        message:
+          allowedKeys.length === 0
+            ? "Esta ruta no admite parametros de consulta."
+            : `Solo se admiten: ${allowedKeys.join(", ")}.`,
+      },
+    ],
+  );
+}
+
 function parseIfMatch(value: string | null): number | undefined {
   if (!value) return undefined;
   const match = /^"([1-9]\d*)"$/.exec(value);
@@ -723,6 +760,9 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
+
       return json({
         user: {
           id: identity.subject,
@@ -760,6 +800,9 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           { status: 401 },
         );
       }
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
 
       return json({ authorized: true, request_id: requestId });
     }
@@ -876,6 +919,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
+
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -1793,6 +1840,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
+
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -2069,6 +2120,9 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId, ["key"]);
+      if (invalidQuery) return invalidQuery;
+
       if (!executor) {
         return json(
           {
@@ -2222,6 +2276,9 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
 
       const documentSegments = url.pathname
         .slice(DOCUMENT_FILES_ENDPOINT.length + 1)
@@ -2450,6 +2507,22 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      if (request.method === "GET") {
+        if (url.pathname === PRODUCTS_ENDPOINT) {
+          if (!parseProductListQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de productos no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
       }
 
       if (!executor) {
@@ -3197,6 +3270,21 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+      if (request.method === "GET") {
+        if (url.pathname === MARKETING_EMAIL_CONSENTS_ENDPOINT) {
+          if (!parseMarketingEmailConsentQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "La lista de clientes no es valida.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
+      }
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -3332,6 +3420,8 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -3673,6 +3763,9 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
 
       if (!executor) {
         return errorResponse(
@@ -4156,6 +4249,21 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     if (url.pathname === ORDERS_ENDPOINT || url.pathname.startsWith(`${ORDERS_ENDPOINT}/`)) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (request.method === "GET") {
+        if (url.pathname === ORDERS_ENDPOINT) {
+          if (!parseOrderListQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de consulta no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
+      }
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -4546,6 +4654,21 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     ) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (request.method === "GET") {
+        if (url.pathname === PAYMENTS_ENDPOINT) {
+          if (!parsePaymentListQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los filtros de pagos no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
+      }
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -4680,6 +4803,21 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     if (url.pathname === QUOTES_ENDPOINT || url.pathname.startsWith(`${QUOTES_ENDPOINT}/`)) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      if (request.method === "GET") {
+        if (url.pathname === QUOTES_ENDPOINT) {
+          if (!parseQuoteListQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de consulta no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
+      }
       if (!executor) {
         return errorResponse(
           "SERVICE_UNAVAILABLE",
@@ -5006,6 +5144,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
+      if (request.method === "GET") {
+        const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+        if (invalidQuery) return invalidQuery;
+      }
 
       if (!executor) {
         return errorResponse(
@@ -5211,6 +5353,21 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       const identity = await verifyAccessRequest(request, accessContext);
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (request.method === "GET") {
+        if (url.pathname === CUSTOMERS_ENDPOINT) {
+          if (!parseCustomerListQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de consulta no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else {
+          const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+          if (invalidQuery) return invalidQuery;
+        }
       }
 
       if (!executor) {

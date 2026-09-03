@@ -4772,3 +4772,229 @@ describe("F8-A5 — integridad transversal de mutaciones privadas", () => {
     expect(Number(auditRows.rows[0]?.total)).toBe(0);
   });
 });
+
+describe("F8-A6 — lecturas privadas, queries y minimización de datos", () => {
+  function privateRequest(pathname: string, token?: string): Request {
+    const headers = new Headers();
+    if (token) headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${pathname}`, { headers });
+  }
+
+  async function expectUnauthorized(response: Response, pathname: string) {
+    expect(response.status, pathname).toBe(401);
+    const body: unknown = await response.json();
+    expect(isApiErrorBody(body), pathname).toBe(true);
+    if (!isApiErrorBody(body)) throw new Error("La respuesta no cumple ApiErrorBody");
+    expect(body.error.code, pathname).toBe("UNAUTHORIZED");
+    expect(body.error.request_id, pathname).toBeTruthy();
+    const serialized = JSON.stringify(body);
+    expect(serialized, pathname).not.toMatch(/(?:token|secret|password|authorization|sql)/i);
+  }
+
+  async function expectInvalidQuery(response: Response, pathname: string) {
+    expect(response.status, pathname).toBe(400);
+    const body: unknown = await response.json();
+    expect(isApiErrorBody(body), pathname).toBe(true);
+    if (!isApiErrorBody(body)) throw new Error("La respuesta no cumple ApiErrorBody");
+    expect(body.error.code, pathname).toBe("VALIDATION_ERROR");
+    expect(body.error.request_id, pathname).toBeTruthy();
+    const serialized = JSON.stringify(body);
+    expect(serialized, pathname).not.toMatch(/(?:token|secret|password|authorization|sql|select)/i);
+  }
+
+  it("requiere Access en todas las familias privadas de lectura", async () => {
+    const handler = authorizedHandler();
+    const privateReadPaths = [
+      "/api/v1/session",
+      "/api/v1/control",
+      "/api/v1/control/settings?key=timezone",
+      "/api/v1/control/company",
+      "/api/v1/control/documents",
+      "/api/v1/control/reminders",
+      "/api/v1/control/payment-methods",
+      "/api/v1/control/exports",
+      "/api/v1/dashboard",
+      "/api/v1/reports?report=sales&from=2026-08-01&to=2026-08-31",
+      "/api/v1/web",
+      "/api/v1/web/rate",
+      "/api/v1/web/publication",
+      "/api/v1/web/banners",
+      "/api/v1/web/banners/banner-1",
+      "/api/v1/documents/quote/quote-1/files",
+      "/api/v1/documents/quote/quote-1/files/file-1/content",
+      "/api/v1/categories",
+      "/api/v1/categories/category-1",
+      "/api/v1/customers",
+      "/api/v1/customers/customer-1",
+      "/api/v1/customers/customer-1/notes",
+      "/api/v1/customers/customer-1/insights",
+      "/api/v1/products",
+      "/api/v1/products/product-1",
+      "/api/v1/products/product-1/media",
+      "/api/v1/products/product-1/media/media-1/content",
+      "/api/v1/quotes",
+      "/api/v1/quotes/quote-1",
+      "/api/v1/orders",
+      "/api/v1/orders/order-1",
+      "/api/v1/payments/methods",
+      "/api/v1/payments",
+      "/api/v1/payments/payment-1",
+      "/api/v1/payments/by-order/order-1",
+      "/api/v1/payments/by-order/order-1/balance",
+      "/api/v1/marketing/audience",
+      "/api/v1/marketing/email-consents?customer_ids=customer-1",
+      "/api/v1/marketing/email-consents/customer-1",
+      "/api/v1/marketing/templates",
+      "/api/v1/marketing/templates/template-1",
+      "/api/v1/marketing/campaigns",
+      "/api/v1/marketing/campaigns/campaign-1",
+      "/api/v1/marketing/campaigns/campaign-1/results",
+    ];
+
+    for (const pathname of privateReadPaths) {
+      await expectUnauthorized(await handler(privateRequest(pathname), authorizedEnv()), pathname);
+    }
+  });
+
+  it("rechaza parámetros desconocidos antes de consultar datos privados", async () => {
+    const token = await signToken();
+    const handler = authorizedHandler();
+    const invalidQueryPaths = [
+      "/api/v1/control/settings?unknown=1",
+      "/api/v1/control/company?unknown=1",
+      "/api/v1/control/documents?unknown=1",
+      "/api/v1/control/reminders?unknown=1",
+      "/api/v1/control/payment-methods?unknown=1",
+      "/api/v1/control/exports?unknown=1",
+      "/api/v1/dashboard?unknown=1",
+      "/api/v1/reports?unknown=1",
+      "/api/v1/web?unknown=1",
+      "/api/v1/web/rate?unknown=1",
+      "/api/v1/web/publication?unknown=1",
+      "/api/v1/web/banners?unknown=1",
+      "/api/v1/web/banners/banner-1?unknown=1",
+      "/api/v1/documents/quote/quote-1/files?unknown=1",
+      "/api/v1/categories?unknown=1",
+      "/api/v1/categories/category-1?unknown=1",
+      "/api/v1/customers?unknown=1",
+      "/api/v1/customers/customer-1?unknown=1",
+      "/api/v1/customers/customer-1/notes?unknown=1",
+      "/api/v1/customers/customer-1/insights?unknown=1",
+      "/api/v1/products?unknown=1",
+      "/api/v1/products/product-1?unknown=1",
+      "/api/v1/products/product-1/media?unknown=1",
+      "/api/v1/products/product-1/media/media-1/content?unknown=1",
+      "/api/v1/quotes?unknown=1",
+      "/api/v1/quotes/quote-1?unknown=1",
+      "/api/v1/orders?unknown=1",
+      "/api/v1/orders/order-1?unknown=1",
+      "/api/v1/payments/methods?unknown=1",
+      "/api/v1/payments?unknown=1",
+      "/api/v1/payments/payment-1?unknown=1",
+      "/api/v1/payments/by-order/order-1?unknown=1",
+      "/api/v1/payments/by-order/order-1/balance?unknown=1",
+      "/api/v1/marketing/audience?unknown=1",
+      "/api/v1/marketing/email-consents?unknown=1",
+      "/api/v1/marketing/email-consents/customer-1?unknown=1",
+      "/api/v1/marketing/templates?unknown=1",
+      "/api/v1/marketing/templates/template-1?unknown=1",
+      "/api/v1/marketing/campaigns?unknown=1",
+      "/api/v1/marketing/campaigns/campaign-1?unknown=1",
+      "/api/v1/marketing/campaigns/campaign-1/results?unknown=1",
+    ];
+
+    for (const pathname of invalidQueryPaths) {
+      await expectInvalidQuery(
+        await handler(privateRequest(pathname, token), authorizedEnv()),
+        pathname,
+      );
+    }
+  });
+
+  it("mantiene allowlists de respuesta y no serializa credenciales ni detalles internos", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const cases = [
+      { pathname: "/api/v1/session", keys: ["request_id", "user"] },
+      { pathname: "/api/v1/control", keys: ["authorized", "request_id"] },
+      {
+        pathname: "/api/v1/dashboard",
+        keys: [
+          "period",
+          "metrics",
+          "daily_sales",
+          "pending_orders",
+          "attention",
+          "activity",
+          "opportunities",
+          "request_id",
+        ],
+      },
+      {
+        pathname: "/api/v1/reports?report=sales&from=2026-08-01&to=2026-08-31",
+        keys: [
+          "report",
+          "period",
+          "filters",
+          "kpis",
+          "series",
+          "rows",
+          "comparisons",
+          "request_id",
+        ],
+      },
+      { pathname: "/api/v1/web/rate", keys: ["current", "history", "request_id"] },
+      { pathname: "/api/v1/web/banners", keys: ["banners", "request_id"] },
+      { pathname: "/api/v1/documents/quote/quote-1/files", keys: ["files", "request_id"] },
+      { pathname: "/api/v1/categories", keys: ["categories", "request_id"] },
+      {
+        pathname: "/api/v1/customers",
+        keys: ["customers", "total", "limit", "offset", "request_id"],
+      },
+      {
+        pathname: "/api/v1/products",
+        keys: ["products", "total", "limit", "offset", "request_id"],
+      },
+      { pathname: "/api/v1/quotes", keys: ["quotes", "request_id"] },
+      { pathname: "/api/v1/orders", keys: ["orders", "request_id"] },
+      { pathname: "/api/v1/payments/methods", keys: ["methods", "request_id"] },
+      {
+        pathname: "/api/v1/payments",
+        keys: ["payments", "total", "limit", "offset", "request_id"],
+      },
+      {
+        pathname: "/api/v1/marketing/audience",
+        keys: ["audience", "total", "query", "as_of", "request_id"],
+      },
+      {
+        pathname: "/api/v1/marketing/email-consents?customer_ids=customer-1",
+        keys: ["consents", "request_id"],
+      },
+      { pathname: "/api/v1/marketing/templates", keys: ["templates", "request_id"] },
+      { pathname: "/api/v1/marketing/campaigns", keys: ["campaigns", "request_id"] },
+    ] as const;
+
+    for (const testCase of cases) {
+      const response = await handler(privateRequest(testCase.pathname, token), authorizedEnv());
+      expect(response.status, testCase.pathname).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(Object.keys(body).sort(), testCase.pathname).toEqual([...testCase.keys].sort());
+      expect(body.request_id, testCase.pathname).toEqual(expect.any(String));
+      expect(JSON.stringify(body), testCase.pathname).not.toMatch(
+        /(?:access_token|refresh_token|client_secret|password|authorization|r2_key|bucket_scope|stack|sql)/i,
+      );
+    }
+  });
+});
