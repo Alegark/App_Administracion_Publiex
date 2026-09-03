@@ -14,7 +14,8 @@
   justify-content: flex-start;
 }
 
-.quote-preview__contact-hint {
+.quote-preview__contact-hint,
+.receipt-preview__contact-hint {
   margin: 0 0 var(--space-3);
   color: var(--text-secondary);
   font-size: 0.82rem;

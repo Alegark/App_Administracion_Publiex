@@ -6,9 +6,10 @@ import { Button, Modal } from "@publiex/ui";
 import { Download, Mail, MessageCircle, Printer, X } from "lucide-react";
 
 import { formatMinor, formatPriceMinor } from "./quote-state";
-import { downloadQuotePdf } from "./quote-pdf";
+import { buildQuotePdf, downloadQuotePdf } from "./quote-pdf";
 import { QuoteReferenceImages, type QuoteReferenceImageSelection } from "./QuoteReferenceImages";
 import type { QuotePdfOptions } from "./quote-pdf";
+import { sharePdfByWhatsApp } from "../documents/whatsapp-document";
 import logoUrl from "../../assets/logo-publiex.png";
 import "../orders/receipt-preview.css";
 
@@ -27,19 +28,18 @@ function emailHref(value: string | null): string | undefined {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? `mailto:${email}` : undefined;
 }
 
-function whatsAppHref(value: string | null): string | undefined {
-  const phone = value ? normalizeCustomerPhone(value) : undefined;
-  return phone ? `https://wa.me/${phone.slice(1)}` : undefined;
-}
-
 export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
   const [pdfState, setPdfState] = useState<"idle" | "saving">("idle");
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [whatsAppState, setWhatsAppState] = useState<"idle" | "sharing">("idle");
+  const [whatsAppStatus, setWhatsAppStatus] = useState<string | null>(null);
   const [referenceImages, setReferenceImages] = useState<readonly QuoteReferenceImageSelection[]>(
     [],
   );
   const mailto = emailHref(quote.contact_email_snapshot);
-  const whatsApp = whatsAppHref(quote.contact_phone_snapshot);
+  const hasWhatsAppPhone = Boolean(
+    quote.contact_phone_snapshot && normalizeCustomerPhone(quote.contact_phone_snapshot),
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -53,6 +53,10 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
   useEffect(() => {
     if (!open) setReferenceImages([]);
   }, [open]);
+
+  useEffect(() => {
+    if (open) setWhatsAppStatus(null);
+  }, [open, quote.id]);
 
   useEffect(() => {
     setReferenceImages([]);
@@ -80,6 +84,33 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
       .finally(() => setPdfState("idle"));
   }
 
+  function shareWhatsApp() {
+    if (whatsAppState === "sharing") return;
+    setWhatsAppState("sharing");
+    setWhatsAppStatus(null);
+    void sharePdfByWhatsApp({
+      phone: quote.contact_phone_snapshot,
+      documentLabel: "presupuesto",
+      documentNumber: quote.document_number,
+      build: () => buildQuotePdf(quote, pdfOptions()),
+    })
+      .then((result) => {
+        if (result.kind === "unavailable") {
+          setWhatsAppStatus(result.message);
+        } else if (result.kind === "shared") {
+          setWhatsAppStatus("Documento compartido por WhatsApp.");
+        } else if (result.kind === "fallback") {
+          setWhatsAppStatus("PDF descargado. Completa el envío manual en WhatsApp.");
+        } else {
+          setWhatsAppStatus("No se compartió el documento.");
+        }
+      })
+      .catch((error: unknown) => {
+        setPdfError(error instanceof Error ? error.message : "No se pudo generar el PDF.");
+      })
+      .finally(() => setWhatsAppState("idle"));
+  }
+
   return (
     <Modal
       open={open}
@@ -102,16 +133,16 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
             Enviar correo
           </a>
         ) : null}
-        {whatsApp ? (
-          <a
-            className="publiex-button publiex-button--secondary publiex-button--sm"
-            href={whatsApp}
-            target="_blank"
-            rel="noreferrer"
+        {hasWhatsAppPhone ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={shareWhatsApp}
+            disabled={whatsAppState === "sharing"}
           >
             <MessageCircle size={15} aria-hidden="true" />
-            Abrir WhatsApp
-          </a>
+            {whatsAppState === "sharing" ? "Preparando WhatsApp…" : "Compartir por WhatsApp"}
+          </Button>
         ) : null}
         <Button size="sm" variant="secondary" onClick={onClose}>
           <X size={15} aria-hidden="true" />
@@ -123,7 +154,12 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
           {pdfError}
         </p>
       ) : null}
-      {!mailto && !whatsApp ? (
+      {whatsAppStatus ? (
+        <p className="quote-preview__contact-hint" role="status" aria-live="polite">
+          {whatsAppStatus}
+        </p>
+      ) : null}
+      {!mailto && !hasWhatsAppPhone ? (
         <p className="quote-preview__contact-hint" role="status">
           Agrega teléfono o correo al cliente para habilitar el envío directo.
         </p>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 
 import type { Receipt } from "@publiex/api-contract";
+import { normalizeCustomerPhone } from "@publiex/api-contract";
 import { Button, Modal } from "@publiex/ui";
-import { Download, Printer, X } from "lucide-react";
+import { Download, MessageCircle, Printer, X } from "lucide-react";
 
 import { formatOrderMoney, formatOrderPrice, orderStatusLabel } from "./orders-data";
-import { downloadReceiptPdf } from "./receipt-pdf";
+import { buildReceiptPdf, downloadReceiptPdf } from "./receipt-pdf";
+import { sharePdfByWhatsApp } from "../documents/whatsapp-document";
 import logoUrl from "../../assets/logo-publiex.png";
 import "./receipt-preview.css";
 
@@ -18,6 +20,11 @@ interface ReceiptPreviewProps {
 export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) {
   const [pdfState, setPdfState] = useState<"idle" | "saving">("idle");
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [whatsAppState, setWhatsAppState] = useState<"idle" | "sharing">("idle");
+  const [whatsAppStatus, setWhatsAppStatus] = useState<string | null>(null);
+  const hasWhatsAppPhone = Boolean(
+    receipt.contact_phone_snapshot && normalizeCustomerPhone(receipt.contact_phone_snapshot),
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -27,6 +34,10 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
       document.title = previousTitle;
     };
   }, [open, receipt.document_number]);
+
+  useEffect(() => {
+    if (open) setWhatsAppStatus(null);
+  }, [open, receipt.id]);
 
   function savePdf() {
     if (pdfState === "saving") return;
@@ -45,6 +56,37 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
       .finally(() => setPdfState("idle"));
   }
 
+  function shareWhatsApp() {
+    if (whatsAppState === "sharing") return;
+    setWhatsAppState("sharing");
+    setWhatsAppStatus(null);
+    void sharePdfByWhatsApp({
+      phone: receipt.contact_phone_snapshot,
+      documentLabel: "recibo",
+      documentNumber: receipt.document_number,
+      build: () =>
+        buildReceiptPdf(receipt, {
+          logoUrl,
+          filename: `recibo-${receipt.document_number}.pdf`,
+        }),
+    })
+      .then((result) => {
+        if (result.kind === "unavailable") {
+          setWhatsAppStatus(result.message);
+        } else if (result.kind === "shared") {
+          setWhatsAppStatus("Documento compartido por WhatsApp.");
+        } else if (result.kind === "fallback") {
+          setWhatsAppStatus("PDF descargado. Completa el envío manual en WhatsApp.");
+        } else {
+          setWhatsAppStatus("No se compartió el documento.");
+        }
+      })
+      .catch((error: unknown) => {
+        setPdfError(error instanceof Error ? error.message : "No se pudo generar el PDF.");
+      })
+      .finally(() => setWhatsAppState("idle"));
+  }
+
   return (
     <Modal open={open} onClose={onClose} title="Recibo" className="receipt-modal">
       <div className="receipt-toolbar">
@@ -56,6 +98,17 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
           <Printer size={15} aria-hidden="true" />
           Imprimir / PDF
         </Button>
+        {hasWhatsAppPhone ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={shareWhatsApp}
+            disabled={whatsAppState === "sharing"}
+          >
+            <MessageCircle size={15} aria-hidden="true" />
+            {whatsAppState === "sharing" ? "Preparando WhatsApp…" : "Compartir por WhatsApp"}
+          </Button>
+        ) : null}
         <Button size="sm" variant="secondary" onClick={onClose}>
           <X size={15} aria-hidden="true" />
           Cerrar
@@ -64,6 +117,16 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
       {pdfError ? (
         <p className="receipt-toolbar__error" role="alert">
           {pdfError}
+        </p>
+      ) : null}
+      {whatsAppStatus ? (
+        <p className="receipt-preview__contact-hint" role="status" aria-live="polite">
+          {whatsAppStatus}
+        </p>
+      ) : null}
+      {!hasWhatsAppPhone ? (
+        <p className="receipt-preview__contact-hint" role="status">
+          Agrega un teléfono válido al cliente para compartir por WhatsApp.
         </p>
       ) : null}
       <div className="receipt-sheet" id="receipt-sheet">

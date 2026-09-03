@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
+> Última revisión: 2026-09-02, después de verificar localmente WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración y F8-A1, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope, además de cerrar el flujo Codex Luna max / Sol documental y el plan STG-A1
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -46,7 +46,7 @@
 ## Estado vigente y siguiente corte
 
 Separar siempre **local** de **staging**: la rama de integración contiene los
-  cortes WEB-A1, WEB-A2a, F5-B2e, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
+  cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
   migraciones `0001`–`0028` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
@@ -120,6 +120,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   estructura aprobados; el pipeline completo fue revalidado el mismo día y
   conserva esos 683 resultados. El coordinador de
   archivado quedó aislado en `customer-archive.ts` y lint ya no reporta warnings.
+- [x] Revalidación del workspace el 2026-09-02 después de F5-B2i: estructura,
+  lint, formato, typecheck, 734 pruebas, manifest, builds, Wrangler dry-run y
+  escaneo del bundle aprobados. El dry-run solo mostró el `EROFS` preexistente
+  del log local y no hizo escrituras remotas.
 - [x] Corte local WEB-A1 verificado el 2026-08-27: migración aditiva `0022`,
   contratos estrictos, rutas privadas de resumen/tasa/publicación, historial
   auditable en centésimas de BsF, revisión optimista, cliente API y UI
@@ -672,6 +676,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   La selección no se persiste como media de catálogo ni cambia el snapshot.
   Evidencia en `docs/verification/2026-08-31-f5b2h-quote-reference-images-local.md`.
 
+- [x] Corte local F5-B2i verificado el 2026-09-02: los previews de presupuestos
+  y recibos facilitan la entrega manual por WhatsApp solo con teléfono válido.
+  En navegadores compatibles comparten el PDF temporal con `navigator.share`;
+  el fallback descarga ese mismo resultado y abre `wa.me` con mensaje
+  prellenado. La cancelación no abre ni descarga, y no se añade API, proveedor,
+  persistencia, esquema ni Worker. Evidencia en
+  `docs/verification/2026-09-02-f5b2i-whatsapp-document-share-local.md`.
+
 - [x] Complemento local de alineación de listados verificado el 2026-08-31:
   Clientes, Pedidos, Cotizaciones, Pagos, Categorías y campañas de Marketing
   comparten separaciones proporcionales, una columna de acciones contenida y
@@ -941,6 +953,8 @@ Gate:
 - [ ] Implementar presupuesto y recibo con preview y PDF.
 - [x] Permitir elegir imagen lista del producto/R2 o archivo autorizado temporal
   para presupuesto en el preview local; la selección no se persiste como media.
+- [x] Facilitar compartir manualmente presupuesto y recibo por WhatsApp desde el
+  preview, generando el PDF bajo demanda y sin persistirlo en la aplicación.
 - [ ] Verificar todos los flujos en escritorio y móvil.
 
 Gate:
@@ -1058,8 +1072,8 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |
 | Productos | PRO-01 a PRO-06: lista, alta, edición, detalle, imágenes, variantes, ofertas y publicación | CRUD, activo/web, keywords, variantes, ofertas y conflicto verificados en staging; el smoke remoto verificó portada privada en tarjetas, fallback, selector multipart real, modal propio y limpieza de fixture. Banners, lote/migración y publicación pública siguen pendientes | CRUD Turso completo, activo y web independientes, `Gratis`, disponibilidad, preview y responsive |
 | Imágenes | PRO-03: subir, estado, alt, reordenar, portada y eliminar | Parcial operativo: metadatos Turso, carga multipart mediada, checksum, store R2 privado, preview autenticado, selector real, fallback, modal, compensación/idempotencia ante restricción real y reconciliación programada por scope están verificados en staging; una caída de red/servicio, banners y lote/migración permanecen pendientes | Binarios R2, metadatos Turso, checksum, confirmación y recuperación de errores |
-| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview y descarga PDF bajo demanda desde snapshot comprobados también en smoke autenticado; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible y PDF real |
-| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica; ORD-R1 añade confirmación local previa a `Hecho`, con `Enviar ahora` bloqueado hasta autorizar y configurar delivery | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
+| Cotizaciones | QUO-01 a QUO-04 y DOC-01: lista, alta/edición, detalle, revisión, conversión y presupuesto | Staging: snapshot, alta/edición, detalle, recarga, cierre, reapertura, conflicto y conversión verificados; preview, descarga PDF bajo demanda y compartir manual por WhatsApp desde snapshot comprobados localmente; F5-B2f-PDF-on-demand elimina la persistencia de PDFs nuevos y conserva las rutas históricas solo para transición; F5-B2h añade selección local/privada de referencias visuales; F5-B2i usa compartir nativo o descarga + `wa.me` sin API ni persistencia | Snapshot persistido, edición, cierre/conversión idempotente, imagen elegible, PDF real y entrega manual facilitada |
+| Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica; F5-B2i facilita compartir manualmente el recibo por WhatsApp; ORD-R1 añade confirmación local previa a `Hecho`, con `Enviar ahora` bloqueado hasta autorizar y configurar delivery | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación, resumen MKT-A6 y despacho Gmail MKT-A4d con activación/pausa, presupuesto, reintentos y estado desconocido. Secrets de staging configurados y smoke controlado de un mensaje aceptado; `EMAIL_DELIVERY_ENABLED` quedó apagado después de la prueba. No hay atribución | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
 | Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; WEB-A1/A2a/F4-A2c/F4-A2e permanecen verificados localmente y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, analítica confirmada, CRUD de banners y carga R2 |
@@ -1128,8 +1142,11 @@ Reglas de cierre transversal:
    demanda; el pedido quedó `Entregado` y se documenta que no hay endpoint de
    borrado de pagos/pedidos. F5-B2h permite elegir
    referencias de productos o un archivo autorizado temporal para una segunda
-   página del presupuesto, sin persistir media. La selección persistente de
-   portada R2 y su reconciliación permanecen separadas.
+   página del presupuesto, sin persistir media. F5-B2i facilita compartir
+   manualmente presupuesto/recibo por WhatsApp desde el preview, con PDF
+   temporal y fallback de descarga + chat prellenado; no integra API ni envía
+   automáticamente. La selección persistente de portada R2 y su reconciliación
+   permanecen separadas.
 6. **F6, explotación:** F6-A Dashboard, F6-B Informes y F6-C exportación local
    quedaron cerrados con contrato, consultas y UI sin fixtures. El Dashboard
    pasó smoke autenticado de métricas, actividad, moneda, navegación y móvil;
@@ -1451,7 +1468,7 @@ cuenta empresarial y eliminación de recursos de rollback.
 la base v2 aislada, eliminar solo los objetos/filas ficticios identificados por
 el manifest y documentar cualquier tombstone pendiente para reconciliación.
 
-F3-A Comercial, F5-B2a, F5-B2b, F5-B2c, F5-B2d, F5-B2e, F5-B2f-PDF, F5-B2g-PDF, F6-A Dashboard y F6-B
+F3-A Comercial, F5-B2a, F5-B2b, F5-B2c, F5-B2d, F5-B2e, F5-B2f-PDF, F5-B2g-PDF, F5-B2i, F6-A Dashboard y F6-B
 Informes quedan
 cerrados localmente. F3-A Comercial conectó los tabs de la ficha de cliente a consultas
 filtradas, métricas y estados responsive; evidencia en
@@ -1462,9 +1479,12 @@ pedido y registro USD/VES en el detalle responsive; F5-B2d conectó el listado
 global con filtros y paginación; F5-B2e conectó recibos privados, snapshots y
 preview; F5-B2f-PDF añadió la generación local A4 descargable de recibos y
 F5-B2g-PDF hizo lo mismo para presupuestos, ambos paginados y con nombre
-seguro a partir del snapshot. Evidencia en `docs/payments-f5b2a/`, `docs/payments-f5b2b/`,
+seguro a partir del snapshot. F5-B2i facilitó el compartir manual de presupuesto
+y recibo por WhatsApp con compartir nativo o fallback de descarga y chat
+prellenado, sin persistencia ni API. Evidencia en `docs/payments-f5b2a/`, `docs/payments-f5b2b/`,
 `docs/payments-f5b2c/`, `docs/payments-f5b2d/` y `docs/payments-f5b2e/`, además de
-`docs/verification/2026-08-31-f5b2g-quote-pdf-local.md`.
+`docs/verification/2026-08-31-f5b2g-quote-pdf-local.md` y
+`docs/verification/2026-09-02-f5b2i-whatsapp-document-share-local.md`.
 
 F6-A agregó `GET /api/v1/dashboard`, agregaciones server-side y la UI conectada
 sin fixtures; su evidencia está en

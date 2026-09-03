@@ -1014,6 +1014,13 @@ cargarse, se omite sin invalidar el PDF principal. La selección remota de
 portada, su reconciliación y cualquier migración masiva de archivos siguen
 requiriendo el gate online correspondiente.
 
+El preview también ofrece compartir manualmente el presupuesto o recibo por
+WhatsApp cuando el snapshot contiene un teléfono válido. En móvil intenta usar
+el compartir nativo con el PDF temporal; si la plataforma no admite archivos,
+descarga ese mismo resultado y abre un enlace `wa.me` con un mensaje
+prellenado. La acción no integra la API de WhatsApp, no comprueba la existencia
+de la cuenta, no persiste el PDF y no envía el documento automáticamente.
+
 ---
 
 # 17. Numeración

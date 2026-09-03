@@ -8,6 +8,7 @@ import { ToastProvider } from "@publiex/ui";
 import type { Quote } from "@publiex/api-contract";
 
 import { QuoteCloseDialog, QuoteDetailPage } from "./QuoteDetailPage";
+import { QuotePreview } from "./QuotePreview";
 import { closeQuote, getQuote } from "./quotes-api";
 import { convertQuoteToOrder } from "../orders/orders-api";
 
@@ -291,5 +292,20 @@ describe("QuoteCloseDialog", () => {
 
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("ofrece compartir por WhatsApp desde el preview cuando hay teléfono válido", () => {
+    const html = renderToStaticMarkup(
+      <ToastProvider>
+        <QuotePreview
+          open
+          onClose={vi.fn()}
+          quote={{ ...quoteFixture, contact_phone_snapshot: "+584141234567" }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(html).toContain("Compartir por WhatsApp");
+    expect(html).not.toContain("Abrir WhatsApp");
   });
 });

@@ -154,4 +154,18 @@ describe("ReceiptPreview", () => {
     expect(html).not.toContain("Guardar en documentos");
     expect(html).not.toContain("Documentos guardados");
   });
+
+  it("ofrece compartir por WhatsApp desde el recibo cuando hay teléfono válido", () => {
+    const html = renderToStaticMarkup(
+      <ToastProvider>
+        <ReceiptPreview
+          open
+          onClose={vi.fn()}
+          receipt={{ ...receipt, contact_phone_snapshot: "+584141234567" }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(html).toContain("Compartir por WhatsApp");
+  });
 });

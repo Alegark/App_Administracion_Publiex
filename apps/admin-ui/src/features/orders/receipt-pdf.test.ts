@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Receipt } from "@publiex/api-contract";
 
-import { buildReceiptPdf, downloadReceiptPdf } from "./receipt-pdf";
+import { buildReceiptPdf, downloadPdfResult, downloadReceiptPdf } from "./receipt-pdf";
 
 const baseReceipt: Receipt = {
   id: "receipt-1",
@@ -108,6 +108,28 @@ describe("receipt PDF export", () => {
     expect(click).toHaveBeenCalledOnce();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:receipt-test");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("descarga un resultado PDF ya generado sin volver a construirlo", () => {
+    const click = vi.fn();
+    const createObjectURL = vi.fn(() => "blob:result-test");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("document", {
+      createElement: vi.fn(() => ({ href: "", download: "", click })),
+    });
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    vi.stubGlobal("window", { setTimeout: (callback: () => void) => callback() });
+
+    downloadPdfResult({
+      bytes: new Uint8Array([37, 80, 68, 70]),
+      filename: "recibo-00042.pdf",
+      pageCount: 1,
+      usedLogo: false,
+    });
+
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:result-test");
   });
 });
 

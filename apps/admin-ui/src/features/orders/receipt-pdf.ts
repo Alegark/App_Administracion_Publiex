@@ -733,6 +733,12 @@ export async function downloadReceiptPdf(
 ): Promise<ReceiptPdfResult | undefined> {
   if (typeof document === "undefined" || typeof URL === "undefined") return undefined;
   const result = await buildReceiptPdf(receipt, options);
+  downloadPdfResult(result);
+  return result;
+}
+
+export function downloadPdfResult(result: ReceiptPdfResult): void {
+  if (typeof document === "undefined" || typeof URL === "undefined") return;
   const blobBytes = new ArrayBuffer(result.bytes.byteLength);
   new Uint8Array(blobBytes).set(result.bytes);
   const blob = new Blob([blobBytes], { type: "application/pdf" });
@@ -742,5 +748,4 @@ export async function downloadReceiptPdf(
   link.download = result.filename;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  return result;
 }
