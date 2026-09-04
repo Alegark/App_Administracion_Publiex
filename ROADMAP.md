@@ -163,9 +163,11 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   por consulta de solo lectura a `storage.objects`. Se restauraron únicamente
   cuatro medias sintéticas cuyos bytes originales estaban disponibles, bajo
   sus claves R2 exactas, con SHA-256 coincidente, estado Turso `ready`, portada
-  y auditoría `restore`. No se modificó producción ni Supabase. La evidencia
-  está en `docs/verification/2026-09-03-supabase-media-recovery.md`; el lote
-  masivo y el mapping de productos reales siguen pendientes.
+  y auditoría `restore`. El 2026-09-04, una sesión autenticada de Edge
+  confirmó las dos portadas privadas en `/products` (920×704), sin errores de
+  la aplicación. No se modificó producción ni Supabase. La evidencia está en
+  `docs/verification/2026-09-03-supabase-media-recovery.md`; el lote masivo y
+  el mapping de productos reales siguen pendientes.
 - [x] Smoke de runtime local revalidado el 2026-09-03: Worker en `8787` con
   `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;
   `/products` renderiza sus estados no autenticados sin afirmar datos guardados.
