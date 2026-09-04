@@ -15,6 +15,10 @@ contrato Web API. No se escribieron Turso, R2, staging ni producción.
 - El eje horizontal identifica cada día y el eje vertical muestra máximo, mitad
   y cero de los eventos comerciales. Cada barra expone un resumen accesible con
   fecha, total, clics en Agregar e intentos por WhatsApp.
+- La presentación del eje ahora explicita la magnitud vertical (`Eventos` o
+  `Visitas`) y la dimensión horizontal (`Día`), con guías alineadas para máximo,
+  mitad y cero; el lienzo sigue siendo una sola fila desplazable únicamente en
+  rangos largos.
 - Las visitas y vistas de página continúan como `No disponible` cuando el estado
   de Cloudflare Web Analytics es `not_configured`; el gráfico no presenta esos
   datos como si fueran visitas.
