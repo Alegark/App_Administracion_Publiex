@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type {
+  WebsiteAnalyticsResponse,
   WebsiteBannerListResponse,
   WebsiteOverviewResponse,
   WebsitePublication,
@@ -37,6 +38,21 @@ const data: WebPageData = {
   rate: { current: rate, history: [rate], request_id: "rate-1" } satisfies WebsiteRateResponse,
   publication: { publication },
   banners: { banners: [], request_id: "banners-1" } satisfies WebsiteBannerListResponse,
+  analytics: {
+    range: { from: "2026-08-29", to: "2026-09-04", days: 7 },
+    traffic: { visitors: null, pageviews: null, status: "not_configured" },
+    commerce: {
+      add_to_cart_events: 0,
+      units_added: 0,
+      whatsapp_intents: 0,
+      potential_value_usd_minor: 0,
+      daily: [],
+      top_products: [],
+      sources: [],
+    },
+    warnings: ["Cloudflare Web Analytics no configurado."],
+    request_id: "analytics-1",
+  } satisfies WebsiteAnalyticsResponse,
 };
 
 const noop = () => undefined;

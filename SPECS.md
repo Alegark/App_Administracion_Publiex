@@ -1420,6 +1420,25 @@ eventos, rangos y agregaciones. Sustituir la dependencia de Vercel Analytics por
 
 No inventar nuevos eventos sin definir nueva instrumentación.
 
+### WEB-A3 — contrato comercial vigente
+
+El primer corte local de esta pestaña documenta y valida únicamente dos eventos
+propios: `add_to_cart` (con `product_slug`, snapshot de nombre/categoría,
+variante opcional, cantidad y monto en centavos USD) y `whatsapp_checkout` (con
+conteo de artículos y monto potencial en centavos USD). El catálogo los envía a
+`POST /api/v1/catalog/analytics/events`; el endpoint no recibe PII y usa
+`event_id` como clave idempotente. El administrativo consulta
+`GET /api/v1/web/analytics?days=N` detrás de Access, con rangos de 1–31 días y
+selecciones visibles de 7, 14 y 31.
+
+La respuesta separa `traffic` de `commerce`. Mientras Cloudflare Web Analytics
+no esté conectado, `traffic.visitors` y `traffic.pageviews` son `null` y el
+estado es `not_configured`; la UI debe decir “No disponible”, no cero. Los
+agregados comerciales incluyen totales, serie diaria con ceros para días sin
+eventos, ranking de productos y fuentes declaradas. La atribución de
+cotizaciones/compras y las visitas de producto quedan fuera hasta definir su
+instrumentación. Evidencia: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
+
 ## Publicación
 
 Estados UX:

@@ -2,6 +2,7 @@ import {
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
   WEBSITE_ENDPOINT,
+  WEBSITE_ANALYTICS_ENDPOINT,
   WEBSITE_PUBLICATION_ENDPOINT,
   WEBSITE_RATE_ENDPOINT,
   websiteBannerMediaContentEndpoint,
@@ -16,6 +17,7 @@ import {
   isUpdateWebsitePublicationRequest,
   isUpdateWebsiteRateRequest,
   isWebsiteOverviewResponse,
+  isWebsiteAnalyticsResponse,
   isWebsitePublicationResponse,
   isWebsiteRateResponse,
   type UpdateWebsitePublicationRequest,
@@ -24,6 +26,7 @@ import {
   type PatchWebsiteBannerRequest,
   type ReorderWebsiteBannersRequest,
   type WebsiteOverviewResponse,
+  type WebsiteAnalyticsResponse,
   type WebsiteBannerListResponse,
   type WebsiteBannerResponse,
   type WebsiteBannerOrderResponse,
@@ -107,6 +110,13 @@ function acceptsEmptyResponse(value: unknown): value is undefined {
 
 export function getWebsiteOverview(): Promise<WebsiteOverviewResponse> {
   return request(WEBSITE_ENDPOINT, isWebsiteOverviewResponse);
+}
+
+export function getWebsiteAnalytics(days = 7): Promise<WebsiteAnalyticsResponse> {
+  return request(
+    `${WEBSITE_ANALYTICS_ENDPOINT}?days=${encodeURIComponent(String(days))}`,
+    isWebsiteAnalyticsResponse,
+  );
 }
 
 export function getWebsiteRate(): Promise<WebsiteRateResponse> {
@@ -293,17 +303,61 @@ async function getWebsiteBannersCompat(): Promise<WebsiteBannerListResponse> {
   }
 }
 
-export async function loadWebsiteData(): Promise<{
+function unavailableAnalytics(days: number): WebsiteAnalyticsResponse {
+  const today = new Date();
+  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  const daily = Array.from({ length: days }, (_, index) => {
+    const date = new Date(start);
+    date.setUTCDate(date.getUTCDate() + index);
+    return {
+      date: date.toISOString().slice(0, 10),
+      add_to_cart: 0,
+      whatsapp_checkout: 0,
+      amount_usd_minor: 0,
+    };
+  });
+  return {
+    range: { from: daily[0]?.date ?? "", to: daily.at(-1)?.date ?? "", days },
+    traffic: { visitors: null, pageviews: null, status: "unavailable" },
+    commerce: {
+      add_to_cart_events: 0,
+      units_added: 0,
+      whatsapp_intents: 0,
+      potential_value_usd_minor: 0,
+      daily,
+      top_products: [],
+      sources: [],
+    },
+    warnings: ["El Worker actual todavía no expone el módulo de analíticas."],
+    request_id: "legacy-analytics-endpoint",
+  };
+}
+
+async function getWebsiteAnalyticsCompat(days = 7): Promise<WebsiteAnalyticsResponse> {
+  try {
+    return await getWebsiteAnalytics(days);
+  } catch (error) {
+    if (error instanceof WebsiteApiError && error.status === 404) {
+      return unavailableAnalytics(days);
+    }
+    throw error;
+  }
+}
+
+export async function loadWebsiteData(days = 7): Promise<{
   readonly overview: WebsiteOverviewResponse;
   readonly rate: WebsiteRateResponse;
   readonly publication: WebsitePublicationResponse;
   readonly banners: WebsiteBannerListResponse;
+  readonly analytics: WebsiteAnalyticsResponse;
 }> {
-  const [overview, rate, publication, banners] = await Promise.all([
+  const [overview, rate, publication, banners, analytics] = await Promise.all([
     getWebsiteOverview(),
     getWebsiteRate(),
     getWebsitePublication(),
     getWebsiteBannersCompat(),
+    getWebsiteAnalyticsCompat(days),
   ]);
-  return { overview, rate, publication, banners };
+  return { overview, rate, publication, banners, analytics };
 }

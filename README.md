@@ -170,9 +170,12 @@ metadatos; no depende del nombre físico del archivo.
 - Cloudflare Web Analytics cubre visitas, rutas, procedencia, dispositivo,
   navegador y Core Web Vitals.
 - Workers Analytics/Logs cubre API, fallos y rendimiento técnico.
-- Los eventos comerciales propios viven en Turso, por ejemplo
-  `product_view`, `add_to_cart`, `whatsapp_clicked`, `quote_completed` y
-  `purchase_attributed`.
+- El corte local WEB-A3 persiste en Turso únicamente los eventos comerciales
+  confirmados `add_to_cart` y `whatsapp_checkout`, con snapshots mínimos del
+  producto y sin PII. La atribución de cotización/compra y `product_view`
+  requieren instrumentación y contratos posteriores.
+- Si Cloudflare Web Analytics aún no está conectado, visitas y vistas de página
+  se muestran como no disponibles; nunca se presentan como cero inventado.
 - No almacenar PII innecesaria en eventos.
 
 ## Repositorios

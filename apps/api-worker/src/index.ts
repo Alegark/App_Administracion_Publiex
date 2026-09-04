@@ -71,6 +71,12 @@ import {
   parseReportQuery,
   parseMarketingAudienceQuery,
   REPORTS_ENDPOINT,
+  CATALOG_ANALYTICS_EVENTS_ENDPOINT,
+  WEBSITE_ANALYTICS_ENDPOINT,
+  isCatalogAnalyticsEventResponse,
+  isCreateCatalogAnalyticsEventRequest,
+  isWebsiteAnalyticsResponse,
+  parseWebsiteAnalyticsQuery,
   WEBSITE_ENDPOINT,
   WEBSITE_RATE_ENDPOINT,
   WEBSITE_PUBLICATION_ENDPOINT,
@@ -168,6 +174,7 @@ import type { TursoClock, TursoExecutor } from "./turso";
 import { createTursoExecutor } from "./turso-executor";
 import { DashboardRepository, DashboardValidationError } from "./dashboard-repository";
 import { ReportValidationError, ReportsRepository } from "./reports-repository";
+import { AnalyticsRepository, AnalyticsValidationError } from "./analytics-repository";
 import { CompanyProfileRepository, CompanyValidationError } from "./company-settings-repository";
 import {
   DocumentSettingsRepository,
@@ -585,6 +592,86 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       });
     }
 
+    if (url.pathname === CATALOG_ANALYTICS_EVENTS_ENDPOINT) {
+      if (request.method !== "POST") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if ([...url.searchParams.keys()].length > 0) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "Los parametros de la métrica no son válidos.",
+          requestId,
+          400,
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+      }
+      if (!isCreateCatalogAnalyticsEventRequest(body)) {
+        return errorResponse("VALIDATION_ERROR", "La métrica no es válida.", requestId, 400);
+      }
+
+      try {
+        let snapshot;
+        if (body.event_type === "add_to_cart") {
+          const slug = body.product_slug;
+          if (!slug) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El producto de la métrica no es válido.",
+              requestId,
+              400,
+            );
+          }
+          const product = await new CatalogRepository(executor).getProductBySlug(slug);
+          if (!product) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "El producto de la métrica no está disponible.",
+              requestId,
+              400,
+            );
+          }
+          snapshot = {
+            product_slug: product.slug,
+            product_name: product.name,
+            category_name: product.category_name,
+          };
+        }
+        await new AnalyticsRepository(executor).recordEvent(body, snapshot);
+        const responseBody = { accepted: true as const, request_id: requestId };
+        if (!isCatalogAnalyticsEventResponse(responseBody)) throw new TursoUnavailableError();
+        return json(responseBody, { status: 202 });
+      } catch (error) {
+        if (error instanceof AnalyticsValidationError) {
+          return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+        }
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo registrar la métrica.",
+          requestId,
+          503,
+        );
+      }
+    }
+
     const isCatalogRoute =
       url.pathname === CATALOG_CATEGORIES_ENDPOINT ||
       url.pathname === CATALOG_BANNERS_ENDPOINT ||
@@ -911,6 +998,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
     if (
       url.pathname === WEBSITE_ENDPOINT ||
+      url.pathname === WEBSITE_ANALYTICS_ENDPOINT ||
       url.pathname === WEBSITE_RATE_ENDPOINT ||
       url.pathname === WEBSITE_PUBLICATION_ENDPOINT ||
       url.pathname === WEBSITE_BANNERS_ENDPOINT ||
@@ -921,8 +1009,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
 
-      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
-      if (invalidQuery) return invalidQuery;
+      if (url.pathname !== WEBSITE_ANALYTICS_ENDPOINT) {
+        const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+        if (invalidQuery) return invalidQuery;
+      }
 
       if (!executor) {
         return errorResponse(
@@ -934,6 +1024,34 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       const repository = new WebsiteRepository(executor, deps.turso?.clock);
+
+      if (url.pathname === WEBSITE_ANALYTICS_ENDPOINT) {
+        const query = parseWebsiteAnalyticsQuery(url.searchParams);
+        if (!query) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de analítica no son válidos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const analytics = await new AnalyticsRepository(executor, deps.turso?.clock).get(query);
+          const body = { ...analytics, request_id: requestId };
+          if (!isWebsiteAnalyticsResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch (error) {
+          if (error instanceof AnalyticsValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar las analíticas.",
+            requestId,
+            503,
+          );
+        }
+      }
 
       if (
         url.pathname === WEBSITE_BANNERS_ENDPOINT ||

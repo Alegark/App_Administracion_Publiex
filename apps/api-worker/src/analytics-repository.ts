@@ -1,0 +1,236 @@
+import type {
+  CreateCatalogAnalyticsEventRequest,
+  WebsiteAnalyticsCommerce,
+  WebsiteAnalyticsDailyPoint,
+  WebsiteAnalyticsQuery,
+  WebsiteAnalyticsResponse,
+  WebsiteAnalyticsSource,
+  WebsiteAnalyticsTopProduct,
+} from "@publiex/api-contract";
+
+import { systemClock, TursoUnavailableError } from "./turso";
+import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+
+export interface AnalyticsProductSnapshot {
+  readonly product_slug: string;
+  readonly product_name: string;
+  readonly category_name: string;
+}
+
+export class AnalyticsValidationError extends Error {
+  constructor(message = "Los datos de analítica no son válidos.") {
+    super(message);
+    this.name = "AnalyticsValidationError";
+  }
+}
+
+type AnalyticsPayload = Omit<WebsiteAnalyticsResponse, "request_id">;
+
+function safeInteger(value: unknown, maximum = Number.MAX_SAFE_INTEGER): number {
+  const number = typeof value === "bigint" ? Number(value) : Number(value);
+  if (!Number.isSafeInteger(number) || number < 0 || number > maximum) {
+    throw new TursoUnavailableError();
+  }
+  return number;
+}
+
+function text(row: SqlRow, field: string, fallback = ""): string {
+  const value = row[field];
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function dateOnly(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function dateAtUtc(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()))
+    throw new AnalyticsValidationError("La fecha actual no es válida.");
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function addDays(date: Date, days: number): Date {
+  const result = new Date(date.getTime());
+  result.setUTCDate(result.getUTCDate() + days);
+  return result;
+}
+
+function rangeFor(
+  query: WebsiteAnalyticsQuery,
+  nowIso: string,
+): {
+  readonly from: string;
+  readonly to: string;
+  readonly startIso: string;
+  readonly endExclusiveIso: string;
+  readonly days: number;
+} {
+  const end = dateAtUtc(nowIso);
+  const start = addDays(end, -(query.days - 1));
+  const endExclusive = addDays(end, 1);
+  return {
+    from: dateOnly(start),
+    to: dateOnly(end),
+    startIso: `${dateOnly(start)}T00:00:00.000Z`,
+    endExclusiveIso: `${dateOnly(endExclusive)}T00:00:00.000Z`,
+    days: query.days,
+  };
+}
+
+function mapDailyRows(
+  rows: readonly SqlRow[],
+  range: ReturnType<typeof rangeFor>,
+): WebsiteAnalyticsDailyPoint[] {
+  const byDate = new Map<string, WebsiteAnalyticsDailyPoint>();
+  for (const row of rows) {
+    const date = text(row, "date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || byDate.has(date)) {
+      throw new TursoUnavailableError();
+    }
+    byDate.set(date, {
+      date,
+      add_to_cart: safeInteger(row.add_to_cart),
+      whatsapp_checkout: safeInteger(row.whatsapp_checkout),
+      amount_usd_minor: safeInteger(row.amount_usd_minor, 100_000_000_000),
+    });
+  }
+
+  const start = new Date(`${range.from}T00:00:00.000Z`);
+  return Array.from({ length: range.days }, (_, index) => {
+    const date = dateOnly(addDays(start, index));
+    return (
+      byDate.get(date) ?? {
+        date,
+        add_to_cart: 0,
+        whatsapp_checkout: 0,
+        amount_usd_minor: 0,
+      }
+    );
+  });
+}
+
+function mapTopProducts(rows: readonly SqlRow[]): WebsiteAnalyticsTopProduct[] {
+  return rows.map((row) => ({
+    product_slug: text(row, "product_slug"),
+    product_name: text(row, "product_name", "Producto"),
+    add_to_cart: safeInteger(row.add_to_cart),
+    units_added: safeInteger(row.units_added),
+  }));
+}
+
+function mapSources(rows: readonly SqlRow[]): WebsiteAnalyticsSource[] {
+  return rows.map((row) => ({
+    source: text(row, "source", "unknown"),
+    add_to_cart: safeInteger(row.add_to_cart),
+    whatsapp_checkout: safeInteger(row.whatsapp_checkout),
+  }));
+}
+
+export class AnalyticsRepository {
+  constructor(
+    private readonly executor: TursoExecutor,
+    private readonly clock: TursoClock = systemClock,
+  ) {}
+
+  async recordEvent(
+    input: CreateCatalogAnalyticsEventRequest,
+    snapshot?: AnalyticsProductSnapshot,
+  ): Promise<void> {
+    if (input.event_type === "add_to_cart" && !snapshot) {
+      throw new AnalyticsValidationError("El producto de la métrica no está disponible.");
+    }
+    const isAddToCart = input.event_type === "add_to_cart";
+    await this.executor.execute(
+      `INSERT OR IGNORE INTO analytics_events
+       (id, occurred_at, event_type, product_slug, product_name, category_name,
+        source, variant_name, quantity, item_count, amount_usd_minor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.event_id,
+        this.clock.nowIso(),
+        input.event_type,
+        isAddToCart ? snapshot?.product_slug : null,
+        isAddToCart ? snapshot?.product_name : null,
+        isAddToCart ? snapshot?.category_name : null,
+        input.source ?? "catalog",
+        isAddToCart ? (input.variant_name ?? null) : null,
+        isAddToCart ? (input.quantity ?? null) : null,
+        isAddToCart ? null : (input.item_count ?? null),
+        input.amount_usd_minor,
+      ],
+    );
+  }
+
+  async get(query: WebsiteAnalyticsQuery): Promise<AnalyticsPayload> {
+    const range = rangeFor(query, this.clock.nowIso());
+    const [dailyResult, totalsResult, topProductsResult, sourcesResult] = await Promise.all([
+      this.executor.execute(
+        `SELECT substr(occurred_at, 1, 10) AS date,
+                SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
+                SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout,
+                COALESCE(SUM(amount_usd_minor), 0) AS amount_usd_minor
+           FROM analytics_events
+          WHERE occurred_at >= ? AND occurred_at < ?
+          GROUP BY date
+          ORDER BY date ASC`,
+        [range.startIso, range.endExclusiveIso],
+      ),
+      this.executor.execute(
+        `SELECT
+            COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END), 0) AS add_to_cart_events,
+            COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN quantity ELSE 0 END), 0) AS units_added,
+            COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END), 0) AS whatsapp_intents,
+            COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN amount_usd_minor ELSE 0 END), 0) AS potential_value_usd_minor
+           FROM analytics_events
+          WHERE occurred_at >= ? AND occurred_at < ?`,
+        [range.startIso, range.endExclusiveIso],
+      ),
+      this.executor.execute(
+        `SELECT product_slug, MAX(product_name) AS product_name,
+                COUNT(*) AS add_to_cart,
+                COALESCE(SUM(quantity), 0) AS units_added
+           FROM analytics_events
+          WHERE event_type = 'add_to_cart'
+            AND product_slug IS NOT NULL
+            AND occurred_at >= ? AND occurred_at < ?
+          GROUP BY product_slug
+          ORDER BY units_added DESC, add_to_cart DESC, product_slug ASC
+          LIMIT 10`,
+        [range.startIso, range.endExclusiveIso],
+      ),
+      this.executor.execute(
+        `SELECT COALESCE(source, 'unknown') AS source,
+                SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
+                SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout
+           FROM analytics_events
+          WHERE occurred_at >= ? AND occurred_at < ?
+          GROUP BY source
+          ORDER BY (add_to_cart + whatsapp_checkout) DESC, source ASC
+          LIMIT 20`,
+        [range.startIso, range.endExclusiveIso],
+      ),
+    ]);
+
+    const totals = totalsResult.rows[0] ?? {};
+    const commerce: WebsiteAnalyticsCommerce = {
+      add_to_cart_events: safeInteger(totals.add_to_cart_events),
+      units_added: safeInteger(totals.units_added),
+      whatsapp_intents: safeInteger(totals.whatsapp_intents),
+      potential_value_usd_minor: safeInteger(totals.potential_value_usd_minor, 100_000_000_000),
+      daily: mapDailyRows(dailyResult.rows, range),
+      top_products: mapTopProducts(topProductsResult.rows),
+      sources: mapSources(sourcesResult.rows),
+    };
+
+    return {
+      range: { from: range.from, to: range.to, days: range.days },
+      traffic: { visitors: null, pageviews: null, status: "not_configured" },
+      commerce,
+      warnings: [
+        "Las visitas y el rendimiento se habilitarán al conectar Cloudflare Web Analytics.",
+      ],
+    };
+  }
+}
