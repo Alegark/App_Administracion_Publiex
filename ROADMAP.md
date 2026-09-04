@@ -785,14 +785,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   datos requiere una API autenticada y no implicó despliegue. Evidencia:
   `docs/verification/2026-09-03-list-alignment-quotes-orders-local.md`.
 
-**Siguiente gate propuesto:** la contención local de transporte Turso ya está
-verificada; solo queda ejecutar una caída real si se exige y aprobar el
-lote/migración de archivos. El selector multipart real, el fallback, el modal
-propio, la compensación/idempotencia y la reconciliación durable con lote
-acotado y filtro de scope ya están verificados en staging. Después se podrá
-aplicar y verificar F5-B2f-online (`0027`) con un PDF sintético. No migrar
-archivos, enviar correo/WhatsApp ni alterar producción sin aprobación
-específica.
+**Siguiente gate propuesto:** WEB-A4, conexión de la fuente técnica de tráfico
+de Cloudflare Web Analytics. WEB-A3 y su revisión visual ya están cerrados
+localmente: el gráfico conserva una sola fila, muestra el día en horizontal y
+la cantidad en vertical, y mantiene las visitas como `No disponible` hasta
+recibir datos confirmados. F4-A2, F5-B2f-online y la reconciliación de media
+quedan como gates remotos/históricos independientes; el lote de migración de
+archivos y la política pública siguen pendientes. La integración de tráfico
+requiere una decisión y autorización de infraestructura separadas; no se
+añaden credenciales, beacon público, secrets, DNS ni despliegues en este corte.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -1579,7 +1580,58 @@ migraciones, deploys ni operaciones de R2.
 
 ## Próximo corte propuesto
 
-### F4-A2 — Smoke remoto del ciclo R2 en staging (ejecutado)
+### WEB-A4 — Fuente técnica de tráfico de Cloudflare Web Analytics
+
+**Estado:** preparación documental; requiere resolver `TODO/DECISION` de
+eventos exactos, site tag/cuenta y mecanismo de lectura antes de editar el
+contrato o configurar un secreto. No se ha conectado ninguna fuente ni se han
+hecho cambios remotos.
+
+**Objetivo:** alimentar el panel con visitas y vistas de página confirmadas,
+sin confundirlas con los eventos comerciales de Turso. El rango seguirá siendo
+el seleccionado por el usuario y el gráfico conservará el día en el eje
+horizontal y la cantidad en el eje vertical.
+
+**Alcance previsto del corte autorizado:**
+
+1. Congelar el identificador de la propiedad Web Analytics y el alcance de
+   datos permitido (visitas, vistas, rutas y, si procede, Web Vitals), sin
+   almacenar PII innecesaria.
+2. Definir un adaptador server-side proveedor-neutral con respuestas
+   `ok`/`not_configured`/`unavailable`, límites de rango y timeout; las
+   credenciales vivirán únicamente como secret del entorno correspondiente.
+3. Extender el contrato para una serie diaria técnica separada de
+   `commerce`, manteniendo `null` y una advertencia accionable cuando la fuente
+   no responda.
+4. Conectar el panel y sus estados de carga/error/vacío en escritorio, tablet
+   y móvil; no publicar un beacon administrativo ni exponer tokens al
+   navegador.
+5. Añadir pruebas con respuestas sintéticas, timeout, datos incompletos,
+   rangos de 1–31 días y ausencia de credenciales; verificar que el eje no se
+   envuelva y que los eventos comerciales no cambien.
+
+**Criterios de aceptación:**
+
+- Las visitas/vistas reales se identifican por su fuente y rango; `No
+  disponible` solo aparece cuando corresponde y nunca se reemplaza por cero
+  inventado.
+- La respuesta no contiene tokens, PII ni detalles internos y el navegador
+  solo recibe datos allowlisted.
+- La serie técnica y la comercial pueden coexistir sin alterar totales,
+  snapshots ni idempotencia de Turso.
+- La revisión de navegador confirma orientación de ejes, 7 días por defecto,
+  rangos largos en una sola fila y ausencia de overflow en `393×852`.
+
+**Fuera de alcance:** migración de históricos, atribución de campañas,
+producción, DNS, cambios en la web pública, nuevas métricas no definidas,
+Workers Logs/Analytics Engine como sustitutos, y cualquier secreto o recurso
+remoto sin aprobación específica.
+
+**Rollback:** conservar el contrato actual con tráfico `null`, retirar el
+adaptador/configuración del entorno y volver a la versión anterior del Worker;
+los eventos comerciales y su esquema no se modifican.
+
+### F4-A2 — Smoke remoto del ciclo R2 en staging (ejecutado; histórico)
 
 **Estado:** ejecutado y verificado en staging el 2026-09-01: el bundle quedó
 promovido, el selector multipart real confirmó carga y preview, y los fixtures
