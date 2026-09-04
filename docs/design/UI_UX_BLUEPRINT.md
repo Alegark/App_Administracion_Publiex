@@ -903,7 +903,8 @@ El selector USD/BsF permanece global en la cabecera; esta pantalla configura la 
 #### WEB-03 — Analíticas web
 
 - Preservar métricas y eventos realmente existentes en el proyecto público.
-- Filtro de rango con opciones visibles de 7, 14 y 31 días.
+- Filtro de rango con opciones visibles `Hoy`, `3 días`, `7 días` (predeterminado),
+  `30 días`, `Mes actual` y `Personalizado` (1–31 días).
 - Separar visualmente tráfico técnico de actividad comercial. Visitas y vistas
   de página solo se muestran cuando Cloudflare Web Analytics las confirma;
   mientras tanto usar `No disponible` y una explicación, nunca cero inventado.
@@ -911,8 +912,12 @@ El selector USD/BsF permanece global en la cabecera; esta pantalla configura la 
   iniciadas por WhatsApp, con totales en USD, serie diaria, ranking de
   productos y fuentes declaradas sin PII. Productos vistos, cotizaciones y
   compras atribuidas requieren instrumentación confirmada posterior.
+- El gráfico `Actividad diaria` debe mantener una sola fila de barras: el eje
+  horizontal identifica el día y el eje vertical la cantidad de eventos, con
+  marcas legibles de máximo, mitad y cero. Los rangos largos no se envuelven.
 - Gráfico y rankings deben conservar estado vacío, carga, error y rango sin
-  overflow en móvil.
+  overflow de documento en móvil; únicamente el viewport interno del gráfico
+  puede desplazarse horizontalmente cuando sea necesario.
 
 #### WEB-04 — Publicación
 
