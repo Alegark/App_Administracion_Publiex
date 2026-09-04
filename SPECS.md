@@ -1443,7 +1443,8 @@ horizontalmente cuando hay más puntos. Mientras no exista una serie diaria de
 Cloudflare Web Analytics, el gráfico titula Actividad diaria y representa eventos
 comerciales confirmados, no visitas inventadas. La atribución de cotizaciones/
 compras y las visitas de producto quedan fuera hasta definir su instrumentación.
-Evidencia: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
+Evidencia base: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
+Revisión visual: `docs/verification/2026-09-04-web-a3-chart-local.md`.
 
 ## Publicación
 
