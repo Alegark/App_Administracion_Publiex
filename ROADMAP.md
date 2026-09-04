@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-04, después de verificar localmente WEB-A3 (analítica comercial), WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6 y F8-A7, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-04, después de verificar localmente WEB-A3 (analítica comercial), WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6 y F8-A7, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -784,6 +784,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   build, lint, formato y detector visual pasaron; el smoke local de filas con
   datos requiere una API autenticada y no implicó despliegue. Evidencia:
   `docs/verification/2026-09-03-list-alignment-quotes-orders-local.md`.
+
+- [x] Corrección focal de la ficha comercial verificada localmente el
+  2026-09-04: los encabezados `Total`/`Monto` y `Acciones` de Pedidos,
+  Cotizaciones y Pagos comparten el eje derecho de sus valores y los botones
+  se mantienen contenidos al extremo de su columna. El reflujo móvil existente
+  no cambia. El pipeline completo pasó 779 pruebas, formato, lint, typecheck,
+  build, Wrangler dry-run y escaneo del bundle; el smoke autenticado de filas
+  reales y staging quedan fuera de este corte. Evidencia:
+  `docs/verification/2026-09-04-customer-commercial-alignment-local.md`.
 
 **Siguiente gate propuesto:** WEB-A4, conexión de la fuente técnica de tráfico
 de Cloudflare Web Analytics. WEB-A3 y su revisión visual ya están cerrados
