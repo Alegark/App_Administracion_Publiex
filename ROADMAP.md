@@ -168,6 +168,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   la aplicación. No se modificó producción ni Supabase. La evidencia está en
   `docs/verification/2026-09-03-supabase-media-recovery.md`; el lote masivo y
   el mapping de productos reales siguen pendientes.
+- [x] Smoke autenticado de lectura de módulos verificado el 2026-09-04 UTC:
+  Productos, Clientes, Pedidos, Cotizaciones, Pagos, Marketing, Página web,
+  Informes y Configuración cargaron sus datos sintéticos en staging sin errores
+  de la aplicación; el recorrido no ejecutó mutaciones. La evidencia está en
+  `docs/verification/2026-09-04-staging-module-read-smoke.md`. No sustituye los
+  gates de mutaciones, correo, volumen, migración ni producción.
 - [x] Smoke de runtime local revalidado el 2026-09-03: Worker en `8787` con
   `health=200`, sesión sin Access `401` y shell Vite en `5187` con HTTP 200;
   `/products` renderiza sus estados no autenticados sin afirmar datos guardados.
