@@ -806,7 +806,10 @@ real; esa configuración requiere autorización de infraestructura separada. No
 se añadieron beacon público, DNS ni despliegues en este corte. F4-A2,
 F5-B2f-online y la reconciliación de media quedan como gates remotos/históricos
 independientes; el lote de migración de archivos y la política pública siguen
-pendientes.
+pendientes. El preflight de staging del 2026-09-04 confirmó que los tres
+secretos de Analytics aún no están configurados y que el Worker remoto sigue en
+la versión del 2026-09-02; evidencia en
+`docs/verification/2026-09-04-web-a4-cloudflare-analytics-local.md`.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
