@@ -206,7 +206,8 @@ pnpm check
 ```
 
 El último `pnpm check` completo fue aprobado localmente el 2026-09-03 con
-763 pruebas del workspace y 2 del manifest (765 comprobaciones), estructura,
+763 pruebas de los paquetes y 5 del manifest/plan de lote (768
+comprobaciones), estructura,
 lint, formato, TypeScript, builds, Wrangler dry-run y escaneo del bundle. Los
 detalles verificables y la diferencia entre local, staging y producción viven
 en `ROADMAP.md` y `docs/verification/`; este README no sustituye ese estado.
