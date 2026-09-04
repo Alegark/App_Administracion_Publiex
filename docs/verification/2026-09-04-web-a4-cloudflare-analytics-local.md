@@ -75,6 +75,24 @@ necesita, `hostname`; luego ejecutar un smoke autenticado que confirme el
 esquema RUM, fechas, visitas/vistas y el fallback ante fallo. Esa configuración
 requiere autorización de infraestructura independiente y no se realizó aquí.
 
+### Preflight de staging (2026-09-04)
+
+Se hizo una comprobación de solo lectura sin imprimir valores sensibles:
+
+- `wrangler secret list` no muestra `CLOUDFLARE_ANALYTICS_API_TOKEN`,
+  `CLOUDFLARE_ANALYTICS_ACCOUNT_TAG` ni `CLOUDFLARE_ANALYTICS_SITE_TAG` entre
+  los secretos del Worker.
+- `wrangler deployments list` muestra como versión activa más reciente
+  `db5480fe-aae1-466f-a299-b047c7bd109d`, creada el 2026-09-02; todavía no
+  contiene el corte WEB-A4 de esta rama integrada.
+- Una petición anónima a
+  `/api/v1/web/analytics?days=7` devuelve `302` por la protección Access, sin
+  seguir la redirección ni enviar credenciales.
+
+El preflight confirma que el bloqueo es de configuración/promoción externa y
+no de código local. No se modificaron secretos, bindings, datos, cron ni
+despliegues.
+
 Para revertir el corte basta volver al commit padre (`56bfd8e`) o retirar el
 adaptador y conservar `traffic` con estado `not_configured`; el esquema y los
 eventos comerciales de Turso no cambian.
