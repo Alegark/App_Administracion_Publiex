@@ -168,6 +168,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   la aplicación. No se modificó producción ni Supabase. La evidencia está en
   `docs/verification/2026-09-03-supabase-media-recovery.md`; el lote masivo y
   el mapping de productos reales siguen pendientes.
+- [x] Auditoría local de fuentes faltantes verificada el 2026-09-04: se
+  buscaron los diez UUID `NoSuchKey` en los directorios locales de trabajo y en
+  el checkout/historial de `Alegark/CatalogoPubliex`, sin encontrar copias ni
+  asociaciones verificables. Las imágenes genéricas existentes no se asignan
+  como reemplazos. La migración requiere un export/backup autorizado, checksum
+  SHA-256 y mapping explícito por producto; no se hicieron escrituras externas.
+  Evidencia en
+  `docs/verification/2026-09-04-media-source-gap-audit.md`.
 - [x] Smoke autenticado de lectura de módulos verificado el 2026-09-04 UTC:
   Productos, Clientes, Pedidos, Cotizaciones, Pagos, Marketing, Página web,
   Informes y Configuración cargaron sus datos sintéticos en staging sin errores
