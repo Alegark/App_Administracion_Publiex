@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   CATALOG_BANNERS_ENDPOINT,
+  CATALOG_ANALYTICS_EVENTS_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
@@ -20,6 +21,7 @@ import {
   isApiErrorBody,
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
+  WEBSITE_ANALYTICS_ENDPOINT,
 } from "@publiex/api-contract";
 import { createWorkerRequestHandler } from "./index";
 import type { Jwk } from "./access-auth";
@@ -5045,5 +5047,111 @@ describe("F8-A7 — política de caché para respuestas privadas", () => {
       expect(response.headers.get("x-content-type-options"), testCase.pathname).toBe("nosniff");
       expect(response.headers.get("referrer-policy"), testCase.pathname).toBe("no-referrer");
     }
+  });
+});
+
+describe("WEB-A3 — analíticas comerciales", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await executor.execute(
+      `INSERT INTO categories
+       (id, name, slug, is_active, revision, created_at, updated_at)
+       VALUES (?, ?, ?, 1, 1, ?, ?)`,
+      [
+        "analytics-category",
+        "Carteleras",
+        "carteleras",
+        "2026-09-04T00:00:00.000Z",
+        "2026-09-04T00:00:00.000Z",
+      ],
+    );
+    await executor.execute(
+      `INSERT INTO products
+       (id, category_id, name, slug, description, base_price_minor_usd,
+        lead_time_basis, is_active, is_web_visible, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, 'unspecified', 1, 1, 1, ?, ?)`,
+      [
+        "analytics-product",
+        "analytics-category",
+        "Hablador",
+        "hablador",
+        1500,
+        "2026-09-04T00:00:00.000Z",
+        "2026-09-04T00:00:00.000Z",
+      ],
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-09-04T12:00:00.000Z",
+          uuid: () => "analytics-request-id",
+        },
+      },
+    });
+    return { executor, handler, token };
+  }
+
+  it("acepta eventos públicos, ignora reintentos y expone el resumen privado", async () => {
+    const { executor, handler, token } = await setup();
+    const payload = {
+      event_id: "analytics-event-1",
+      event_type: "add_to_cart",
+      product_slug: "hablador",
+      source: "catalog",
+      variant_name: null,
+      quantity: 2,
+      amount_usd_minor: 3000,
+    };
+    const eventRequest = () =>
+      new Request(`https://publiex.test${CATALOG_ANALYTICS_EVENTS_ENDPOINT}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+    const first = await handler(eventRequest());
+    const replay = await handler(eventRequest());
+    expect(first.status).toBe(202);
+    expect(replay.status).toBe(202);
+
+    const analytics = await handler(
+      requestWithToken(`${WEBSITE_ANALYTICS_ENDPOINT}?days=7`, token),
+      authorizedEnv(),
+    );
+    expect(analytics.status).toBe(200);
+    expect(await analytics.json()).toMatchObject({
+      traffic: { visitors: null, pageviews: null, status: "not_configured" },
+      commerce: {
+        add_to_cart_events: 1,
+        units_added: 2,
+        top_products: [{ product_slug: "hablador", units_added: 2 }],
+      },
+    });
+    const rows = await executor.execute("SELECT COUNT(*) AS count FROM analytics_events");
+    expect(rows.rows[0]?.count).toBe(1);
+  });
+
+  it("no requiere Access para escribir, pero protege la consulta privada", async () => {
+    const { handler } = await setup();
+    const missingAuth = await handler(
+      new Request(`https://publiex.test${WEBSITE_ANALYTICS_ENDPOINT}`),
+      authorizedEnv(),
+    );
+    expect(missingAuth.status).toBe(401);
+    const wrongMethod = await handler(
+      new Request(`https://publiex.test${CATALOG_ANALYTICS_EVENTS_ENDPOINT}`),
+    );
+    expect(wrongMethod.status).toBe(405);
   });
 });

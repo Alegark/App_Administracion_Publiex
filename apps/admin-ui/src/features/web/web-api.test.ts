@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   WEBSITE_BANNERS_ENDPOINT,
+  WEBSITE_ANALYTICS_ENDPOINT,
   WEBSITE_ENDPOINT,
   WEBSITE_PUBLICATION_ENDPOINT,
   WEBSITE_RATE_ENDPOINT,
 } from "@publiex/api-contract";
 import {
   getWebsiteOverview,
+  getWebsiteAnalytics,
   getWebsiteBanners,
   getWebsitePublication,
   getWebsiteRate,
@@ -47,6 +49,21 @@ const overview = { rate, publication, request_id: "overview-1" } as const;
 const rateResponse = { current: rate, history: [rate], request_id: "rate-1" } as const;
 const publicationResponse = { publication, request_id: "publication-1" } as const;
 const bannersResponse = { banners: [], request_id: "banners-1" } as const;
+const analyticsResponse = {
+  range: { from: "2026-08-29", to: "2026-09-04", days: 7 },
+  traffic: { visitors: null, pageviews: null, status: "not_configured" as const },
+  commerce: {
+    add_to_cart_events: 0,
+    units_added: 0,
+    whatsapp_intents: 0,
+    potential_value_usd_minor: 0,
+    daily: [],
+    top_products: [],
+    sources: [],
+  },
+  warnings: ["Cloudflare Web Analytics no configurado."],
+  request_id: "analytics-1",
+} as const;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -70,6 +87,15 @@ describe("website api client", () => {
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       headers: { accept: "application/json" },
     });
+  });
+
+  it("carga analíticas con periodo explícito y contrato estricto", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(analyticsResponse), { status: 200 }));
+
+    await expect(getWebsiteAnalytics(31)).resolves.toEqual(analyticsResponse);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${WEBSITE_ANALYTICS_ENDPOINT}?days=31`);
   });
 
   it("guarda la tasa y el control de publicación con cuerpos estrictos", async () => {

@@ -242,6 +242,28 @@ export {
 } from "./report-validators";
 
 export {
+  ANALYTICS_LIMITS,
+  CATALOG_ANALYTICS_EVENTS_ENDPOINT,
+  WEBSITE_ANALYTICS_ENDPOINT,
+  isCatalogAnalyticsEventResponse,
+  isCreateCatalogAnalyticsEventRequest,
+  isWebsiteAnalyticsResponse,
+  parseWebsiteAnalyticsQuery,
+  type AnalyticsEventType,
+  type AnalyticsSourceStatus,
+  type CatalogAnalyticsEventResponse,
+  type CreateCatalogAnalyticsEventRequest,
+  type WebsiteAnalyticsCommerce,
+  type WebsiteAnalyticsDailyPoint,
+  type WebsiteAnalyticsQuery,
+  type WebsiteAnalyticsRange,
+  type WebsiteAnalyticsResponse,
+  type WebsiteAnalyticsSource,
+  type WebsiteAnalyticsTopProduct,
+  type WebsiteAnalyticsTraffic,
+} from "./analytics-validators";
+
+export {
   MARKETING_AUDIENCE_LIMITS,
   isMarketingAudienceResponse,
   isMarketingAudienceFilter,

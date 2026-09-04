@@ -903,10 +903,16 @@ El selector USD/BsF permanece global en la cabecera; esta pantalla configura la 
 #### WEB-03 — Analíticas web
 
 - Preservar métricas y eventos realmente existentes en el proyecto público.
-- Filtro de rango.
-- Visitas, productos vistos, interacciones con carrito y WhatsApp solo si la instrumentación los confirma.
-- Gráfico y ranking de productos.
-- Empty state cuando una métrica no está disponible.
+- Filtro de rango con opciones visibles de 7, 14 y 31 días.
+- Separar visualmente tráfico técnico de actividad comercial. Visitas y vistas
+  de página solo se muestran cuando Cloudflare Web Analytics las confirma;
+  mientras tanto usar `No disponible` y una explicación, nunca cero inventado.
+- En el corte WEB-A3, mostrar únicamente añadidos al carrito y consultas
+  iniciadas por WhatsApp, con totales en USD, serie diaria, ranking de
+  productos y fuentes declaradas sin PII. Productos vistos, cotizaciones y
+  compras atribuidas requieren instrumentación confirmada posterior.
+- Gráfico y rankings deben conservar estado vacío, carga, error y rango sin
+  overflow en móvil.
 
 #### WEB-04 — Publicación
 

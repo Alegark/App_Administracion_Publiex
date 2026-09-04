@@ -6,6 +6,7 @@ import type {
   PatchWebsiteBannerRequest,
   WebsiteOverviewResponse,
   WebsiteBannerListResponse,
+  WebsiteAnalyticsResponse,
   WebsitePublication,
   WebsiteRate,
   WebsiteRateResponse,
@@ -14,12 +15,14 @@ import { History, RefreshCw, Save, Trash2, TrendingUp } from "lucide-react";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { BannersPanel } from "./BannersPanel";
+import { AnalyticsPanel } from "./AnalyticsPanel";
 import {
   WebsiteApiError,
   createWebsiteBanner,
   deleteWebsiteBanner,
   deleteWebsiteBannerMedia,
   loadWebsiteData,
+  getWebsiteAnalytics,
   patchWebsiteBanner,
   putWebsitePublication,
   putWebsiteRate,
@@ -51,6 +54,7 @@ export interface WebPageData {
   readonly rate: WebsiteRateResponse;
   readonly publication: { readonly publication: WebsitePublication };
   readonly banners: WebsiteBannerListResponse;
+  readonly analytics: WebsiteAnalyticsResponse;
 }
 
 export interface WebPageViewProps {
@@ -75,6 +79,8 @@ export interface WebPageViewProps {
   readonly onUploadBanner?: (id: string, file: File) => void;
   readonly onReplaceBanner?: (id: string, file: File, revision: number) => void;
   readonly onRemoveBannerMedia?: (id: string, mediaId: string, revision: number) => void;
+  readonly onAnalyticsRangeChange?: (days: number) => void;
+  readonly loadingAnalytics?: boolean;
 }
 
 const tabs = [
@@ -123,13 +129,6 @@ function rateInputValue(rate: WebsiteRate | null): string {
   return rate ? (rate.ves_minor_per_usd / 100).toFixed(2) : "";
 }
 
-function placeholderText(): { title: string; body: string } {
-  return {
-    title: "Analíticas web",
-    body: "Se habilitarán cuando se confirme la instrumentación y la fuente de métricas del sitio público.",
-  };
-}
-
 export function WebPageView({
   status,
   data,
@@ -148,6 +147,8 @@ export function WebPageView({
   onUploadBanner = () => undefined,
   onReplaceBanner = () => undefined,
   onRemoveBannerMedia = () => undefined,
+  onAnalyticsRangeChange = () => undefined,
+  loadingAnalytics = false,
 }: WebPageViewProps) {
   const [tab, setTab] = useState<WebTab>("summary");
   const [rateValue, setRateValue] = useState("");
@@ -434,17 +435,11 @@ export function WebPageView({
       ) : null}
 
       {tab === "analytics" ? (
-        <section
-          className="page__panel web-placeholder"
-          role="tabpanel"
-          aria-label={placeholderText().title}
-        >
-          <div className="web-placeholder__icon" aria-hidden="true">
-            ⌁
-          </div>
-          <h2>{placeholderText().title}</h2>
-          <p>{placeholderText().body}</p>
-        </section>
+        <AnalyticsPanel
+          analytics={data.analytics}
+          loading={loadingAnalytics}
+          onRangeChange={onAnalyticsRangeChange}
+        />
       ) : null}
 
       {tab === "banners" ? (
@@ -472,15 +467,16 @@ export function WebPage() {
   const [savingRate, setSavingRate] = useState(false);
   const [savingPublication, setSavingPublication] = useState(false);
   const [savingBanners, setSavingBanners] = useState(false);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingWebConfirmation | null>(
     null,
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (analyticsDays = 7) => {
     setStatus("loading");
     setError(undefined);
     try {
-      const next = await loadWebsiteData();
+      const next = await loadWebsiteData(analyticsDays);
       setData(next);
       setStatus("ready");
     } catch (cause) {
@@ -496,6 +492,27 @@ export function WebPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadAnalytics = useCallback(
+    async (days: number) => {
+      if (!data || loadingAnalytics) return;
+      setLoadingAnalytics(true);
+      setError(undefined);
+      try {
+        const analytics = await getWebsiteAnalytics(days);
+        setData((previous) => (previous ? { ...previous, analytics } : previous));
+      } catch (cause) {
+        setError(
+          cause instanceof WebsiteApiError && cause.status === 401
+            ? "Tu sesión no está autorizada para consultar las analíticas."
+            : "No se pudieron cargar las analíticas.",
+        );
+      } finally {
+        setLoadingAnalytics(false);
+      }
+    },
+    [data, loadingAnalytics],
+  );
 
   const currentRate = useMemo(() => data?.rate.current ?? data?.overview.rate ?? null, [data]);
 
@@ -803,6 +820,8 @@ export function WebPage() {
         error={error}
         feedback={feedback}
         onRetry={() => void load()}
+        loadingAnalytics={loadingAnalytics}
+        onAnalyticsRangeChange={(days) => void loadAnalytics(days)}
         onSaveRate={requestSaveRate}
         onToggleAutomaticPublish={(checked) => void toggleAutomaticPublish(checked)}
         onCreateBanner={(input) => void createBanner(input)}

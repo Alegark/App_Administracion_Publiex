@@ -20,6 +20,7 @@ import type {
   CatalogProductDetail,
   CatalogProductImage,
   CatalogProductSummary,
+  CreateCatalogAnalyticsEventRequest,
 } from "@publiex/api-contract";
 
 import logoUrl from "../../assets/logo-publiex.png";
@@ -30,6 +31,7 @@ import {
   listPublicCatalogCategories,
   listPublicCatalogProducts,
   PublicCatalogRequestError,
+  recordPublicCatalogEvent,
 } from "./public-catalog-api";
 import {
   activeCatalogDiscount,
@@ -1066,6 +1068,13 @@ export function PublicCatalogApp() {
   const [cartOpen, setCartOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | undefined>();
 
+  const trackAnalytics = useCallback(
+    (input: Omit<CreateCatalogAnalyticsEventRequest, "event_id">) => {
+      void recordPublicCatalogEvent(input);
+    },
+    [],
+  );
+
   useEffect(() => {
     try {
       window.localStorage.setItem(CURRENCY_STORAGE_KEY, currency);
@@ -1253,12 +1262,27 @@ export function PublicCatalogApp() {
           : candidate,
       );
     });
+    trackAnalytics({
+      event_type: "add_to_cart",
+      source: "catalog",
+      product_slug: product.slug,
+      variant_name: item.variantName,
+      quantity: item.quantity,
+      amount_usd_minor: cartLineTotal(item),
+    });
     setFeedback(`${product.name} se agregó al carrito.`);
   };
 
   const openWhatsApp = (items: readonly PublicCartItem[]) => {
     if (items.length === 0) return;
-    const message = buildWhatsAppMessage(items, cartTotal(items), currency, rate);
+    const totalMinorUsd = cartTotal(items);
+    trackAnalytics({
+      event_type: "whatsapp_checkout",
+      source: "catalog",
+      item_count: items.reduce((total, item) => total + item.quantity, 0),
+      amount_usd_minor: totalMinorUsd,
+    });
+    const message = buildWhatsAppMessage(items, totalMinorUsd, currency, rate);
     const configuredPhone = String(import.meta.env.VITE_PUBLIC_WHATSAPP_PHONE ?? "").replace(
       /\D/g,
       "",

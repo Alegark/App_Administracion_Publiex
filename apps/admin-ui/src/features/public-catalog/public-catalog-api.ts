@@ -1,5 +1,6 @@
 import {
   CATALOG_BANNERS_ENDPOINT,
+  CATALOG_ANALYTICS_EVENTS_ENDPOINT,
   CATALOG_CATEGORIES_ENDPOINT,
   CATALOG_EXCHANGE_RATE_ENDPOINT,
   CATALOG_PRODUCTS_ENDPOINT,
@@ -8,8 +9,10 @@ import {
   isCatalogExchangeRateResponse,
   isCatalogProductListResponse,
   isCatalogProductResponse,
+  isCatalogAnalyticsEventResponse,
 } from "@publiex/api-contract";
 import type {
+  CreateCatalogAnalyticsEventRequest,
   CatalogBanner,
   CatalogCategory,
   CatalogExchangeRate,
@@ -132,4 +135,29 @@ export async function getPublicCatalogRate(): Promise<CatalogExchangeRate | null
     throw new PublicCatalogRequestError("La respuesta de la tasa no es válida.", 502);
   }
   return body.rate;
+}
+
+function analyticsEventId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `catalog-event-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/** Best-effort public instrumentation; failures never block the catalog flow. */
+export async function recordPublicCatalogEvent(
+  input: Omit<CreateCatalogAnalyticsEventRequest, "event_id">,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(CATALOG_ANALYTICS_EVENTS_ENDPOINT, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ event_id: analyticsEventId(), ...input }),
+      keepalive: true,
+    });
+  } catch {
+    return;
+  }
+  const body = await readJson(response);
+  if (!response.ok || !isCatalogAnalyticsEventResponse(body)) return;
 }
