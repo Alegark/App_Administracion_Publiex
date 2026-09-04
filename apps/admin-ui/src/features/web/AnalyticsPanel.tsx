@@ -195,7 +195,11 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           </span>
         </div>
         <div className="web-analytics__chart-shell">
-          <div className="web-analytics__axis-y" aria-hidden="true">
+          <div
+            className="web-analytics__axis-y"
+            data-axis-label={hasTraffic ? "Visitas" : "Eventos"}
+            aria-hidden="true"
+          >
             <span>{formatCount(maxValue)}</span>
             <span>{formatCount(middleValue)}</span>
             <span>0</span>
@@ -232,6 +236,9 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
               })}
             </div>
           </div>
+          <span className="web-analytics__axis-x-title" aria-hidden="true">
+            Día
+          </span>
         </div>
         {!hasChartActivity ? (
           <p className="web-analytics__chart-empty" role="status">

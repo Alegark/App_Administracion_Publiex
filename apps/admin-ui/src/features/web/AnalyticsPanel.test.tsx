@@ -66,6 +66,8 @@ describe("AnalyticsPanel", () => {
     expect(html).toContain("Mes actual");
     expect(html).toContain("Personalizado");
     expect(html).toContain("Actividad comercial por día");
+    expect(html).toContain('data-axis-label="Eventos"');
+    expect(html).toContain('aria-hidden="true">Día</span>');
   });
 
   it("conserva el periodo de siete días como selección y no inventa tráfico", () => {
@@ -86,6 +88,7 @@ describe("AnalyticsPanel", () => {
     expect(html).toContain('data-chart-source="cloudflare"');
     expect(html).toContain('aria-label="Visitas por día"');
     expect(html).toContain("Día en horizontal · cantidad en vertical");
+    expect(html).toContain('data-axis-label="Visitas"');
     expect(html).not.toContain("Todavía no hay eventos comerciales en este periodo.");
   });
 });
