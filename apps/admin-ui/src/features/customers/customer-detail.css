@@ -196,6 +196,25 @@
   text-align: right;
 }
 
+.data-list__head.customer-commercial__row:not(.customer-commercial__row--payments)
+  > span:nth-child(2) {
+  text-align: right;
+}
+
+.data-list__head.customer-commercial__row--payments > span:nth-child(3) {
+  text-align: right;
+}
+
+.customer-commercial__row--orders > .data-row__actions,
+.customer-commercial__row--quotes > .data-row__actions {
+  justify-content: flex-end;
+}
+
+.data-list__head.customer-commercial__row--orders > span:last-child,
+.data-list__head.customer-commercial__row--quotes > span:last-child {
+  text-align: right;
+}
+
 .customer-commercial__row--orders > .data-row__main:nth-child(2) {
   justify-items: end;
 }
