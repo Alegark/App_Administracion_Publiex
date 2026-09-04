@@ -1429,15 +1429,21 @@ conteo de artículos y monto potencial en centavos USD). El catálogo los envía
 `POST /api/v1/catalog/analytics/events`; el endpoint no recibe PII y usa
 `event_id` como clave idempotente. El administrativo consulta
 `GET /api/v1/web/analytics?days=N` detrás de Access, con rangos de 1–31 días y
-selecciones visibles de 7, 14 y 31.
+selecciones visibles de Hoy, 3 días, 7 días (predeterminado), 30 días, Mes actual
+y Personalizado.
 
 La respuesta separa `traffic` de `commerce`. Mientras Cloudflare Web Analytics
 no esté conectado, `traffic.visitors` y `traffic.pageviews` son `null` y el
 estado es `not_configured`; la UI debe decir “No disponible”, no cero. Los
 agregados comerciales incluyen totales, serie diaria con ceros para días sin
-eventos, ranking de productos y fuentes declaradas. La atribución de
-cotizaciones/compras y las visitas de producto quedan fuera hasta definir su
-instrumentación. Evidencia: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
+eventos, ranking de productos y fuentes declaradas. La vista presenta la serie
+diaria en una única fila, con el día en el eje horizontal y la cantidad de eventos
+en el eje vertical; en móvil solo el área interna del gráfico puede desplazarse
+horizontalmente cuando hay más puntos. Mientras no exista una serie diaria de
+Cloudflare Web Analytics, el gráfico titula Actividad diaria y representa eventos
+comerciales confirmados, no visitas inventadas. La atribución de cotizaciones/
+compras y las visitas de producto quedan fuera hasta definir su instrumentación.
+Evidencia: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
 
 ## Publicación
 

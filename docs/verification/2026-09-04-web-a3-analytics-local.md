@@ -22,6 +22,10 @@ personales. No se conectó Cloudflare Web Analytics, no se copiaron históricos
 de Supabase y no se hicieron escrituras en staging, producción, Turso remoto ni
 R2.
 
+La revisión visual posterior del mismo corte sustituyó ese selector por los
+periodos visibles Hoy/3/7/30/Mes actual/Personalizado y fijó el gráfico en una
+sola fila con ejes; ver `docs/verification/2026-09-04-web-a3-chart-local.md`.
+
 ## Comportamiento comprobado
 
 - `event_id` repetido no duplica el evento ni los agregados.

@@ -1022,6 +1022,25 @@ metadatos, estado y orden. La imagen debe mostrar `Imagen pendiente` hasta que
 R2 entregue una miniatura real; no usar recuadros rotos ni datos de demostración
 para aparentar carga o publicación.
 
+### Analíticas web — reglas responsive WEB-A3
+
+- El periodo se elige con controles visibles `Hoy`, `3 días`, `7 días`, `30 días`,
+  `Mes actual` y `Personalizado`; `7 días` es el estado inicial. El control activo
+  usa el mismo tratamiento violeta de los tabs y no un `<select>` nativo visible.
+- El gráfico `Actividad diaria` mantiene todos los puntos en una sola fila:
+  ningún rango puede crear una segunda línea ni envolver las barras como un
+  calendario. Cada barra representa un día; el eje horizontal muestra el número
+  de día y el eje vertical muestra la cantidad, con marcas de máximo, mitad y
+  cero.
+- La serie actual representa eventos comerciales confirmados (clics en Agregar e
+  intentos por WhatsApp). Visitas y vistas de página se muestran como `No
+  disponible` hasta que Cloudflare Web Analytics entregue esos datos; no usar
+  ceros o barras de tráfico inventadas.
+- En escritorio las barras ocupan el ancho disponible. En móvil el panel nunca
+  produce overflow de documento: si el rango es largo, solo el viewport interno
+  del gráfico puede desplazarse horizontalmente, con foco visible y etiquetas
+  accesibles por día.
+
 ### Banners — reglas responsive WEB-A2a
 
 - Escritorio: tarjeta en tres zonas estables (placeholder de imagen, contenido,
