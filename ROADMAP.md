@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-04, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6 y F8-A7, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-04, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7 y la auditoría local F8-A9, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -1226,7 +1226,15 @@ Gate:
   cliente, pago, cierre de cotización ni aviso de pedido mientras guardan.
   Evidencia:
   `docs/verification/2026-09-02-f8-a4-visible-controls-local.md`.
-- [ ] Auditar autenticación, autorización, rate limiting, secretos y PII.
+- [x] F8-A9 — Auditoría local de autenticación, autorización, origen,
+  validación, uploads, allowlists, secretos/PII y dependencias verificada el
+  2026-09-04. `pnpm check`, `scan:bundle` y la auditoría de dependencias
+  pasaron; se dejó identificado el aviso moderado de `fflate@0.8.2` y se
+  separaron los gates que solo pueden demostrarse en Cloudflare staging
+  (rate limiting, cookies/HSTS, alertas y rotación). Evidencia:
+  `docs/verification/2026-09-04-f8-a9-security-audit-local.md`.
+- [ ] Completar en staging/producción la auditoría operativa de autenticación,
+  autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
 - [ ] Probar fallos de Cloudflare, Turso y R2 con mensajes accionables.
 - [ ] Verificar accesibilidad, móvil, tablet y escritorio.
