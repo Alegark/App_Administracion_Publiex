@@ -47,9 +47,12 @@ eventos de auditoría `restore` con el actor técnico `codex-media-recovery`.
   cada descarga coincidió con el archivo local original.
 - Turso confirmó las cuatro medias en estado `ready`, sin tombstone y con sus
   relaciones de producto.
-- La comprobación visual remota queda pendiente de una sesión autenticada de
-  Cloudflare Access. Edge quedó abierto en el formulario de login; el código
-  OTP debe introducirlo el dueño, sin compartir credenciales en el chat.
+- El smoke visual remoto autenticado se completó en Edge el 2026-09-04:
+  `/products` mostró las dos tarjetas sintéticas con sus portadas privadas.
+  Ambas etiquetas `<img>` apuntaron a `/api/v1/products/<id>/media/<id>/content`
+  y cargaron con `naturalWidth=920` y `naturalHeight=704`. No hubo errores de
+  la aplicación; los avisos registrados pertenecen a una extensión del
+  navegador (`chrome-extension://.../share-modal.js`).
 - La restauración no resuelve las diez imágenes históricas ausentes ni ejecuta
   la migración masiva. Para ese siguiente corte hacen falta sus archivos de
   reemplazo y un mapping explícito de productos/keys/sha256; los 36 productos
