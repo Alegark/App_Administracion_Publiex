@@ -208,12 +208,12 @@ pnpm build
 pnpm check
 ```
 
-El último `pnpm check` completo fue aprobado localmente el 2026-09-03 con
-763 pruebas de los paquetes y 5 del manifest/plan de lote (768
-comprobaciones), estructura,
-lint, formato, TypeScript, builds, Wrangler dry-run y escaneo del bundle. Los
-detalles verificables y la diferencia entre local, staging y producción viven
-en `ROADMAP.md` y `docs/verification/`; este README no sustituye ese estado.
+El estado y el conteo del último `pnpm check` completo se mantienen en
+`ROADMAP.md`; la verificación incluye estructura, lint, formato, TypeScript,
+tests, manifest/plan de lote, builds, Wrangler dry-run y escaneo del bundle.
+Los detalles verificables y la diferencia entre local, staging y producción
+viven en `ROADMAP.md` y `docs/verification/`; este README no duplica ni
+sustituye ese estado.
 
 Los comandos Rust continúan disponibles únicamente para verificar el trabajo
 histórico congelado; ya no constituyen el gate de la arquitectura V1 online.
