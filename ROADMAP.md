@@ -193,6 +193,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `spawn EPERM`; la repetición fuera del sandbox terminó con código 0. No se
   hicieron escrituras remotas. Evidencia en
   `docs/verification/2026-09-03-workspace-check.md`.
+- [x] Revalidación del workspace el 2026-09-04 después del ajuste visual
+  WEB-A3: estructura, lint, formato, typecheck, 785 pruebas, manifest, build,
+  Wrangler dry-run y escaneo del bundle aprobados. El gráfico conserva una
+  única fila, identifica `Día` y la magnitud vertical de la serie, y mantiene
+  el desplazamiento interno para rangos largos. El smoke local del shell quedó
+  limitado por `Sesión no validada`; no se usaron credenciales ni se hicieron
+  escrituras remotas. Evidencia en
+  `docs/verification/2026-09-04-web-a3-chart-local.md`.
 - [x] Revalidación del workspace el 2026-09-02 después de F8-A3, F8-A4, F8-A5,
   F8-A6 y F8-A7: estructura, lint, formato, typecheck, 763 pruebas, manifest,
   builds, Wrangler dry-run y escaneo del bundle aprobados. Los cortes cubren
