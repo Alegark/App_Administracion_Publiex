@@ -261,6 +261,7 @@ export {
   type WebsiteAnalyticsSource,
   type WebsiteAnalyticsTopProduct,
   type WebsiteAnalyticsTraffic,
+  type WebsiteAnalyticsTrafficDailyPoint,
 } from "./analytics-validators";
 
 export {

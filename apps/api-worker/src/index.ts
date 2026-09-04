@@ -175,6 +175,7 @@ import { createTursoExecutor } from "./turso-executor";
 import { DashboardRepository, DashboardValidationError } from "./dashboard-repository";
 import { ReportValidationError, ReportsRepository } from "./reports-repository";
 import { AnalyticsRepository, AnalyticsValidationError } from "./analytics-repository";
+import { createCloudflareTrafficProvider } from "./cloudflare-analytics";
 import { CompanyProfileRepository, CompanyValidationError } from "./company-settings-repository";
 import {
   DocumentSettingsRepository,
@@ -537,6 +538,10 @@ export interface WorkerDeps {
   readonly mediaStore?: MediaObjectStore;
   /** Test/local injection point for authenticated object reads. */
   readonly mediaReader?: MediaObjectReader;
+  /** Test/local injection point for the optional Cloudflare traffic source. */
+  readonly analytics?: {
+    readonly trafficProvider?: Parameters<AnalyticsRepository["get"]>[1];
+  };
 }
 
 export interface WorkerEnv {
@@ -552,6 +557,11 @@ export interface WorkerEnv {
   readonly GMAIL_OAUTH_CLIENT_SECRET?: string;
   readonly GMAIL_OAUTH_REFRESH_TOKEN?: string;
   readonly GMAIL_SENDER_ADDRESS?: string;
+  /** Cloudflare Web Analytics credentials stay server-side as Worker secrets. */
+  readonly CLOUDFLARE_ANALYTICS_API_TOKEN?: string;
+  readonly CLOUDFLARE_ANALYTICS_ACCOUNT_TAG?: string;
+  readonly CLOUDFLARE_ANALYTICS_SITE_TAG?: string;
+  readonly CLOUDFLARE_ANALYTICS_HOSTNAME?: string;
 }
 
 export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
@@ -1036,7 +1046,18 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           );
         }
         try {
-          const analytics = await new AnalyticsRepository(executor, deps.turso?.clock).get(query);
+          const trafficProvider =
+            deps.analytics?.trafficProvider ??
+            createCloudflareTrafficProvider({
+              apiToken: env.CLOUDFLARE_ANALYTICS_API_TOKEN,
+              accountTag: env.CLOUDFLARE_ANALYTICS_ACCOUNT_TAG,
+              siteTag: env.CLOUDFLARE_ANALYTICS_SITE_TAG,
+              hostname: env.CLOUDFLARE_ANALYTICS_HOSTNAME,
+            });
+          const analytics = await new AnalyticsRepository(executor, deps.turso?.clock).get(
+            query,
+            trafficProvider,
+          );
           const body = { ...analytics, request_id: requestId };
           if (!isWebsiteAnalyticsResponse(body)) throw new TursoUnavailableError();
           return json(body);

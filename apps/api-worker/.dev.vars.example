@@ -6,3 +6,10 @@ ACCESS_AUD=REEMPLAZAR_CON_EL_AUD
 APP_ORIGIN=
 TURSO_DATABASE_URL=libsql://publiex-admin-staging-v2-alegark.aws-us-east-1.turso.io
 TURSO_AUTH_TOKEN=REEMPLAZAR_CON_EL_TOKEN_DE_RUNTIME
+# Cloudflare Web Analytics (opcional para el desarrollo local; nunca en el frontend).
+# Requiere un token de cuenta con Analytics Read y la propiedad Web Analytics.
+CLOUDFLARE_ANALYTICS_API_TOKEN=REEMPLAZAR_CON_EL_TOKEN_DE_ANALYTICS
+CLOUDFLARE_ANALYTICS_ACCOUNT_TAG=REEMPLAZAR_CON_EL_ACCOUNT_TAG
+CLOUDFLARE_ANALYTICS_SITE_TAG=REEMPLAZAR_CON_EL_SITE_TAG
+# Si el site tag cubre varios hosts, limita la consulta al host del catálogo.
+CLOUDFLARE_ANALYTICS_HOSTNAME=

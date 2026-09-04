@@ -4,12 +4,18 @@ import type {
   WebsiteAnalyticsDailyPoint,
   WebsiteAnalyticsQuery,
   WebsiteAnalyticsResponse,
+  WebsiteAnalyticsRange,
   WebsiteAnalyticsSource,
   WebsiteAnalyticsTopProduct,
+  WebsiteAnalyticsTraffic,
 } from "@publiex/api-contract";
 
 import { systemClock, TursoUnavailableError } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
+
+export type AnalyticsTrafficProvider = (
+  range: WebsiteAnalyticsRange,
+) => Promise<WebsiteAnalyticsTraffic>;
 
 export interface AnalyticsProductSnapshot {
   readonly product_slug: string;
@@ -163,11 +169,28 @@ export class AnalyticsRepository {
     );
   }
 
-  async get(query: WebsiteAnalyticsQuery): Promise<AnalyticsPayload> {
+  async get(
+    query: WebsiteAnalyticsQuery,
+    trafficProvider?: AnalyticsTrafficProvider,
+  ): Promise<AnalyticsPayload> {
     const range = rangeFor(query, this.clock.nowIso());
-    const [dailyResult, totalsResult, topProductsResult, sourcesResult] = await Promise.all([
-      this.executor.execute(
-        `SELECT substr(occurred_at, 1, 10) AS date,
+    const trafficPromise: Promise<WebsiteAnalyticsTraffic> = trafficProvider
+      ? trafficProvider(range).catch(() => ({
+          visitors: null,
+          pageviews: null,
+          daily: [],
+          status: "unavailable" as const,
+        }))
+      : Promise.resolve({
+          visitors: null,
+          pageviews: null,
+          daily: [],
+          status: "not_configured" as const,
+        });
+    const [dailyResult, totalsResult, topProductsResult, sourcesResult, traffic] =
+      await Promise.all([
+        this.executor.execute(
+          `SELECT substr(occurred_at, 1, 10) AS date,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout,
                 COALESCE(SUM(amount_usd_minor), 0) AS amount_usd_minor
@@ -175,20 +198,20 @@ export class AnalyticsRepository {
           WHERE occurred_at >= ? AND occurred_at < ?
           GROUP BY date
           ORDER BY date ASC`,
-        [range.startIso, range.endExclusiveIso],
-      ),
-      this.executor.execute(
-        `SELECT
+          [range.startIso, range.endExclusiveIso],
+        ),
+        this.executor.execute(
+          `SELECT
             COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END), 0) AS add_to_cart_events,
             COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN quantity ELSE 0 END), 0) AS units_added,
             COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END), 0) AS whatsapp_intents,
             COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN amount_usd_minor ELSE 0 END), 0) AS potential_value_usd_minor
            FROM analytics_events
           WHERE occurred_at >= ? AND occurred_at < ?`,
-        [range.startIso, range.endExclusiveIso],
-      ),
-      this.executor.execute(
-        `SELECT product_slug, MAX(product_name) AS product_name,
+          [range.startIso, range.endExclusiveIso],
+        ),
+        this.executor.execute(
+          `SELECT product_slug, MAX(product_name) AS product_name,
                 COUNT(*) AS add_to_cart,
                 COALESCE(SUM(quantity), 0) AS units_added
            FROM analytics_events
@@ -198,10 +221,10 @@ export class AnalyticsRepository {
           GROUP BY product_slug
           ORDER BY units_added DESC, add_to_cart DESC, product_slug ASC
           LIMIT 10`,
-        [range.startIso, range.endExclusiveIso],
-      ),
-      this.executor.execute(
-        `SELECT COALESCE(source, 'unknown') AS source,
+          [range.startIso, range.endExclusiveIso],
+        ),
+        this.executor.execute(
+          `SELECT COALESCE(source, 'unknown') AS source,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout
            FROM analytics_events
@@ -209,9 +232,10 @@ export class AnalyticsRepository {
           GROUP BY source
           ORDER BY (add_to_cart + whatsapp_checkout) DESC, source ASC
           LIMIT 20`,
-        [range.startIso, range.endExclusiveIso],
-      ),
-    ]);
+          [range.startIso, range.endExclusiveIso],
+        ),
+        trafficPromise,
+      ]);
 
     const totals = totalsResult.rows[0] ?? {};
     const commerce: WebsiteAnalyticsCommerce = {
@@ -226,11 +250,14 @@ export class AnalyticsRepository {
 
     return {
       range: { from: range.from, to: range.to, days: range.days },
-      traffic: { visitors: null, pageviews: null, status: "not_configured" },
+      traffic,
       commerce,
-      warnings: [
-        "Las visitas y el rendimiento se habilitarán al conectar Cloudflare Web Analytics.",
-      ],
+      warnings:
+        traffic.status === "not_configured"
+          ? ["Las visitas y el rendimiento se habilitarán al conectar Cloudflare Web Analytics."]
+          : traffic.status === "unavailable"
+            ? ["Cloudflare Web Analytics no está disponible; se muestran los eventos comerciales."]
+            : [],
     };
   }
 }

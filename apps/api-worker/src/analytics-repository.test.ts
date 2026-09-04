@@ -84,7 +84,12 @@ describe("AnalyticsRepository", () => {
 
     const response = await repository.get({ days: 7 });
     expect(response.range).toEqual({ from: "2026-08-29", to: "2026-09-04", days: 7 });
-    expect(response.traffic).toEqual({ visitors: null, pageviews: null, status: "not_configured" });
+    expect(response.traffic).toEqual({
+      visitors: null,
+      pageviews: null,
+      daily: [],
+      status: "not_configured",
+    });
     expect(response.commerce).toMatchObject({
       add_to_cart_events: 1,
       units_added: 2,
@@ -119,5 +124,35 @@ describe("AnalyticsRepository", () => {
         amount_usd_minor: 100,
       }),
     ).rejects.toThrow("producto de la métrica");
+  });
+
+  it("mantiene la serie técnica separada de los agregados comerciales", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(executor, [migration()]);
+    const repository = new AnalyticsRepository(executor, clock);
+
+    const response = await repository.get({ days: 3 }, async (range) => ({
+      status: "ok",
+      visitors: 6,
+      pageviews: 12,
+      daily: [
+        { date: range.from, visitors: 2, pageviews: 3 },
+        { date: "2026-09-03", visitors: 0, pageviews: 0 },
+        { date: range.to, visitors: 4, pageviews: 9 },
+      ],
+    }));
+
+    expect(response.traffic).toEqual({
+      status: "ok",
+      visitors: 6,
+      pageviews: 12,
+      daily: [
+        { date: "2026-09-02", visitors: 2, pageviews: 3 },
+        { date: "2026-09-03", visitors: 0, pageviews: 0 },
+        { date: "2026-09-04", visitors: 4, pageviews: 9 },
+      ],
+    });
+    expect(response.warnings).toEqual([]);
+    expect(response.commerce.daily).toHaveLength(3);
   });
 });

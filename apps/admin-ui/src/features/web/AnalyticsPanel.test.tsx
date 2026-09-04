@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import type { WebsiteAnalyticsResponse } from "@publiex/api-contract";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 
-function createAnalytics(days: number, active = true): WebsiteAnalyticsResponse {
+function createAnalytics(
+  days: number,
+  active = true,
+  trafficReady = false,
+): WebsiteAnalyticsResponse {
   const daily = Array.from({ length: days }, (_, index) => {
     const day = String(index + 1).padStart(2, "0");
     return {
@@ -17,7 +21,23 @@ function createAnalytics(days: number, active = true): WebsiteAnalyticsResponse 
 
   return {
     range: { from: daily[0]?.date ?? "", to: daily.at(-1)?.date ?? "", days },
-    traffic: { visitors: null, pageviews: null, status: "not_configured" },
+    traffic: trafficReady
+      ? {
+          visitors: days * 4,
+          pageviews: days * 8,
+          daily: Array.from({ length: days }, (_, index) => ({
+            date: `2026-08-${String(index + 1).padStart(2, "0")}`,
+            visitors: index % 2 === 0 ? 4 : 0,
+            pageviews: index % 2 === 0 ? 8 : 0,
+          })),
+          status: "ok",
+        }
+      : {
+          visitors: null,
+          pageviews: null,
+          daily: [],
+          status: "not_configured",
+        },
     commerce: {
       add_to_cart_events: active ? 4 : 0,
       units_added: active ? 6 : 0,
@@ -55,5 +75,17 @@ describe("AnalyticsPanel", () => {
     expect(html.match(/No disponible/g)).toHaveLength(2);
     expect(html).toContain("Todavía no hay eventos comerciales en este periodo.");
     expect(html).toContain("Eventos comerciales confirmados por día");
+  });
+
+  it("usa visitas confirmadas como serie principal cuando Cloudflare responde", () => {
+    const html = renderToStaticMarkup(
+      <AnalyticsPanel analytics={createAnalytics(7, false, true)} />,
+    );
+
+    expect(html).toContain("Visitas por día");
+    expect(html).toContain('data-chart-source="cloudflare"');
+    expect(html).toContain('aria-label="Visitas por día"');
+    expect(html).toContain("Día en horizontal · cantidad en vertical");
+    expect(html).not.toContain("Todavía no hay eventos comerciales en este periodo.");
   });
 });
