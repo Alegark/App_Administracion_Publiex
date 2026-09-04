@@ -1,7 +1,7 @@
 # STYLE.md — Publiex Administrativo
 
 > **Estado:** Guía de referencia UX/UI V1 — diseño final aún abierto  
-> **Última revisión:** 2026-08-31
+> **Última revisión:** 2026-09-04
 > **Propósito:** Fuente de verdad visual para modelos/agentes que creen componentes.  
 > **Especificación funcional/técnica:** `SPECS.md`.
 
@@ -1022,20 +1022,29 @@ metadatos, estado y orden. La imagen debe mostrar `Imagen pendiente` hasta que
 R2 entregue una miniatura real; no usar recuadros rotos ni datos de demostración
 para aparentar carga o publicación.
 
-### Analíticas web — reglas responsive WEB-A3
+### Analíticas web — reglas responsive WEB-A3/WEB-A4
 
 - El periodo se elige con controles visibles `Hoy`, `3 días`, `7 días`, `30 días`,
   `Mes actual` y `Personalizado`; `7 días` es el estado inicial. El control activo
   usa el mismo tratamiento violeta de los tabs y no un `<select>` nativo visible.
-- El gráfico `Actividad diaria` mantiene todos los puntos en una sola fila:
-  ningún rango puede crear una segunda línea ni envolver las barras como un
-  calendario. Cada barra representa un día; el eje horizontal muestra el número
-  de día y el eje vertical muestra la cantidad, con marcas de máximo, mitad y
-  cero.
+- El gráfico mantiene todos los puntos en una sola fila: ningún rango puede
+  crear una segunda línea ni envolver las barras como un calendario. Cada barra
+  representa un día; el eje horizontal muestra el número de día y el eje
+  vertical muestra la cantidad, con marcas de máximo, mitad y cero. La leyenda
+  y el título deben indicar si la serie es `Visitas` (Cloudflare confirmado) o
+  `Eventos comerciales` (Turso).
 - La serie actual representa eventos comerciales confirmados (clics en Agregar e
   intentos por WhatsApp). Visitas y vistas de página se muestran como `No
   disponible` hasta que Cloudflare Web Analytics entregue esos datos; no usar
   ceros o barras de tráfico inventadas.
+- Cuando `traffic.status` es `ok` y existe `traffic.daily`, el panel muestra
+  `Visitas por día`, conserva `traffic.daily` separado de los eventos
+  comerciales y cada tooltip identifica fecha, visitas y vistas de página.
+  Con `not_configured`, `unavailable` o una serie vacía, vuelve al gráfico de
+  eventos comerciales y mantiene `No disponible` para las métricas técnicas.
+- La fuente técnica se consulta exclusivamente desde el Worker. El estado de
+  configuración, indisponibilidad o timeout se comunica con una advertencia
+  breve y accionable; nunca se muestran tokens, errores internos ni PII.
 - En escritorio las barras ocupan el ancho disponible. En móvil el panel nunca
   produce overflow de documento: si el rango es largo, solo el viewport interno
   del gráfico puede desplazarse horizontalmente, con foco visible y etiquetas

@@ -319,7 +319,7 @@ function unavailableAnalytics(days: number): WebsiteAnalyticsResponse {
   });
   return {
     range: { from: daily[0]?.date ?? "", to: daily.at(-1)?.date ?? "", days },
-    traffic: { visitors: null, pageviews: null, status: "unavailable" },
+    traffic: { visitors: null, pageviews: null, daily: [], status: "unavailable" },
     commerce: {
       add_to_cart_events: 0,
       units_added: 0,

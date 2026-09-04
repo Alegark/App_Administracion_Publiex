@@ -5131,7 +5131,7 @@ describe("WEB-A3 — analíticas comerciales", () => {
     );
     expect(analytics.status).toBe(200);
     expect(await analytics.json()).toMatchObject({
-      traffic: { visitors: null, pageviews: null, status: "not_configured" },
+      traffic: { visitors: null, pageviews: null, daily: [], status: "not_configured" },
       commerce: {
         add_to_cart_events: 1,
         units_added: 2,

@@ -40,7 +40,7 @@ const data: WebPageData = {
   banners: { banners: [], request_id: "banners-1" } satisfies WebsiteBannerListResponse,
   analytics: {
     range: { from: "2026-08-29", to: "2026-09-04", days: 7 },
-    traffic: { visitors: null, pageviews: null, status: "not_configured" },
+    traffic: { visitors: null, pageviews: null, daily: [], status: "not_configured" },
     commerce: {
       add_to_cart_events: 0,
       units_added: 0,

@@ -69,14 +69,22 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
       periodPresets.some((other) => other.key !== "month" && other.days === preset.days)
     );
   };
-  const chartDays = Math.max(analytics.commerce.daily.length, 1);
-  const maxEvents = Math.max(
-    1,
-    ...analytics.commerce.daily.map((point) => point.add_to_cart + point.whatsapp_checkout),
-  );
-  const middleEvents = maxEvents > 1 ? Math.ceil(maxEvents / 2) : 0;
-  const hasCommerce =
-    analytics.commerce.add_to_cart_events > 0 || analytics.commerce.whatsapp_intents > 0;
+  const hasTraffic = analytics.traffic.status === "ok" && analytics.traffic.daily.length > 0;
+  const chartPoints = hasTraffic
+    ? analytics.traffic.daily.map((point) => ({
+        date: point.date,
+        value: point.visitors,
+        detail: `${formatCount(point.visitors)} visitas; ${formatCount(point.pageviews)} vistas de página`,
+      }))
+    : analytics.commerce.daily.map((point) => ({
+        date: point.date,
+        value: point.add_to_cart + point.whatsapp_checkout,
+        detail: `${formatCount(point.add_to_cart + point.whatsapp_checkout)} eventos; ${formatCount(point.add_to_cart)} clics en Agregar; ${formatCount(point.whatsapp_checkout)} intentos por WhatsApp`,
+      }));
+  const chartDays = Math.max(chartPoints.length, 1);
+  const maxValue = Math.max(1, ...chartPoints.map((point) => point.value));
+  const middleValue = maxValue > 1 ? Math.ceil(maxValue / 2) : 0;
+  const hasChartActivity = chartPoints.some((point) => point.value > 0);
 
   return (
     <div className="web-page__stack web-analytics" role="tabpanel" aria-label="Analíticas web">
@@ -88,8 +96,9 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           </div>
           <h2>Actividad del catálogo</h2>
           <p className="web-panel__hint">
-            Eventos comerciales propios almacenados en Turso. Las visitas se muestran solo cuando la
-            fuente técnica está conectada.
+            {hasTraffic
+              ? "Visitas y vistas de página confirmadas por Cloudflare; los eventos comerciales se conservan por separado en Turso."
+              : "Eventos comerciales propios almacenados en Turso. Las visitas se muestran solo cuando la fuente técnica está conectada."}
           </p>
         </div>
       </section>
@@ -163,36 +172,49 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
       <section className="page__panel web-analytics__chart-card">
         <div className="page__panel-head">
           <div>
-            <h2>Actividad diaria</h2>
+            <h2>{hasTraffic ? "Visitas por día" : "Actividad diaria"}</h2>
             <p className="web-panel__hint">
-              Eventos comerciales confirmados por día; las visitas diarias aparecerán al conectar
-              Cloudflare Web Analytics.
+              {hasTraffic
+                ? "Visitas confirmadas por Cloudflare Web Analytics en el periodo seleccionado."
+                : "Eventos comerciales confirmados por día; las visitas diarias aparecerán al conectar Cloudflare Web Analytics."}
             </p>
           </div>
-          <Badge tone={hasCommerce ? "success" : "neutral"}>
-            {hasCommerce ? "Con actividad" : "Sin actividad"}
+          <Badge tone={hasChartActivity ? "success" : "neutral"}>
+            {hasChartActivity
+              ? hasTraffic
+                ? "Tráfico confirmado"
+                : "Con actividad"
+              : "Sin actividad"}
           </Badge>
+        </div>
+        <div className="web-analytics__chart-meta" aria-live="polite">
+          <span className="web-analytics__legend-swatch" aria-hidden="true" />
+          <span>{hasTraffic ? "Visitas" : "Eventos comerciales"}</span>
+          <span className="web-analytics__chart-meta-hint">
+            Día en horizontal · cantidad en vertical
+          </span>
         </div>
         <div className="web-analytics__chart-shell">
           <div className="web-analytics__axis-y" aria-hidden="true">
-            <span>{formatCount(maxEvents)}</span>
-            <span>{formatCount(middleEvents)}</span>
+            <span>{formatCount(maxValue)}</span>
+            <span>{formatCount(middleValue)}</span>
             <span>0</span>
           </div>
           <div
             className="web-analytics__chart-viewport"
             tabIndex={0}
-            aria-label="Actividad comercial por día"
+            aria-label={hasTraffic ? "Visitas por día" : "Actividad comercial por día"}
           >
             <div
               className="web-analytics__chart"
-              data-chart-days={analytics.commerce.daily.length}
+              data-chart-days={chartPoints.length}
+              data-chart-source={hasTraffic ? "cloudflare" : "commerce"}
               style={{ "--analytics-days": chartDays } as CSSProperties}
             >
-              {analytics.commerce.daily.map((point) => {
-                const total = point.add_to_cart + point.whatsapp_checkout;
-                const height = total === 0 ? 0 : Math.max(8, Math.round((total / maxEvents) * 100));
-                const label = `${point.date}: ${formatCount(total)} eventos; ${formatCount(point.add_to_cart)} clics en Agregar; ${formatCount(point.whatsapp_checkout)} intentos por WhatsApp`;
+              {chartPoints.map((point) => {
+                const height =
+                  point.value === 0 ? 0 : Math.max(8, Math.round((point.value / maxValue) * 100));
+                const label = `${point.date}: ${point.detail}`;
                 return (
                   <div
                     className="web-analytics__bar-column"
@@ -200,7 +222,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                     title={label}
                     aria-label={label}
                   >
-                    <span className="web-analytics__bar-value">{total || ""}</span>
+                    <span className="web-analytics__bar-value">{point.value || ""}</span>
                     <div className="web-analytics__bar-track">
                       <div className="web-analytics__bar" style={{ height: `${height}%` }} />
                     </div>
@@ -211,9 +233,11 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
             </div>
           </div>
         </div>
-        {!hasCommerce ? (
+        {!hasChartActivity ? (
           <p className="web-analytics__chart-empty" role="status">
-            Todavía no hay eventos comerciales en este periodo.
+            {hasTraffic
+              ? "Todavía no hay visitas en este periodo."
+              : "Todavía no hay eventos comerciales en este periodo."}
           </p>
         ) : null}
       </section>

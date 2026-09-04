@@ -65,7 +65,7 @@ describe("analytics response contract", () => {
     expect(
       isWebsiteAnalyticsResponse({
         range: { from: "2026-09-01", to: "2026-09-07", days: 7 },
-        traffic: { visitors: null, pageviews: null, status: "not_configured" },
+        traffic: { visitors: null, pageviews: null, daily: [], status: "not_configured" },
         commerce: {
           add_to_cart_events: 1,
           units_added: 2,
@@ -86,6 +86,35 @@ describe("analytics response contract", () => {
         },
         warnings: ["Cloudflare Web Analytics no configurado."],
         request_id: "r2",
+      }),
+    ).toBe(true);
+  });
+
+  it("acepta la serie técnica allowlisted cuando Cloudflare responde", () => {
+    expect(
+      isWebsiteAnalyticsResponse({
+        range: { from: "2026-09-01", to: "2026-09-03", days: 3 },
+        traffic: {
+          visitors: 6,
+          pageviews: 12,
+          daily: [
+            { date: "2026-09-01", visitors: 2, pageviews: 3 },
+            { date: "2026-09-02", visitors: 0, pageviews: 0 },
+            { date: "2026-09-03", visitors: 4, pageviews: 9 },
+          ],
+          status: "ok",
+        },
+        commerce: {
+          add_to_cart_events: 0,
+          units_added: 0,
+          whatsapp_intents: 0,
+          potential_value_usd_minor: 0,
+          daily: [],
+          top_products: [],
+          sources: [],
+        },
+        warnings: [],
+        request_id: "r3",
       }),
     ).toBe(true);
   });

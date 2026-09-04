@@ -48,7 +48,14 @@ export interface WebsiteAnalyticsRange {
 export interface WebsiteAnalyticsTraffic {
   readonly visitors: number | null;
   readonly pageviews: number | null;
+  readonly daily: readonly WebsiteAnalyticsTrafficDailyPoint[];
   readonly status: AnalyticsSourceStatus;
+}
+
+export interface WebsiteAnalyticsTrafficDailyPoint {
+  readonly date: string;
+  readonly visitors: number;
+  readonly pageviews: number;
 }
 
 export interface WebsiteAnalyticsDailyPoint {
@@ -205,12 +212,26 @@ function isTraffic(value: unknown): value is WebsiteAnalyticsTraffic {
   const candidate = record(value);
   return Boolean(
     candidate &&
-    hasOnlyKeys(candidate, ["visitors", "pageviews", "status"]) &&
+    hasOnlyKeys(candidate, ["visitors", "pageviews", "daily", "status"]) &&
     (candidate.visitors === null || nonNegativeInteger(candidate.visitors)) &&
     (candidate.pageviews === null || nonNegativeInteger(candidate.pageviews)) &&
+    Array.isArray(candidate.daily) &&
+    candidate.daily.length <= ANALYTICS_LIMITS.max_days &&
+    candidate.daily.every(isTrafficDailyPoint) &&
     (candidate.status === "ok" ||
       candidate.status === "not_configured" ||
       candidate.status === "unavailable"),
+  );
+}
+
+function isTrafficDailyPoint(value: unknown): value is WebsiteAnalyticsTrafficDailyPoint {
+  const candidate = record(value);
+  return Boolean(
+    candidate &&
+    hasOnlyKeys(candidate, ["date", "visitors", "pageviews"]) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(String(candidate.date)) &&
+    nonNegativeInteger(candidate.visitors) &&
+    nonNegativeInteger(candidate.pageviews),
   );
 }
 

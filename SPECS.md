@@ -1,7 +1,7 @@
 # SPECS.md — Publiex Administrativo
 
 > **Estado:** Baseline técnica/funcional V1 online  
-> **Última revisión:** 2026-08-28
+> **Última revisión:** 2026-09-04
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
 > **Documento visual complementario:** `STYLE.md`.
 
@@ -1445,6 +1445,35 @@ comerciales confirmados, no visitas inventadas. La atribución de cotizaciones/
 compras y las visitas de producto quedan fuera hasta definir su instrumentación.
 Evidencia base: `docs/verification/2026-09-04-web-a3-analytics-local.md`.
 Revisión visual: `docs/verification/2026-09-04-web-a3-chart-local.md`.
+
+### WEB-A4 — fuente técnica opcional de tráfico
+
+El corte local añade un adaptador server-side para la API GraphQL de Cloudflare
+Web Analytics. El Worker lo crea únicamente cuando están configurados los
+secretos `CLOUDFLARE_ANALYTICS_API_TOKEN`, `CLOUDFLARE_ANALYTICS_ACCOUNT_TAG` y
+`CLOUDFLARE_ANALYTICS_SITE_TAG`; `CLOUDFLARE_ANALYTICS_HOSTNAME` es opcional
+para acotar el filtro. El navegador nunca recibe el token ni accede a GraphQL.
+
+La consulta usa el dataset RUM `rumPageloadEventsAdaptiveGroups` para el rango
+UTC solicitado (1–31 días). Cada día se mapea a una entrada `traffic.daily`:
+`sum.visits` alimenta `visitors` y `count` alimenta `pageviews`; los días sin
+grupo se rellenan con cero para conservar un eje estable. La semántica de
+visitas depende de la propiedad Web Analytics y debe confirmarse en el smoke
+remoto antes de marcar el gate operativo.
+
+`traffic.status` puede ser `not_configured`, `unavailable` u `ok`. En los dos
+primeros casos `visitors` y `pageviews` permanecen `null`, se emite una
+advertencia allowlisted y el panel conserva el gráfico de eventos comerciales.
+Con `ok` y una serie no vacía, el panel cambia explícitamente a “Visitas por
+día”, muestra la leyenda “Visitas” y mantiene las métricas comerciales en su
+propia serie. Los errores de HTTP, GraphQL, esquema, fechas duplicadas o
+timeout (4 s por defecto) se degradan a `unavailable` sin filtrar detalles
+internos. No se persisten históricos técnicos ni se mezclan con snapshots o
+idempotencia de Turso.
+
+La configuración de cuenta, propiedad, permisos y esquema RUM es un gate de
+staging separado. Hasta completarlo, WEB-A4 solo acredita contrato, fallback,
+seguridad de respuesta, pruebas sintéticas y revisión responsive local.
 
 ## Publicación
 
