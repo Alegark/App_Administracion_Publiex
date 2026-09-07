@@ -665,7 +665,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             category_name: product.category_name,
           };
         }
-        await new AnalyticsRepository(executor).recordEvent(body, snapshot);
+        await new AnalyticsRepository(executor, deps.turso?.clock).recordEvent(body, snapshot);
         const responseBody = { accepted: true as const, request_id: requestId };
         if (!isCatalogAnalyticsEventResponse(responseBody)) throw new TursoUnavailableError();
         return json(responseBody, { status: 202 });

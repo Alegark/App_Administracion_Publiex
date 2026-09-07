@@ -818,6 +818,11 @@ pendientes. El preflight de staging del 2026-09-04 confirmó que los tres
 secretos de Analytics aún no están configurados y que el Worker remoto sigue en
 la versión del 2026-09-02; evidencia en
 `docs/verification/2026-09-04-web-a4-cloudflare-analytics-local.md`.
+La revalidación local del 2026-09-07 corrigió además el reloj inyectado del
+registro público, que podía dejar los eventos fuera del rango en pruebas
+posteriores; estructura, lint, formato, typecheck, 785 pruebas, build,
+Wrangler dry-run y escaneo del bundle quedaron verdes. Evidencia en
+`docs/verification/2026-09-07-web-a4-deterministic-clock-local.md`.
 
 - [x] F5-A1a verificado localmente: núcleo monetario exacto en USD, precio cero
   válido, descuentos de cantidad/línea capados, descuento general por mayor
@@ -1630,11 +1635,12 @@ migraciones, deploys ni operaciones de R2.
 
 ### WEB-A4 — Fuente técnica de tráfico de Cloudflare Web Analytics
 
-**Estado:** corte local verificado el 2026-09-04. El contrato, adaptador
+**Estado:** corte local revalidado el 2026-09-07. El contrato, adaptador
 server-side, fallback, UI, tests y revisión responsive están implementados sin
-credenciales ni cambios remotos. La fuente permanece `not_configured` hasta que
-staging defina una propiedad Web Analytics, `accountTag`, `siteTag`, permisos de
-token y el smoke de esquema RUM.
+credenciales ni cambios remotos; también se corrigió el reloj determinista del
+registro público. Staging ya tiene identificada la propiedad
+`publiex-web-staging.publiex.workers.dev`, pero la fuente permanece
+`not_configured` hasta completar permisos de token y el smoke de esquema RUM.
 
 **Objetivo:** alimentar el panel con visitas y vistas de página confirmadas,
 sin confundirlas con los eventos comerciales de Turso. El rango seguirá siendo
