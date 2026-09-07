@@ -156,7 +156,7 @@ pnpm.cmd --filter @publiex/public-worker build
 git -C C:\Programacion\Proyectos\CatalogoPubliex diff --check
 ```
 
-- [ ] **Step 3: Revisar diff y cerrar Git solo después de aprobación del resultado.** Commit convencional, push de la rama corta y PR del corte público; no integrar en `main`, no borrar legacy, no cambiar secretos ni desplegar producción.
+- [x] **Step 3: Revisar diff y cerrar Git solo después de aprobación del resultado.** Commit convencional, push de la rama corta y PR del corte público; no integrar en `main`, no borrar legacy, no cambiar secretos ni desplegar producción.
 
 ## Fuera de alcance de este plan
 
