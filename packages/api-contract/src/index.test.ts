@@ -994,6 +994,7 @@ describe("API contract", () => {
           id: "user-1",
           display_name: "owner@publiex.test",
           roles: ["owner_admin"],
+          permissions: ["admin.access"],
         },
         request_id: "test-request",
       }),

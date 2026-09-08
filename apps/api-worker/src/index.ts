@@ -191,6 +191,12 @@ import {
 } from "./payment-method-settings-repository";
 import { WebsiteRepository, WebsiteValidationError } from "./website-repository";
 import {
+  ADMIN_ACCESS_PERMISSION,
+  hasInternalPermission,
+  resolveInternalAuthorization,
+} from "./internal-auth";
+import type { InternalAuthorizationContext } from "./internal-auth";
+import {
   BannerMediaAlreadyAttachedError,
   BannerMediaKeyConflictError,
   type BannerMediaMutation,
@@ -547,6 +553,8 @@ export interface WorkerDeps {
 export interface WorkerEnv {
   readonly ACCESS_TEAM_DOMAIN?: string;
   readonly ACCESS_AUD?: string;
+  /** Enables the Turso-backed internal directory after migration/bootstrap. */
+  readonly INTERNAL_AUTH_ENABLED?: string;
   readonly APP_ORIGIN?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
@@ -830,6 +838,43 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
     }
 
+    // Access authenticates the request first. When the feature flag is enabled,
+    // the internal directory is a second, deny-by-default authorization gate.
+    // The flag stays off until the additive migration and the explicit owner
+    // bootstrap have been completed in the target environment.
+    let internalAuthorization: InternalAuthorizationContext | undefined;
+    if (url.pathname.startsWith("/api/") && env.INTERNAL_AUTH_ENABLED === "true") {
+      const identity = await verifyAccessRequest(request, accessContext);
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+
+      const resolved = await resolveInternalAuthorization(executor, identity);
+      if (resolved.status === "unavailable") {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo validar la autorización interna.",
+          requestId,
+          503,
+        );
+      }
+      if (
+        resolved.status === "forbidden" ||
+        !hasInternalPermission(resolved.context, ADMIN_ACCESS_PERMISSION)
+      ) {
+        return errorResponse("FORBIDDEN", "No tienes permisos para acceder.", requestId, 403);
+      }
+      internalAuthorization = resolved.context;
+    }
+
     if (url.pathname === SESSION_ENDPOINT) {
       if (request.method !== "GET") {
         return json(
@@ -863,9 +908,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       return json({
         user: {
-          id: identity.subject,
-          display_name: identity.email,
-          roles: ["owner_admin"],
+          id: internalAuthorization?.userId ?? identity.subject,
+          display_name: internalAuthorization?.displayName ?? identity.email,
+          roles: internalAuthorization?.roles ?? ["owner_admin"],
+          permissions: internalAuthorization?.permissions ?? [ADMIN_ACCESS_PERMISSION],
         },
         request_id: requestId,
       });

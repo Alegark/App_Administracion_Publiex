@@ -501,13 +501,18 @@ export interface HealthResponse {
   readonly request_id: string;
 }
 
-export type SessionRole = "owner_admin";
+/** Stable role codes are extensible so future employee roles do not require a
+ * breaking contract change in the shell. The Worker remains the authority. */
+export type SessionRole = "owner_admin" | (string & {});
+export type SessionPermission = "admin.access" | (string & {});
 
 export interface SessionResponse {
   readonly user: {
     readonly id: string;
     readonly display_name: string;
     readonly roles: readonly SessionRole[];
+    /** Optional during the rolling deploy from the legacy Access-only Worker. */
+    readonly permissions?: readonly SessionPermission[];
   };
   readonly request_id: string;
 }
@@ -2822,7 +2827,13 @@ export function isSessionResponse(value: unknown): value is SessionResponse {
     typeof user.id === "string" &&
     typeof user.display_name === "string" &&
     Array.isArray(user.roles) &&
-    user.roles.every((role) => role === "owner_admin")
+    user.roles.every((role) => typeof role === "string" && role.length > 0 && role.length <= 64) &&
+    (user.permissions === undefined ||
+      (Array.isArray(user.permissions) &&
+        user.permissions.every(
+          (permission) =>
+            typeof permission === "string" && permission.length > 0 && permission.length <= 100,
+        )))
   );
 }
 

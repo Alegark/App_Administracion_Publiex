@@ -1926,17 +1926,26 @@ Backup de DB y exportaciones de informes son cosas distintas.
 
 V1:
 
-- un administrador;
+- un administrador propietario activo; la estructura admite empleados futuros,
+  pero no se habilita su alta ni su UI en este corte;
 - Cloudflare Access OTP protege el administrativo y el Worker valida su JWT;
 - sesión, expiración, revocación y recuperación se administran mediante Access;
 - el navegador no recibe secretos ni implementa una segunda contraseña propia;
 - cerrar sesión usa el flujo de Cloudflare Access;
-- las rutas privadas fallan cerradas cuando falta o no valida la identidad.
+- las rutas privadas fallan cerradas cuando falta o no valida la identidad;
+- el Worker puede resolver el `sub` validado contra `admin_users` y exigir el
+  permiso interno `admin.access` antes de consultar o mutar datos.
 
-V1 no crea tablas propias de usuarios, contraseñas o sesiones. Si en el futuro
-se requieren roles internos, necesitan una decisión nueva de esquema y seguridad.
+V1 no crea contraseñas, cookies, JWT ni tablas propias de sesiones. La base
+aditiva `admin_users`, `roles`, `permissions`, `user_roles` y
+`role_permissions` conserva únicamente la autorización interna y se activa
+después de migrar y hacer el bootstrap explícito del propietario por entorno.
+Un `sub` desconocido, deshabilitado, sin rol o con Turso indisponible nunca
+obtiene autorización por fallback de correo.
 
-En futuro los roles podrán limitar modificaciones históricas.
+Agregar empleados, definir una matriz de permisos más granular, revocar o
+restaurar usuarios desde la UI y proteger al último propietario requieren un
+corte posterior con decisión de seguridad y pruebas remotas propias.
 
 ---
 

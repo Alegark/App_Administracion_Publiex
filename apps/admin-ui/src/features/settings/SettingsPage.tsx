@@ -127,6 +127,7 @@ export type SettingsSession = {
   readonly user: {
     readonly display_name: string;
     readonly roles: readonly string[];
+    readonly permissions?: readonly string[];
   } | null;
 };
 
