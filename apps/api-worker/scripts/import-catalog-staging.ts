@@ -340,12 +340,10 @@ async function main() {
   const migrations = await loadMigrations();
   const apply = hasFlag(flags, "apply");
   const activate = hasFlag(flags, "activate");
-  const migrationPlan = apply
-    ? await applyMigrations(executor, migrations)
-    : await planMigrations(executor, migrations);
   const r2ReportPath = flag(flags, "r2-report");
   if (apply && !r2ReportPath) throw new Error("--apply exige --r2-report verificado.");
   if (r2ReportPath) assertR2Ready(imported, await readJson<R2Report>(path.resolve(r2ReportPath)));
+  const migrationPlan = await planMigrations(executor, migrations);
   const existing = await conflicts(executor, imported);
   const conflictCount =
     existing.categories.length +
@@ -374,8 +372,11 @@ async function main() {
     );
   }
   if (apply) {
+    const migrationResult = await applyMigrations(executor, migrations);
     await insertImportedCatalog(executor, imported, activate);
-    console.log(JSON.stringify({ ...result, imported: true }, null, 2));
+    console.log(
+      JSON.stringify({ ...result, migrations: migrationResult, imported: true }, null, 2),
+    );
     return;
   }
   console.log(JSON.stringify(result, null, 2));
