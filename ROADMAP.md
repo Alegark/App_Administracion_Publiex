@@ -1284,14 +1284,24 @@ Gate:
   pasan. Rate limiting, HSTS, permisos remotos de Turso/R2, alertas y rotación
   siguen siendo gates externos. Evidencia:
   `docs/verification/2026-09-08-f8-a10-security-hardening.md`.
-- [x] Plan documental de autenticación interna y RBAC preparado por Sol e
-  integrado el 2026-09-08: Cloudflare Access conserva la autoridad de sesión;
-  el Worker deberá mapear el `sub` validado a usuarios, roles y permisos en
-  Turso con autorización deny-by-default. No se modificaron esquema, Worker,
-  UI, Access, Turso, R2, secretos ni despliegues. La implementación queda
-  bloqueada hasta aprobar alcance V1, matriz de permisos, bootstrap, PII,
-  revocación y gates remotos. Evidencia:
-  `docs/spikes/2026-09-08-internal-auth-rbac-plan.md`.
+- [x] Fundación local de autenticación interna y RBAC implementada el
+  2026-09-08 con Cloudflare Access como autoridad de sesión: migración aditiva
+  `0032`, directorio `sub` → roles/permisos, bootstrap idempotente del
+  propietario, contrato de sesión compatible y guardia deny-by-default detrás
+  de `INTERNAL_AUTH_ENABLED`. El flag permanece apagado hasta completar el
+  gate remoto. Evidencia:
+  `docs/verification/2026-09-08-internal-auth-foundation-local.md` y decisión
+  `docs/decisions/0019-internal-auth-directory.md`.
+- [x] Sesión de Cloudflare Access ajustada a una semana para la aplicación
+  `Publiex Admin`; la política del propietario hereda el timeout y no se
+  cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni secretos. Evidencia:
+  `docs/verification/2026-09-08-cloudflare-access-session.md`.
+- [ ] Gate de staging de autenticacion interna: aplicar `0032` en la base de
+  staging, ejecutar el bootstrap explícito del `sub` del propietario, habilitar
+  `INTERNAL_AUTH_ENABLED` solo en staging y probar propietario autorizado,
+  `sub` desconocido/deshabilitado, caída de Turso, revocación de Access y
+  rollback con el flag apagado. Requiere autorización separada para escritura
+  remota y despliegue; producción no entra en este gate.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.

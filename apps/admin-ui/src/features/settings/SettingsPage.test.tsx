@@ -219,7 +219,11 @@ describe("SettingsView", () => {
         saving={false}
         session={{
           status: "authorized",
-          user: { display_name: "owner@publiex.test", roles: ["owner_admin"] },
+          user: {
+            display_name: "owner@publiex.test",
+            roles: ["owner_admin"],
+            permissions: ["admin.access"],
+          },
         }}
         onFieldChange={noop}
         onBackupChange={noop}

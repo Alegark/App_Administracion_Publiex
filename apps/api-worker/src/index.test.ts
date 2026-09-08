@@ -29,6 +29,7 @@ import { applyMigrations } from "./migrate";
 import { ProductMediaRepository } from "./product-media-repository";
 import type { TursoExecutor } from "./turso";
 import type { MediaObjectReader, MediaObjectStore } from "./media-upload";
+import { bootstrapOwnerAdmin } from "./internal-auth";
 
 const TEAM = "publiex-test";
 const AUD = "0123456789abcdef0123456789abcdef";
@@ -46,7 +47,7 @@ function b64urlEncode(value: string | Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-async function signToken(): Promise<string> {
+async function signToken(overrides: Record<string, unknown> = {}): Promise<string> {
   const header = { alg: "RS256", typ: "JWT", kid: "test-key" };
   const payload = {
     sub: "user-1",
@@ -55,6 +56,7 @@ async function signToken(): Promise<string> {
     aud: AUD,
     type: "app",
     exp: NOW_SECONDS + 300,
+    ...overrides,
   };
   const headerB64 = b64urlEncode(JSON.stringify(header));
   const payloadB64 = b64urlEncode(JSON.stringify(payload));
@@ -163,7 +165,12 @@ describe("api worker", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      user: { id: "user-1", display_name: "owner@publiex.test", roles: ["owner_admin"] },
+      user: {
+        id: "user-1",
+        display_name: "owner@publiex.test",
+        roles: ["owner_admin"],
+        permissions: ["admin.access"],
+      },
     });
   });
 
@@ -205,6 +212,48 @@ describe("api worker", () => {
       authorizedEnv(),
     );
     expect(unavailable.status).toBe(503);
+  });
+
+  it("aplica el directorio interno de forma deny-by-default cuando se habilita", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const bootstrap = await bootstrapOwnerAdmin(executor, {
+      accessSub: "user-1",
+      displayName: "Propietario",
+      emailSnapshot: "owner@publiex.test",
+    });
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const enabledEnv = { ...authorizedEnv(), INTERNAL_AUTH_ENABLED: "true" };
+
+    const allowed = await handler(
+      requestWithToken("/api/v1/session", await signToken()),
+      enabledEnv,
+    );
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({
+      user: {
+        id: bootstrap.id,
+        display_name: "Propietario",
+        roles: ["owner_admin"],
+        permissions: ["admin.access"],
+      },
+    });
+
+    const unknownIdentity = await handler(
+      requestWithToken("/api/v1/session", await signToken({ sub: "unknown-user" })),
+      enabledEnv,
+    );
+    expect(unknownIdentity.status).toBe(403);
   });
 
   it("protege informes, valida sus parametros y responde con el contrato", async () => {
