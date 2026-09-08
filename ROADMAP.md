@@ -1163,8 +1163,10 @@ Gate:
 - [ ] Transformar Supabase → Turso staging con reporte de excepciones.
 - [ ] Copiar Storage → R2 staging y verificar checksums.
 - [ ] Comparar catálogo, tasa, banners, carrito, WhatsApp, PDF y analítica.
-- [ ] Extraer o adaptar `/catalog` hacia `Alegark/CatalogoPubliex`, conservando
+- [x] Extraer y adaptar `/catalog` hacia `Alegark/CatalogoPubliex`, conservando
   la identidad y contratos PUB-A1/PUB-A4 sin incluir el shell administrativo.
+  El código está integrado en la baseline pública; la promoción exacta a
+  staging y el smoke de esa versión permanecen en DEP-A3/PUB-A5.
 - [ ] Desplegar `publiex-admin-staging` y `publiex-web-staging` como Workers
   distintos; ejecutar sus smokes y rollbacks de forma independiente.
 - [ ] Crear cuenta/recursos de producción únicamente tras aprobación.
@@ -1283,7 +1285,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; F8-A4 evita cierres por Escape durante mutaciones y hace explícitos los límites de backup/delivery; F8-A5 prueba en matriz origen, validación estricta, idempotencia, revisión optimista, auditoría y rollback ante fallo de persistencia; F8-A6 extiende la matriz a lecturas privadas, queries desconocidas y allowlists de respuesta; F8-A7 evita almacenamiento compartido de JSON privados y mantiene binarios históricos solo en caché privada; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
-| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial local: PUB-A1 expone categorías, productos, detalle por slug y tasa; PUB-A2 añade `/catalog` transitorio con búsqueda, detalle, carrito, moneda y estados responsive; PUB-A3 alinea la presentación con la referencia pública; PUB-A4 conecta banners administrables con allowlist, filtros de visibilidad y fallback. Falta extraer/adaptar la UI a `Alegark/CatalogoPubliex`, integrar R2 y desplegar el Worker público independiente | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
+| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial operativo: PUB-A1/PUB-A4 y la UI pública fueron extraídos a `Alegark/CatalogoPubliex` y la baseline integrada pasó pipeline, smoke HTTP allowlisted y revisión responsive; el Worker de staging existente sirve estado vacío sanitizado. Falta promover el SHA exacto al Worker, integrar la política pública de R2/imágenes y ejecutar migración/cutover | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
 
@@ -1701,6 +1703,47 @@ los eventos comerciales y su esquema no se modifican. La tabla `0029` es
 aditiva y puede permanecer sin ser consultada. La configuración remota de
 staging se elimina o revoca por separado si el smoke falla.
 
+### DEP-A3 / PUB-A5 — Extracción pública integrada (staging pendiente)
+
+**Estado:** el 2026-09-08 (UTC) la workspace pública quedó integrada en la
+baseline `agent/publish-catalog-updates` de `Alegark/CatalogoPubliex` mediante
+el PR `#7`, SHA `1d9d4379961ece828d1906fff7641aaa0525cca5`. El repositorio ya
+contiene únicamente el storefront y su Worker/API público; la UI
+administrativa, API privada, migraciones, runtime de Replit y servidor Vercel
+quedaron fuera. El pipeline del SHA integrado pasó boundary (30 módulos),
+typecheck, 19 tests, build Vite y Wrangler dry-run con 23 assets.
+
+El Worker público existente conserva respuestas allowlisted y el smoke visual
+de staging comprobó escritorio, `393×852`, selector de moneda, búsqueda,
+promociones, estado vacío, cookies y carrito. Esa versión remota es evidencia
+del contrato vigente, no de la promoción del nuevo SHA; el deploy del SHA
+integrado es el siguiente gate explícito.
+
+**Alcance del corte:**
+
+1. [x] Extraer y limpiar la workspace pública sin copiar el shell administrativo
+   ni secretos.
+2. [x] Adaptar storefront, assets y Worker a las rutas `GET` allowlisted del
+   catálogo, manteniendo mismo origen dentro de la aplicación pública.
+3. [x] Integrar la cadena de cambios en la baseline pública y conservar ramas
+   `main`/Vercel/Supabase como rollback.
+4. [x] Revalidar pipeline, cabeceras, rechazo de mutaciones y responsive local/
+   staging existente sin escribir datos de negocio.
+5. [ ] Promover el SHA integrado a `publiex-web-staging` mediante Wrangler y
+   repetir el smoke contra esa versión exacta; la autorización de despliegue
+   permanece separada.
+6. [ ] Definir y ejecutar por separado la política pública de imágenes/R2, el
+   lote de migración y el cutover de `www.publiexmaracaibo.com`.
+
+Evidencia: `docs/verification/2026-09-08-public-extraction-local.md`.
+
+**Fuera de alcance:** cambiar Vercel, DNS, Access, Turso, R2, secretos o
+producción; migrar imágenes; retirar la web actual; o marcar el cutover público.
+
+**Rollback:** mantener la versión activa de `publiex-web-staging`, la web
+actual en Vercel/Supabase y `/catalog` administrativo. Después del deploy se
+conserva la versión previa del Worker para rollback inmediato.
+
 ### F4-A2 — Smoke remoto del ciclo R2 en staging (ejecutado; histórico)
 
 **Estado:** ejecutado y verificado en staging el 2026-09-01: el bundle quedó
@@ -1889,11 +1932,11 @@ PUB-A1 dejó preparado el contrato y la lectura pública local del catálogo en
 `GET /api/v1/catalog/categories`, `GET /api/v1/catalog/products`,
 `GET /api/v1/catalog/products/:slug` y `GET /api/v1/catalog/exchange-rate`.
 La ruta no usa Access, pero el Worker sigue siendo el único que consulta Turso
-y aplica la allowlist; la web pública actual permanece intacta. PUB-A2 ya añade
-la UI y el carrito aislados en `/catalog`; esa ruta es transitoria y debe
-extraerse o adaptarse a `Alegark/CatalogoPubliex` antes del cutover. El Worker
-público, R2, URLs de entrega, staging y cutover requieren cortes y aprobaciones
-separados. Evidencias:
+y aplica la allowlist; la web pública actual permanece intacta. PUB-A2 añadió
+la UI y el carrito aislados en `/catalog`; esa ruta era transitoria y ya fue
+extraída/adaptada a `Alegark/CatalogoPubliex` en DEP-A3/PUB-A5. El Worker
+público, R2, URLs de entrega, staging y cutover conservan gates separados.
+Evidencias:
 `docs/verification/2026-08-28-pub-a1-catalog-read-local.md` y
 `docs/verification/2026-08-28-pub-a2-catalog-ui-local.md`.
 
