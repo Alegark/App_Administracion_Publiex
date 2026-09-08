@@ -100,7 +100,7 @@ describe("catalog public contracts", () => {
               name: "Estandar",
               price_minor_usd: 1500,
               measurements_text: "20 x 30 cm",
-              acrylic_thickness_mm: 3,
+              acrylic_thickness_mm: 2.7,
               acrylic_color: "Transparente",
             },
           ],
@@ -112,6 +112,26 @@ describe("catalog public contracts", () => {
         request_id: "request-1",
       }),
     ).toBe(true);
+    expect(
+      isCatalogProductResponse({
+        product: {
+          ...detailBase,
+          variants: [
+            {
+              id: "variant-1",
+              name: "Estandar",
+              price_minor_usd: 1500,
+              measurements_text: null,
+              acrylic_thickness_mm: 2.7001,
+              acrylic_color: null,
+            },
+          ],
+          quantity_discounts: [],
+          images: [],
+        },
+        request_id: "request-1",
+      }),
+    ).toBe(false);
     expect(
       isCatalogExchangeRateResponse({
         rate: { ves_minor_per_usd: 10050, effective_at: "2026-08-28T00:00:00.000Z" },

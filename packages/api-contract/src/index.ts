@@ -1,5 +1,6 @@
 import { normalizeCustomerPhone } from "./customer-phone";
 import { normalizeCategorySlug, normalizeProductSlug } from "./category-slug";
+import { isMillimeters } from "./catalog-thickness";
 import {
   isMarketingAudienceFilter,
   type MarketingAudienceFilter,
@@ -23,6 +24,11 @@ export {
 export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
 export { normalizeProductSlug };
+export {
+  isMillimeters,
+  micrometersToMillimeters,
+  millimetersToMicrometers,
+} from "./catalog-thickness";
 
 export {
   PAYMENT_STRING_LIMITS,
@@ -2413,7 +2419,8 @@ function isProductVariantInput(value: unknown): value is ProductVariantInput {
       (typeof candidate.measurements_text === "string" &&
         withinLimit(candidate.measurements_text, PRODUCT_STRING_LIMITS.measurements_text))) &&
     (candidate.acrylic_thickness_mm === undefined ||
-      isNullableInteger(candidate.acrylic_thickness_mm, 0)) &&
+      candidate.acrylic_thickness_mm === null ||
+      isMillimeters(candidate.acrylic_thickness_mm)) &&
     (candidate.acrylic_color === undefined ||
       candidate.acrylic_color === null ||
       (typeof candidate.acrylic_color === "string" &&
@@ -2617,7 +2624,7 @@ function isProductVariant(value: unknown): value is ProductVariant {
     (candidate.measurements_text === null ||
       (typeof candidate.measurements_text === "string" &&
         withinLimit(candidate.measurements_text, PRODUCT_STRING_LIMITS.measurements_text))) &&
-    isNullableInteger(candidate.acrylic_thickness_mm, 0) &&
+    (candidate.acrylic_thickness_mm === null || isMillimeters(candidate.acrylic_thickness_mm)) &&
     (candidate.acrylic_color === null ||
       (typeof candidate.acrylic_color === "string" &&
         withinLimit(candidate.acrylic_color, PRODUCT_STRING_LIMITS.acrylic_color))) &&

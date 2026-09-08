@@ -12,7 +12,11 @@ import type {
   ProductVariantInput,
   QuantityDiscountInput,
 } from "@publiex/api-contract";
-import { normalizeProductKeyword, PRODUCT_STRING_LIMITS } from "@publiex/api-contract";
+import {
+  isMillimeters,
+  normalizeProductKeyword,
+  PRODUCT_STRING_LIMITS,
+} from "@publiex/api-contract";
 import { Badge, Button, Input, Modal, Select, Switch, Textarea } from "@publiex/ui";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -86,11 +90,6 @@ function minorToInput(value: number): string {
   return (value / 100).toFixed(2);
 }
 
-function nullableNumber(value: string): number | null {
-  const trimmed = value.trim();
-  return trimmed ? Number(trimmed) : null;
-}
-
 export function productToForm(product: Product): ProductFormState {
   return {
     name: product.name,
@@ -157,13 +156,26 @@ function parseNonNegativeInteger(
   return { value: parsed };
 }
 
+function parseMillimeters(value: string, label: string): { value?: number | null; error?: string } {
+  const trimmed = value.trim().replace(",", ".");
+  if (!trimmed) return { value: null };
+  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return { error: `${label} debe ser un número válido.` };
+  }
+  const decimals = trimmed.split(".")[1]?.length ?? 0;
+  if (decimals > 3) return { error: `${label} debe tener hasta tres decimales.` };
+  const parsed = Number(trimmed);
+  if (!isMillimeters(parsed)) return { error: `${label} es demasiado grande.` };
+  return { value: parsed };
+}
+
 function toVariantInputs(variants: VariantDraft[]): ProductVariantInput[] {
   return variants.map((variant, index) => ({
     sort_order: index + 1,
     name: variant.name.trim(),
     price_minor_usd: parseMinor(variant.price, "El precio de la variante").value ?? 0,
     measurements_text: variant.measurements.trim() || null,
-    acrylic_thickness_mm: nullableNumber(variant.thickness),
+    acrylic_thickness_mm: parseMillimeters(variant.thickness, "El grosor").value ?? null,
     acrylic_color: variant.color.trim() || null,
     is_active: variant.is_active,
   }));
@@ -210,10 +222,7 @@ export function buildProductRequest(
     if (!variant.name.trim()) return { error: `La variante ${index + 1} necesita un nombre.` };
     const price = parseMinor(variant.price, `El precio de la variante ${index + 1}`);
     if (price.error) return { error: price.error };
-    const thickness = parseNonNegativeInteger(
-      variant.thickness,
-      `El grosor de la variante ${index + 1}`,
-    );
+    const thickness = parseMillimeters(variant.thickness, `El grosor de la variante ${index + 1}`);
     if (thickness.error) return { error: thickness.error };
   }
 
@@ -665,7 +674,8 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
                         label="Grosor (mm)"
                         type="number"
                         min={0}
-                        step={1}
+                        step={0.001}
+                        hint="Hasta tres decimales; se conserva exacto."
                         value={variant.thickness}
                         onChange={(event) =>
                           updateVariant(index, { thickness: event.target.value })

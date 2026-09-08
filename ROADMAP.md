@@ -157,6 +157,17 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   productos devuelven `NoSuchKey` y requieren backup o export alternativo.
   Evidencia en
   `docs/verification/2026-09-03-r2-batch-plan-local.md`.
+- [ ] **MIG-STG-CAT-A1 — importación del catálogo a staging:** la preparación
+  local quedó reproducible con 7 categorías, 37 productos, 99 variantes, 284
+  keywords operativas (285 de origen y una colisión normalizada documentada),
+  8 descuentos, 133 enlaces de producto-media, 1 banner y 134 binarios con
+  24.819.038 bytes verificados. El convertidor conserva `0,27 cm` como
+  `2,7 mm = 2700 µm`, con micrómetros como representación canónica en Turso y
+  hasta tres decimales en la UI. El plan R2 es `plan-only`; todavía no se han
+  escrito R2 ni Turso y Supabase no se ha modificado. Falta preflight remoto,
+  subida por lotes, importación transaccional y smoke de datos. Evidencia:
+  `docs/verification/2026-09-08-catalog-import-preparation.md` y decisión
+  `docs/decisions/0015-catalog-thickness-migration.md`.
 - [x] Recuperación acotada de media verificada el 2026-09-03: se descargaron
   localmente 67 imágenes de productos y un banner desde Supabase, con tamaños
   coincidentes; diez referencias confirmaron `NoSuchKey` tanto por HTTP como

@@ -38,7 +38,7 @@ const product: Product = {
       name: "Pega",
       price_minor_usd: 0,
       measurements_text: "A medida",
-      acrylic_thickness_mm: 3,
+      acrylic_thickness_mm: 2.7,
       acrylic_color: "Transparente",
       is_active: true,
     },
@@ -71,6 +71,7 @@ describe("ProductEditor request mapping", () => {
     expect(form.variants[0]?.price).toBe("0.00");
     expect(form.quantity_discounts[0]?.amount_off).toBe("0.50");
     expect(form.web_available_quantity).toBe("0");
+    expect(form.variants[0]?.thickness).toBe("2.7");
     expect(form.keywords).toEqual(["Reparación"]);
   });
 
@@ -103,7 +104,7 @@ describe("ProductEditor request mapping", () => {
             name: "Pega",
             price: "1.25",
             measurements: "",
-            thickness: "",
+            thickness: "2.7",
             color: "",
             is_active: true,
           },
@@ -132,7 +133,7 @@ describe("ProductEditor request mapping", () => {
             name: "Pega",
             price_minor_usd: 125,
             measurements_text: null,
-            acrylic_thickness_mm: null,
+            acrylic_thickness_mm: 2.7,
             acrylic_color: null,
             is_active: true,
           },
@@ -142,6 +143,21 @@ describe("ProductEditor request mapping", () => {
         ],
         keywords: ["Servicio gratis", "Reparación"],
       },
+    });
+  });
+
+  it("rechaza una precision de grosor mayor a tres decimales", () => {
+    const result = buildProductRequest(
+      {
+        ...productToForm(product),
+        variants: [{ ...productToForm(product).variants[0]!, thickness: "2.7001" }],
+      },
+      "edit",
+      product,
+    );
+
+    expect(result).toEqual({
+      error: "El grosor de la variante 1 debe tener hasta tres decimales.",
     });
   });
 

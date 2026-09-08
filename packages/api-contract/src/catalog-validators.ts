@@ -1,4 +1,5 @@
 import { normalizeCategorySlug, normalizeProductSlug } from "./category-slug";
+import { isMillimeters } from "./catalog-thickness";
 
 export const CATALOG_ENDPOINT = "/api/v1/catalog" as const;
 export const CATALOG_CATEGORIES_ENDPOINT = `${CATALOG_ENDPOINT}/categories` as const;
@@ -277,7 +278,7 @@ function variant(value: unknown): value is CatalogProductVariant {
     text(candidate.name, 200) &&
     safeInteger(candidate.price_minor_usd) &&
     nullableText(candidate.measurements_text, 500) &&
-    nullableInteger(candidate.acrylic_thickness_mm) &&
+    (candidate.acrylic_thickness_mm === null || isMillimeters(candidate.acrylic_thickness_mm)) &&
     nullableText(candidate.acrylic_color, 100),
   );
 }
