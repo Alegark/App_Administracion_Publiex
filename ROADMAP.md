@@ -1284,6 +1284,14 @@ Gate:
   pasan. Rate limiting, HSTS, permisos remotos de Turso/R2, alertas y rotación
   siguen siendo gates externos. Evidencia:
   `docs/verification/2026-09-08-f8-a10-security-hardening.md`.
+- [x] Plan documental de autenticación interna y RBAC preparado por Sol e
+  integrado el 2026-09-08: Cloudflare Access conserva la autoridad de sesión;
+  el Worker deberá mapear el `sub` validado a usuarios, roles y permisos en
+  Turso con autorización deny-by-default. No se modificaron esquema, Worker,
+  UI, Access, Turso, R2, secretos ni despliegues. La implementación queda
+  bloqueada hasta aprobar alcance V1, matriz de permisos, bootstrap, PII,
+  revocación y gates remotos. Evidencia:
+  `docs/spikes/2026-09-08-internal-auth-rbac-plan.md`.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
