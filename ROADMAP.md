@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-04, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-08, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -64,7 +64,7 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0028` y solo contiene fixtures ficticios/sintéticos de smoke;
+  migraciones `0001`–`0029` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
   controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
@@ -802,21 +802,19 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   reales y staging quedan fuera de este corte. Evidencia:
   `docs/verification/2026-09-04-customer-commercial-alignment-local.md`.
 
-**Siguiente gate propuesto:** WEB-A4, conexión de la fuente técnica de tráfico
+**Gate WEB-A4 cerrado:** conexión de la fuente técnica de tráfico
 de Cloudflare Web Analytics en staging. WEB-A3 y el adaptador local WEB-A4 ya
 están cerrados: el gráfico conserva una sola fila, muestra el día en horizontal
 y la cantidad en vertical, mantiene las visitas como `No disponible` sin
 configuración y cambia a una serie técnica únicamente cuando el Worker obtiene
-datos confirmados. El adaptador usa GraphQL server-side, estados
-`not_configured`/`unavailable` y no expone credenciales. Falta verificar el
-`accountTag`, `siteTag`, permisos del token y el esquema RUM con una propiedad
-real; esa configuración requiere autorización de infraestructura separada. No
-se añadieron beacon público, DNS ni despliegues en este corte. F4-A2,
+datos confirmados. El gate remoto WEB-A4 quedó cerrado el 2026-09-08: la
+propiedad, permisos, esquema RUM y respuesta autenticada fueron confirmados en
+staging, con 2 visitas y 2 vistas de página observadas. El adaptador usa
+GraphQL server-side y no expone credenciales. F4-A2,
 F5-B2f-online y la reconciliación de media quedan como gates remotos/históricos
-independientes; el lote de migración de archivos y la política pública siguen
-pendientes. El preflight de staging del 2026-09-04 confirmó que los tres
-secretos de Analytics aún no están configurados y que el Worker remoto sigue en
-la versión del 2026-09-02; evidencia en
+independientes; el lote de migración de archivos, la política pública y la
+atribución comercial siguen pendientes. Evidencia del gate en
+`docs/verification/2026-09-08-web-a4-staging-smoke.md` y del corte local en
 `docs/verification/2026-09-04-web-a4-cloudflare-analytics-local.md`.
 La revalidación local del 2026-09-07 corrigió además el reloj inyectado del
 registro público, que podía dejar los eventos fuera del rango en pruebas
@@ -1281,7 +1279,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Pedidos | ORD-01 a ORD-09: lista, alta/edición, detalle, producción, entrega, pago y recibo | Staging: alta, edición, detalle, recarga, conflicto, corte, Hecho, Entregado y origen de cotización verificados; F5-G1 comprueba localmente la traza cotización→pedido→pago parcial/final→Hecho→Entregado, la limpieza de `cut_requested`, la recarga y el recibo desde snapshot; F5-G2 recorre el flujo visible en móvil y comprueba estados offline/reintento, foco, cards y ausencia de overflow; el smoke F5-B2c/e creó el pedido sintético `00001`, registró pago USD, dejó saldo `$0.00` y abrió el recibo; F5-B2f-PDF-on-demand genera el recibo bajo demanda desde snapshot y deja `document_files` como compatibilidad histórica; F5-B2i facilita manualmente el recibo por WhatsApp; ORD-R1 añade confirmación local previa a `Hecho`, con `Enviar ahora` bloqueado hasta autorizar y configurar delivery | Persistencia, estados válidos, `cut_requested` incompatible con Hecho/Entregado y trazabilidad |
 | Pagos | PAY-01 a PAY-03: lista, registro global y detalle | Staging: fixture sintético `00001` registró pago USD completo, saldo `$0.00`, listado global y filtro USD; F5-G1 verifica localmente pagos parcial/final idempotentes, saldo exacto y persistencia sin PDF; F5-G2 comprueba el modal de pago y su transición visible en móvil; recibo abrió preview y descarga bajo demanda sin persistencia. BsF, escritura con datos reales y borrado siguen fuera de alcance | Pagos multimoneda persistidos, listado global, tasa histórica, saldo exacto, idempotencia y recibo |
 | Marketing | MKT-01 a MKT-06: centro, segmentos, campañas, edición, resultados y plantillas | UI autenticada de audiencia, segmentos, formularios de campaña/plantilla y estados vacíos comprobada en staging; local: borradores reales con alta/edición, todos/manual/segmento, filtros combinables, conteo, snapshots server-side MKT-A2/MKT-A3, outbox MKT-A4b, consentimiento/preparación MKT-A4c, plantillas reutilizables MKT-A5 con CRUD/archivo/activación, resumen MKT-A6 y despacho Gmail MKT-A4d con activación/pausa, presupuesto, reintentos y estado desconocido. Secrets de staging configurados y smoke controlado de un mensaje aceptado; `EMAIL_DELIVERY_ENABLED` quedó apagado después de la prueba. No hay atribución | Campañas persistidas, destinatarios confirmados, estados reales, envío controlado y atribución explicada |
-| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; WEB-A3 añade eventos comerciales confirmados de carrito/WhatsApp y WEB-A4 prepara localmente la fuente técnica opcional, con rangos Hoy/3/7/30/Mes actual/Personalizado, series diarias separadas, ejes y fallback sin inventar tráfico; `docs/verification/2026-09-04-web-a4-cloudflare-analytics-local.md` registra el pipeline y la revisión responsive; Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; la propiedad Web Analytics, el smoke remoto y las escrituras/R2/publicación siguen pendientes | Tasa manual con historial, publicación controlada, errores, Web Analytics conectada, atribución confirmada, CRUD de banners y carga R2 |
+| Página web | WEB-01 a WEB-05: resumen, tasa, analítica, publicación y banners | Las cinco secciones, estados vacíos, formulario de Banner sin guardar y viewport móvil cargan autenticados en staging; WEB-A3 añade eventos comerciales confirmados de carrito/WhatsApp y WEB-A4 conecta en staging la fuente técnica de Cloudflare Web Analytics, con rangos Hoy/3/7/30/Mes actual/Personalizado, series diarias separadas, ejes y fallback sin inventar tráfico. El smoke remoto del 2026-09-08 confirmó 2 visitas y 2 vistas de página, además de `200` en las rutas privadas de Página web; evidencia en `docs/verification/2026-09-08-web-a4-staging-smoke.md`. Resumen/Publicación muestran `Sin conexión` mientras la publicación real no está conectada; atribución, escrituras/R2/publicación pública y banners con datos reales siguen pendientes | Tasa manual con historial, publicación controlada, errores, Web Analytics conectada, atribución confirmada, CRUD de banners y carga R2 |
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; F8-A4 evita cierres por Escape durante mutaciones y hace explícitos los límites de backup/delivery; F8-A5 prueba en matriz origen, validación estricta, idempotencia, revisión optimista, auditoría y rollback ante fallo de persistencia; F8-A6 extiende la matriz a lecturas privadas, queries desconocidas y allowlists de respuesta; F8-A7 evita almacenamiento compartido de JSON privados y mantiene binarios históricos solo en caché privada; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
@@ -1408,11 +1406,13 @@ Reglas de cierre transversal:
     metadatos, carga/preview privado de su primera imagen y reemplazo/retirada
     coordinados con limpieza posterior al commit mediante R2 en local.
     WEB-A3 ya deja eventos comerciales propios y agregaciones locales en Turso,
-    WEB-A4 añade el adaptador opcional server-side y la serie técnica diaria,
-    pero la propiedad/configuración de Web Analytics, atribución de cotización/compra, publicación real,
-    reconciliación remota, migración pública, staging integral y producción
-    siguen pendientes. Evidencia base: `docs/verification/2026-09-04-web-a3-analytics-local.md`;
-    revisión visual: `docs/verification/2026-09-04-web-a3-chart-local.md`.
+    y WEB-A4 conecta el adaptador server-side con Web Analytics en staging; el
+    smoke autenticado confirmó el esquema RUM y la serie técnica diaria. La
+    atribución de cotización/compra, publicación real, reconciliación remota,
+    migración pública y producción siguen pendientes. Evidencia base:
+    `docs/verification/2026-09-04-web-a3-analytics-local.md`, revisión visual
+    `docs/verification/2026-09-04-web-a3-chart-local.md` y gate remoto
+    `docs/verification/2026-09-08-web-a4-staging-smoke.md`.
 11. **Shell-A2, selección profunda:** cada resultado disponible de búsqueda
     global abre el registro solicitado mediante su identificador estable. El
     smoke autenticado de Producto, Pedido y Cotización pasó en staging, junto
@@ -1631,25 +1631,27 @@ manifiesto y la decisión en
 solo lectura del 2026-08-29 no encontró cambios; no se ejecutaron escrituras,
 migraciones, deploys ni operaciones de R2.
 
-## Próximo corte propuesto
+## Corte reciente y siguiente trabajo
 
 ### WEB-A4 — Fuente técnica de tráfico de Cloudflare Web Analytics
 
-**Estado:** corte local revalidado el 2026-09-07. El contrato, adaptador
-server-side, fallback, UI, tests y revisión responsive están implementados sin
-credenciales ni cambios remotos; también se corrigió el reloj determinista del
-registro público. Staging ya tiene identificada la propiedad
-`publiex-web-staging.publiex.workers.dev`, pero la fuente permanece
-`not_configured` hasta completar permisos de token y el smoke de esquema RUM.
+**Estado:** corte local y gate remoto cerrados el 2026-09-08 (UTC). El contrato,
+adaptador server-side, fallback, UI, tests y revisión responsive quedaron
+revalidados; el Worker `publiex-admin` obtiene ahora visitas y vistas de página
+confirmadas desde la propiedad `publiex-web-staging.publiex.workers.dev`.
+El smoke autenticado observó 2 visitas y 2 vistas de página en siete días. La
+migración aditiva `0029_analytics_events` quedó aplicada en staging v2 y no hay
+migraciones pendientes. La corrección del reloj determinista del registro
+público permanece en el corte local previo.
 
 **Objetivo:** alimentar el panel con visitas y vistas de página confirmadas,
 sin confundirlas con los eventos comerciales de Turso. El rango seguirá siendo
 el seleccionado por el usuario y el gráfico conservará el día en el eje
 horizontal y la cantidad en el eje vertical.
 
-**Alcance previsto del corte autorizado:**
+**Alcance ejecutado del corte autorizado:**
 
-1. [ ] Congelar en staging el identificador de la propiedad Web Analytics y el
+1. [x] Congelar en staging el identificador de la propiedad Web Analytics y el
    alcance permitido (visitas, vistas, rutas y, si procede, Web Vitals), sin
    almacenar PII innecesaria.
 2. [x] Implementar el adaptador server-side con respuestas
@@ -1663,7 +1665,7 @@ horizontal y la cantidad en el eje vertical.
 5. [x] Añadir pruebas con respuestas sintéticas, timeout, datos incompletos,
    rangos de 1–31 días y ausencia de credenciales; verificar que el eje no se
    envuelva y que los eventos comerciales no cambien.
-6. [ ] Configurar la propiedad y ejecutar smoke autenticado en staging,
+6. [x] Configurar la propiedad y ejecutar smoke autenticado en staging,
    confirmando el esquema RUM, permisos, fechas, visitas/vistas y rollback.
 
 **Criterios de aceptación del corte local:**
@@ -1678,13 +1680,15 @@ horizontal y la cantidad en el eje vertical.
 - La revisión de navegador confirma orientación de ejes, 7 días por defecto,
   rangos largos en una sola fila y ausencia de overflow en `393×852`.
 
-**Criterios pendientes del gate remoto:**
+**Criterios verificados del gate remoto:**
 
-- La propiedad configurada en staging devuelve datos reales para un rango
-  controlado y el Worker conserva el fallback ante timeout, error GraphQL o
-  ausencia de datos.
+- La propiedad configurada en staging devuelve datos para un rango controlado;
+  el Worker conserva el fallback ante timeout, error GraphQL o ausencia de
+  datos.
 - El secret no aparece en respuestas, logs ni bundle; solo el Worker accede a
   GraphQL y el navegador recibe la respuesta allowlisted.
+- El panel autenticado y las rutas de Página web responden `200`; el smoke de
+  la web pública separada conserva `200` en sus cuatro rutas de catálogo.
 
 **Fuera de alcance:** migración de históricos, atribución de campañas,
 producción, DNS, cambios en la web pública, nuevas métricas no definidas,
@@ -1693,8 +1697,9 @@ remoto sin aprobación específica.
 
 **Rollback:** conservar el contrato actual con tráfico `null`, retirar el
 adaptador/configuración del entorno y volver a la versión anterior del Worker;
-los eventos comerciales y su esquema no se modifican. La configuración remota
-de staging se elimina o revoca por separado si el smoke falla.
+los eventos comerciales y su esquema no se modifican. La tabla `0029` es
+aditiva y puede permanecer sin ser consultada. La configuración remota de
+staging se elimina o revoca por separado si el smoke falla.
 
 ### F4-A2 — Smoke remoto del ciclo R2 en staging (ejecutado; histórico)
 
