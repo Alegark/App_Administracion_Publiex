@@ -102,7 +102,7 @@ describe("ProductRepository", () => {
             name: "6 Bolsillos",
             price_minor_usd: 7000,
             measurements_text: "45 x 60 cm",
-            acrylic_thickness_mm: 3,
+            acrylic_thickness_mm: 2.7,
             acrylic_color: "Transparente",
           },
           {
@@ -127,6 +127,15 @@ describe("ProductRepository", () => {
     expect(created.variants).toHaveLength(2);
     expect(created.variants.map((variant) => variant.sort_order)).toEqual([1, 2]);
     expect(created.variants.map((variant) => variant.price_minor_usd)).toEqual([7000, 0]);
+    expect(created.variants[0]?.acrylic_thickness_mm).toBe(2.7);
+    const storedThickness = await executor.execute(
+      "SELECT acrylic_thickness_mm, acrylic_thickness_micrometers FROM product_variants WHERE id = ?",
+      [created.variants[0]?.id],
+    );
+    expect(storedThickness.rows[0]).toMatchObject({
+      acrylic_thickness_mm: null,
+      acrylic_thickness_micrometers: 2700,
+    });
     expect(created.quantity_discounts.map((discount) => discount.minimum_quantity)).toEqual([
       10, 50,
     ]);

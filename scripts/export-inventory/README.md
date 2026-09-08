@@ -92,6 +92,62 @@ Los pasos 5 y 6 requieren credenciales y aprobación operativa separadas; el
 paso 6 requiere además la política de entrega y limpieza de R2. No se ejecutan desde
 este directorio ni desde el navegador.
 
+## Corte de importación Supabase → staging
+
+El corte `MIG-STG-CAT-A1` usa `catalog-migration.mjs` como convertidor
+determinista y no toca servicios remotos durante la preparación. Los espesores
+legacy en centímetros se convierten a micrómetros enteros (`0.27 cm → 2700`);
+la UI y el contrato continúan expresando el valor en milímetros, con hasta tres
+decimales. Las migraciones `0030_catalog_variant_thickness.sql` y
+`0031_backfill_catalog_variant_thickness.sql` conservan la columna entera
+histórica únicamente por compatibilidad y usan micrómetros como fuente canónica.
+
+Preparar y verificar el plan local, incluyendo dimensiones y SHA-256 de cada
+binario:
+
+```powershell
+node scripts/export-inventory/prepare-catalog-import.mjs `
+  migration-staging/snapshot-2026-09-08-live `
+  --media-manifest migration-staging/supabase-media-2026-09-08/media-manifest.json `
+  --scope staging-private `
+  --prefix migration-20260908
+```
+
+Esto escribe `catalog-import.json` y `media-mapping.json` dentro del snapshot
+ignorado por Git. El uploader separado genera el reporte/plan R2 y la fuente
+actual contiene 285 keywords; una colisión
+normalizada justificada del producto legacy 24 se conserva en la evidencia y se
+importan 284 asociaciones operativas.
+
+Copiar medios exclusivamente a R2 staging requiere `--apply` explícito; por
+defecto el uploader es plan-only, limita lotes a 25 y verifica cada objeto por
+tamaño y SHA-256 después de subirlo:
+
+```powershell
+node scripts/export-inventory/upload-r2-staging.mjs `
+  migration-staging/snapshot-2026-09-08-live/catalog-import.json `
+  --media-root migration-staging/supabase-media-2026-09-08 `
+  --batch 25 `
+  --apply
+```
+
+Después de contar/verificar el reporte R2, el importador Turso aplica las
+migraciones, rechaza conflictos con filas existentes y solo permite el destino
+`publiex-admin-staging-v2`. `--apply` exige el reporte R2 verificado; `--activate`
+publica los productos en la misma transacción final:
+
+```powershell
+node --experimental-strip-types `
+  apps/api-worker/scripts/import-catalog-staging.ts `
+  migration-staging/snapshot-2026-09-08-live/catalog-import.json `
+  --apply --activate `
+  --r2-report migration-staging/snapshot-2026-09-08-live/r2-upload-report.json
+```
+
+No crear `.env` ni `.dev.vars` para este flujo. El runner requiere que
+`TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` estén presentes en el entorno local,
+apunten a staging y nunca se impriman ni se peguen en el chat.
+
 ## Compatibilidad histórica (no usar para V1)
 
 ```powershell

@@ -10,6 +10,7 @@ import {
   type CatalogProductSummary,
   type CatalogProductVariant,
   type CatalogQuantityDiscount,
+  micrometersToMillimeters,
 } from "@publiex/api-contract";
 
 import { TursoUnavailableError } from "./turso";
@@ -91,12 +92,18 @@ function rowToSummary(row: SqlRow): CatalogProductSummary {
 }
 
 function rowToVariant(row: SqlRow): CatalogProductVariant {
+  const micrometers =
+    row.acrylic_thickness_micrometers === null || row.acrylic_thickness_micrometers === undefined
+      ? row.acrylic_thickness_mm === null || row.acrylic_thickness_mm === undefined
+        ? null
+        : Number(row.acrylic_thickness_mm) * 1000
+      : Number(row.acrylic_thickness_micrometers);
   return {
     id: text(row, "id"),
     name: text(row, "name"),
     price_minor_usd: integer(row, "price_minor_usd"),
     measurements_text: nullableText(row, "measurements_text"),
-    acrylic_thickness_mm: nullableInteger(row, "acrylic_thickness_mm"),
+    acrylic_thickness_mm: micrometersToMillimeters(micrometers),
     acrylic_color: nullableText(row, "acrylic_color"),
   };
 }
@@ -237,7 +244,7 @@ export class CatalogRepository {
     const [variants, discounts, images] = await Promise.all([
       this.executor.execute(
         `SELECT id, name, price_minor_usd, measurements_text,
-                acrylic_thickness_mm, acrylic_color
+                acrylic_thickness_mm, acrylic_thickness_micrometers, acrylic_color
            FROM product_variants
           WHERE product_id = ? AND is_active = 1
           ORDER BY sort_order ASC, id ASC`,

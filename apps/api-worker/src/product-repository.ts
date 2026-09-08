@@ -3,6 +3,9 @@ import {
   normalizeProductKeyword,
   normalizeProductSlug,
   PRODUCT_STRING_LIMITS,
+  isMillimeters,
+  micrometersToMillimeters,
+  millimetersToMicrometers,
   type CreateProductRequest,
   type PatchProductRequest,
   type Product,
@@ -59,7 +62,17 @@ function normalizeTrimmed(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function compatibilityThicknessMillimeters(micrometers: number | null): number | null {
+  return micrometers === null || micrometers % 1000 !== 0 ? null : micrometers / 1000;
+}
+
 function rowToVariant(row: SqlRow): ProductVariant {
+  const micrometers =
+    row.acrylic_thickness_micrometers === null || row.acrylic_thickness_micrometers === undefined
+      ? row.acrylic_thickness_mm === null || row.acrylic_thickness_mm === undefined
+        ? null
+        : Number(row.acrylic_thickness_mm) * 1000
+      : Number(row.acrylic_thickness_micrometers);
   return {
     id: String(row.id),
     product_id: String(row.product_id),
@@ -67,8 +80,7 @@ function rowToVariant(row: SqlRow): ProductVariant {
     name: String(row.name),
     price_minor_usd: Number(row.price_minor_usd),
     measurements_text: row.measurements_text === null ? null : String(row.measurements_text),
-    acrylic_thickness_mm:
-      row.acrylic_thickness_mm === null ? null : Number(row.acrylic_thickness_mm),
+    acrylic_thickness_mm: micrometersToMillimeters(micrometers),
     acrylic_color: row.acrylic_color === null ? null : String(row.acrylic_color),
     is_active: Number(row.is_active) === 1,
   };
@@ -122,7 +134,7 @@ interface VariantSeed {
   readonly name: string;
   readonly price_minor_usd: number;
   readonly measurements_text: string | null;
-  readonly acrylic_thickness_mm: number | null;
+  readonly acrylic_thickness_micrometers: number | null;
   readonly acrylic_color: string | null;
   readonly is_active: boolean;
 }
@@ -163,8 +175,7 @@ function normalizeVariantInputs(inputs: readonly ProductVariantInput[]): Variant
         typeof input.measurements_text !== "string") ||
       (input.acrylic_thickness_mm !== undefined &&
         input.acrylic_thickness_mm !== null &&
-        (!Number.isSafeInteger(input.acrylic_thickness_mm) ||
-          Number(input.acrylic_thickness_mm) < 0)) ||
+        !isMillimeters(input.acrylic_thickness_mm)) ||
       (input.acrylic_color !== undefined &&
         input.acrylic_color !== null &&
         typeof input.acrylic_color !== "string")
@@ -175,10 +186,7 @@ function normalizeVariantInputs(inputs: readonly ProductVariantInput[]): Variant
       input.measurements_text === undefined || input.measurements_text === null
         ? null
         : input.measurements_text.trim();
-    const thickness =
-      input.acrylic_thickness_mm === undefined || input.acrylic_thickness_mm === null
-        ? null
-        : Number(input.acrylic_thickness_mm);
+    const thickness = millimetersToMicrometers(input.acrylic_thickness_mm);
     const color =
       input.acrylic_color === undefined || input.acrylic_color === null
         ? null
@@ -188,7 +196,7 @@ function normalizeVariantInputs(inputs: readonly ProductVariantInput[]): Variant
       name,
       price_minor_usd: Number(input.price_minor_usd),
       measurements_text: measurements || null,
-      acrylic_thickness_mm: thickness,
+      acrylic_thickness_micrometers: thickness,
       acrylic_color: color || null,
       is_active: input.is_active ?? true,
     };
@@ -415,9 +423,10 @@ export class ProductRepository {
         await transaction.execute(
           `INSERT INTO product_variants (
              id, product_id, sort_order, name, price_minor_usd,
-             measurements_text, acrylic_thickness_mm, acrylic_color,
+             measurements_text, acrylic_thickness_mm, acrylic_thickness_micrometers,
+             acrylic_color,
              is_active
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             this.clock.uuid(),
             id,
@@ -425,7 +434,8 @@ export class ProductRepository {
             variant.name,
             variant.price_minor_usd,
             variant.measurements_text,
-            variant.acrylic_thickness_mm,
+            compatibilityThicknessMillimeters(variant.acrylic_thickness_micrometers),
+            variant.acrylic_thickness_micrometers,
             variant.acrylic_color,
             variant.is_active ? 1 : 0,
           ],
@@ -640,7 +650,8 @@ export class ProductRepository {
   ): Promise<Product> {
     const variants = await executor.execute(
       `SELECT id, product_id, sort_order, name, price_minor_usd,
-              measurements_text, acrylic_thickness_mm, acrylic_color,
+              measurements_text, acrylic_thickness_mm, acrylic_thickness_micrometers,
+              acrylic_color,
               is_active
        FROM product_variants WHERE product_id = ? ORDER BY sort_order ASC`,
       [product.id],
@@ -672,9 +683,10 @@ export class ProductRepository {
     const insert = await executor.execute(
       `INSERT INTO product_variants (
          id, product_id, sort_order, name, price_minor_usd,
-         measurements_text, acrylic_thickness_mm, acrylic_color,
+         measurements_text, acrylic_thickness_mm, acrylic_thickness_micrometers,
+         acrylic_color,
          is_active
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         this.clock.uuid(),
         productId,
@@ -682,7 +694,8 @@ export class ProductRepository {
         variant.name,
         variant.price_minor_usd,
         variant.measurements_text,
-        variant.acrylic_thickness_mm,
+        compatibilityThicknessMillimeters(variant.acrylic_thickness_micrometers),
+        variant.acrylic_thickness_micrometers,
         variant.acrylic_color,
         variant.is_active ? 1 : 0,
       ],

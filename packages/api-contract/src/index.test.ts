@@ -863,6 +863,25 @@ describe("API contract", () => {
     expect(isProduct({ ...product, unexpected: true })).toBe(false);
   });
 
+  it("acepta espesores de variante en milimetros con hasta tres decimales", () => {
+    const input = {
+      name: "Cartelera",
+      category_id: "category-1",
+      base_price_minor_usd: 1000,
+      variants: [
+        { sort_order: 1, name: "2.7 mm", price_minor_usd: 100, acrylic_thickness_mm: 2.7 },
+      ],
+    };
+
+    expect(isCreateProductRequest(input)).toBe(true);
+    expect(
+      isCreateProductRequest({
+        ...input,
+        variants: [{ ...input.variants[0], acrylic_thickness_mm: 2.7001 }],
+      }),
+    ).toBe(false);
+  });
+
   it("valida la respuesta minima de salud", () => {
     expect(
       isHealthResponse({

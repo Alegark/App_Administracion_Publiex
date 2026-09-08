@@ -82,7 +82,8 @@ La UI puede usar “Tamaños y variantes”, pero la base no debe asumir que tod
 | `name` | text | Conserva el valor legacy “Tamaño” sin reinterpretarlo |
 | `price_minor_usd` | integer exacto | Precio de venta cuando se selecciona la variante |
 | `measurements_text` | text nullable | No dividir automáticamente en ancho/alto/profundidad |
-| `acrylic_thickness_mm` | decimal/integer exacto nullable | Normalizar 0,2 cm -> 2 mm y 0,3 cm -> 3 mm |
+| `acrylic_thickness_mm` | número en mm, hasta tres decimales, nullable | La UI/contrato expresan mm; Turso conserva el valor exacto en `acrylic_thickness_micrometers` (0,27 cm -> 2,7 mm -> 2700 µm) |
+| `acrylic_thickness_micrometers` | integer exacto nullable | Representación canónica server-side; `acrylic_thickness_mm` histórico solo se rellena para milímetros enteros |
 | `acrylic_color` | text nullable | Actualmente solo `Transparente`, pero no convertir aún en enum cerrado |
 | `is_active` | boolean | Permite retirar una variante sin borrar históricos |
 
