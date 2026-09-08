@@ -1068,6 +1068,10 @@ Gate:
 - [x] Definir rutas `products/`, `banners/` y `documents/` en los contratos y
   adaptadores del Worker; la política de entrega pública de imágenes sigue
   separada del administrativo.
+- [x] Definir e integrar la política pública de media: bucket R2 privado
+  compartido por entorno, proxy same-origin de solo lectura, validación de
+  entidad/scope/MIME y `ETag`/`304`; no se exponen `r2_key` ni URLs del bucket.
+  Decisión `docs/decisions/0014-public-media-delivery.md`.
 - [ ] Completar optimización de imagen; los límites de 5 MiB, MIME, dimensiones,
   nombres y checksum ya están implementados y verificados, pero el formato de
   salida/transcodificación requiere una decisión de infraestructura pendiente.
@@ -1165,10 +1169,11 @@ Gate:
 - [ ] Comparar catálogo, tasa, banners, carrito, WhatsApp, PDF y analítica.
 - [x] Extraer y adaptar `/catalog` hacia `Alegark/CatalogoPubliex`, conservando
   la identidad y contratos PUB-A1/PUB-A4 sin incluir el shell administrativo.
-  El código está integrado en la baseline pública; la promoción exacta a
-  staging y el smoke de esa versión permanecen en DEP-A3/PUB-A5.
-- [ ] Desplegar `publiex-admin-staging` y `publiex-web-staging` como Workers
-  distintos; ejecutar sus smokes y rollbacks de forma independiente.
+  El código está integrado en la baseline pública y su Worker ya pasó el
+  smoke exacto de staging en DEP-A3/PUB-A5.
+- [x] Desplegar `publiex-admin-staging` y `publiex-web-staging` como Workers
+  distintos; ejecutar sus smokes y conservar sus rollbacks de forma
+  independiente. Producción y migración de datos permanecen separadas.
 - [ ] Crear cuenta/recursos de producción únicamente tras aprobación.
 - [ ] Recrear secretos; nunca copiarlos desde staging o Git.
 - [ ] Migrar Turso y R2 a producción mediante scripts repetibles.
@@ -1285,7 +1290,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 | Informes | REP-01 a REP-06: ventas, productos, clientes, pagos, preview y exportación | Las cuatro categorías, filtros, previews y controles de exportación cargan autenticados en staging con el fixture sintético, y el viewport móvil no tiene overflow; F6-B2 añade control SQL independiente con un fixture amplio y confirma paridad de filas entre preview, CSV y XLSX; CSV/XLSX/PDF se activaron en cada categoría. La consistencia con datos reales de negocio a mayor escala y la carga siguen pendientes | Consultas verificables, filtros, PDF generado, XLSX/CSV consistentes y smoke autenticado |
 | Configuración | SET-01 a SET-09: empresa, documentos, recordatorios, pagos, integraciones, acceso, backups, exportes y preferencias | Todas las secciones de Configuración cargan autenticadas en staging, con valores actuales, identidad Access y viewport móvil sin overflow; SET-A2/A3/A4 ya tienen smoke remoto de escritura con persistencia y recarga comprobadas para las seis rutas privadas, además de validación, conflictos, auditoría y UI responsive; R2, integraciones y backups reales siguen pendientes | Persistencia completa por sección, seguridad y confirmaciones; sin LAN, pairing, SQLite, sync local ni moneda principal |
 | Diagnóstico | SYS-01 y SYS-02: sin conexión, errores y reintentos | Local: indicador reacciona a `online/offline`, contrato de errores uniforme, evento técnico allowlisted y guardia común que bloquea mutaciones sin red; F8-A2 añade 503 sanitizados ante fallos inyectados de Turso/R2, reintento explícito en Dashboard/Informes y conservación de borradores; F8-A3 cubre foco, teclado y asociaciones de campo en primitives y alta rápida de clientes; F8-A4 evita cierres por Escape durante mutaciones y hace explícitos los límites de backup/delivery; F8-A5 prueba en matriz origen, validación estricta, idempotencia, revisión optimista, auditoría y rollback ante fallo de persistencia; F8-A6 extiende la matriz a lecturas privadas, queries desconocidas y allowlists de respuesta; F8-A7 evita almacenamiento compartido de JSON privados y mantiene binarios históricos solo en caché privada; el reintento sigue dependiendo de la clave generada por cada operación | Escrituras bloqueadas sin Internet, errores accionables y reintento idempotente |
-| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial operativo: PUB-A1/PUB-A4 y la UI pública fueron extraídos a `Alegark/CatalogoPubliex` y la baseline integrada pasó pipeline, smoke HTTP allowlisted y revisión responsive; el Worker de staging existente sirve estado vacío sanitizado. Falta promover el SHA exacto al Worker, integrar la política pública de R2/imágenes y ejecutar migración/cutover | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
+| Catálogo público coordinado | PUB-01 a PUB-05: inicio, búsqueda/categoría, producto, carrito y estados | Parcial operativo: PUB-A1/PUB-A4 y la UI pública fueron extraídos a `Alegark/CatalogoPubliex`; el SHA `8cf75cec` pasó pipeline, smoke HTTP allowlisted y el Worker sirve la política de media R2 privada con estado vacío sanitizado. Faltan backup/import del inventario, lote con datos públicos y cutover | Aplicación pública separada en `www.publiexmaracaibo.com`, sin Access ni shell administrativo; lee Turso/R2 mediante API allowlisted y conserva la web actual hasta cutover aprobado |
 
 Reglas de cierre transversal:
 
@@ -1703,21 +1708,26 @@ los eventos comerciales y su esquema no se modifican. La tabla `0029` es
 aditiva y puede permanecer sin ser consultada. La configuración remota de
 staging se elimina o revoca por separado si el smoke falla.
 
-### DEP-A3 / PUB-A5 — Extracción pública integrada (staging pendiente)
+### DEP-A3 / PUB-A5 — Extracción pública integrada y media R2 (staging ejecutado)
 
 **Estado:** el 2026-09-08 (UTC) la workspace pública quedó integrada en la
 baseline `agent/publish-catalog-updates` de `Alegark/CatalogoPubliex` mediante
-el PR `#7`, SHA `1d9d4379961ece828d1906fff7641aaa0525cca5`. El repositorio ya
-contiene únicamente el storefront y su Worker/API público; la UI
-administrativa, API privada, migraciones, runtime de Replit y servidor Vercel
-quedaron fuera. El pipeline del SHA integrado pasó boundary (30 módulos),
-typecheck, 19 tests, build Vite y Wrangler dry-run con 23 assets.
+los PR `#7` y `#8`; el SHA vigente es
+`8cf75cec46896ef5a5b64dd2800b8f20f6f886e9`. El repositorio ya contiene
+únicamente el storefront y su Worker/API público; la UI administrativa, API
+privada, migraciones, runtime de Replit y servidor Vercel quedaron fuera. El
+pipeline pasó boundary (30 módulos), typecheck, 15 tests del storefront y 6
+del Worker, build Vite y Wrangler dry-run con 23 assets.
 
-El Worker público existente conserva respuestas allowlisted y el smoke visual
-de staging comprobó escritorio, `393×852`, selector de moneda, búsqueda,
-promociones, estado vacío, cookies y carrito. Esa versión remota es evidencia
-del contrato vigente, no de la promoción del nuevo SHA; el deploy del SHA
-integrado es el siguiente gate explícito.
+El Worker `publiex-web-staging` quedó desplegado desde ese SHA como versión
+`224fdd93-055b-49ae-8273-6b010a5d47e8`, con `MEDIA_BUCKET` privado compartido,
+`PUBLIC_MEDIA_MODE=r2` y scope `staging-private`. El smoke exacto comprobó el
+shell público, las cinco lecturas allowlisted, rechazo de mutaciones y
+parámetros, ausencia de rutas administrativas y 404 de media inexistente. La
+base sigue sanitizada y sin relaciones públicas de media; por eso el 200 de
+imagen real requiere el lote de datos de DEP-A4. La revisión visual de
+escritorio y `393×852` del storefront sigue siendo válida porque este corte no
+modificó componentes, estilos ni assets.
 
 **Alcance del corte:**
 
@@ -1729,16 +1739,20 @@ integrado es el siguiente gate explícito.
    `main`/Vercel/Supabase como rollback.
 4. [x] Revalidar pipeline, cabeceras, rechazo de mutaciones y responsive local/
    staging existente sin escribir datos de negocio.
-5. [ ] Promover el SHA integrado a `publiex-web-staging` mediante Wrangler y
-   repetir el smoke contra esa versión exacta; la autorización de despliegue
-   permanece separada.
-6. [ ] Definir y ejecutar por separado la política pública de imágenes/R2, el
-   lote de migración y el cutover de `www.publiexmaracaibo.com`.
+5. [x] Promover el SHA integrado a `publiex-web-staging` mediante Wrangler y
+   repetir el smoke contra esa versión exacta, conservando la versión
+   `287dce32-4f4a-4399-ae6c-4809d551b9ad` como rollback.
+6. [x] Definir e integrar por separado la política pública de imágenes/R2;
+   el lote de migración y el cutover de `www.publiexmaracaibo.com` siguen
+   pendientes en DEP-A4/DEP-A7.
 
-Evidencia: `docs/verification/2026-09-08-public-extraction-local.md`.
+Evidencia: `docs/verification/2026-09-08-public-extraction-local.md` y
+`docs/verification/2026-09-08-public-media-staging-smoke.md`.
 
-**Fuera de alcance:** cambiar Vercel, DNS, Access, Turso, R2, secretos o
-producción; migrar imágenes; retirar la web actual; o marcar el cutover público.
+**Fuera de alcance:** cambiar Vercel, DNS, Access, Turso, secretos o
+producción; copiar el inventario real; retirar la web actual; o marcar el
+cutover público. El binding R2 de staging queda limitado a lectura pública
+allowlisted y a las operaciones administrativas ya verificadas.
 
 **Rollback:** mantener la versión activa de `publiex-web-staging`, la web
 actual en Vercel/Supabase y `/catalog` administrativo. Después del deploy se
