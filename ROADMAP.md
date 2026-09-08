@@ -1277,6 +1277,13 @@ Gate:
   vulnerabilidades y `pnpm check` conserva las 785 pruebas y el build. No se
   actualizaron otras dependencias. Evidencia:
   `docs/verification/2026-09-04-f8-a9-fflate-patch.md`.
+- [x] F8-A10 — Hardening de supply chain y CI: actions fijados por SHA y
+  `contents: read` en ambos workflows; el repositorio público incorporó CI;
+  `nanoid`, `browserslist`, `postcss` y `esbuild` quedaron en versiones
+  corregidas. Los pipelines y auditorías de dependencias de ambos repositorios
+  pasan. Rate limiting, HSTS, permisos remotos de Turso/R2, alertas y rotación
+  siguen siendo gates externos. Evidencia:
+  `docs/verification/2026-09-08-f8-a10-security-hardening.md`.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
