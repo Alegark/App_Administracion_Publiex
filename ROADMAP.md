@@ -1315,20 +1315,25 @@ Gate:
   callback y el retorno explícito de logout. El proxy de desarrollo reenvía
   `/auth/*` al Worker para conservar el mismo origen. Evidencia:
   `docs/verification/2026-09-09-auth0-direct-login-local.md`.
+- [x] Staging publicó el commit `8b42ac6` en la versión Worker
+  `e25fdcbd-18a2-4685-8f92-eac3563b9075` después de enrutar `/auth/*` con
+  `run_worker_first`, corrigiendo el acceso del BFF Auth0. El smoke remoto llegó
+  al Universal Login con correo, contraseña y recuperación visibles. No se
+  modificaron datos ni producción. Evidencia:
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`.
 - [x] La fundación anterior de Access/RBAC (`0032`, `admin_users` y
   `INTERNAL_AUTH_ENABLED`) queda conservada como evidencia/rollback, pero está
   supersedida por Auth0 y no se combina con su sesión.
 - [x] Sesión de Cloudflare Access ajustada a una semana para la aplicación
-  `Publiex Admin`; se conserva únicamente como rollback mientras se configura
-  Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni
-  secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
-- [ ] Gate de staging Auth0: crear/configurar el tenant gratuito, registrar
-  callbacks/logout exactos, crear manualmente al propietario, cargar secretos
-  separados y aplicar `0033_auth_sessions.sql`. Habilitar `AUTH0_ENABLED` solo
-  en staging y probar login correcto, contraseña incorrecta, callback con state o
-  nonce alterado, expiración/inactividad, logout, caída de Auth0/Turso y
-  rollback con el flag apagado. Requiere autorización separada para tenant,
-  secretos, migración remota y despliegue; producción no entra en este gate.
+  `Publiex Admin`; se conserva únicamente como rollback mientras se cierran los
+  gates de Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers
+  ni secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
+- [ ] Gate restante de staging Auth0: completar las pruebas de contraseña
+  incorrecta, callback con state o nonce alterado, expiración/inactividad,
+  caída de Auth0/Turso, auditoría operativa y límites gratuitos. La configuración
+  básica, el owner y el smoke del Universal Login ya tienen evidencia en
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; producción no
+  entra en este gate.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
