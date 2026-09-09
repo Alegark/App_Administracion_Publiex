@@ -161,6 +161,13 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   810 tests y la revisión visual se hizo en 1280 px y 687 px. Staging y
   producción no se modificaron. Evidencia:
   `docs/verification/2026-09-09-ui-polish-local.md`.
+- [x] Gate de sesión Auth0 verificado el 2026-09-09: staging publicó el commit
+  `56f4c76` en la versión Worker
+  `3f9bb6fa-6faf-461a-ab18-3abb551928b4`; el administrativo ya no monta el
+  shell mientras `/api/v1/session` está en `checking` y conserva el redirect a
+  Auth0 para `unauthorized`. El test focal y el smoke remoto llegaron a
+  Universal Login y mantuvieron activa la sesión autenticada. Evidencia:
+  `docs/verification/2026-09-09-auth-session-gate-staging.md`.
 - [x] Preparación local F4-A2 verificada el 2026-09-03: `create-batch-plan.mjs`
   exige mapping explícito, SHA-256, tamaños, claves seguras y scope de staging;
   limita a 25 operaciones, ordena determinísticamente y solo emite
