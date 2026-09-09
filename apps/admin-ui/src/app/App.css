@@ -116,6 +116,20 @@
   justify-content: center;
 }
 
+.auth-checking {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--surface-subtle);
+}
+
+.auth-checking__message {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
 .sidebar {
   position: sticky;
   top: 0;

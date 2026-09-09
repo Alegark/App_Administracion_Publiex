@@ -106,13 +106,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Siguiente corte vigente:** configurar y verificar Auth0 Free en staging
-  para el BFF local ya implementado. La conexión debe mostrar el formulario de
-  correo/usuario y contraseña mediante Universal Login, permitir recuperación o
-  cambio de contraseña y tener únicamente una cuenta propietaria creada
-  manualmente; no se acepta una credencial predeterminada en el repositorio.
-  Aún no se han creado tenant, secretos, migración remota ni despliegue; Access
-  permanece como rollback.
+- **Siguiente corte vigente:** cerrar el gate restante de Auth0 Free en staging
+  para el BFF ya desplegado. La configuración básica, la cuenta propietaria, el
+  formulario de correo/contraseña, recuperación y las rutas `/auth/*` ya están
+  comprobados; quedan contraseña incorrecta, state/nonce alterado,
+  expiración/inactividad, fallos de Auth0/Turso, auditoría operativa y límites
+  gratuitos. Access permanece como rollback.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -162,6 +161,13 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   810 tests y la revisión visual se hizo en 1280 px y 687 px. Staging y
   producción no se modificaron. Evidencia:
   `docs/verification/2026-09-09-ui-polish-local.md`.
+- [x] Gate de sesión Auth0 verificado el 2026-09-09: staging publicó el commit
+  `56f4c76` en la versión Worker
+  `3f9bb6fa-6faf-461a-ab18-3abb551928b4`; el administrativo ya no monta el
+  shell mientras `/api/v1/session` está en `checking` y conserva el redirect a
+  Auth0 para `unauthorized`. El test focal y el smoke remoto llegaron a
+  Universal Login y mantuvieron activa la sesión autenticada. Evidencia:
+  `docs/verification/2026-09-09-auth-session-gate-staging.md`.
 - [x] Preparación local F4-A2 verificada el 2026-09-03: `create-batch-plan.mjs`
   exige mapping explícito, SHA-256, tamaños, claves seguras y scope de staging;
   limita a 25 operaciones, ordena determinísticamente y solo emite
