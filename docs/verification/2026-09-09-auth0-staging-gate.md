@@ -1,0 +1,56 @@
+# Verificación — gate Auth0 de staging (parcial)
+
+- Fecha: 2026-09-09
+- Alcance: tenant Auth0 de desarrollo, Worker `publiex-admin` y Turso de staging
+- Producción, la web pública, Supabase y Vercel: sin cambios
+
+## Configuración aplicada
+
+- Tenant: `dev-bvlki5dejei2jvht.us.auth0.com`.
+- Aplicación: `Publiex Admin Staging` (Regular Web Application).
+- Conexión: `Username-Password-Authentication`, con registro público cerrado.
+- Callbacks, logout y origen apuntan únicamente a
+  `https://publiex-admin.publiex.workers.dev`.
+- Se creó manualmente la cuenta propietaria; no hay contraseña ni credencial
+  predeterminada en el repositorio.
+- `AUTH0_CLIENT_SECRET` y `AUTH0_SESSION_SECRET` existen como secretos del
+  Worker; sus valores no se registran aquí.
+- Turso staging tiene aplicadas las migraciones `0001`–`0033`, sin pendientes.
+- El Worker se desplegó con `AUTH0_ENABLED=true`; versión remota del corte:
+  `eaa3c879-ded9-42e9-aced-999ace10fe24`.
+- Static Assets enruta `/auth/*` y `/api/*` al Worker antes del fallback SPA.
+- Universal Login tiene branding básico de Publiex (logo, `#240095` y fondo
+  `#f8f9fc`), sin dominio personalizado ni tarjeta.
+
+## Evidencia remota
+
+- `/api/v1/health` respondió `200` con servicio `publiex-admin` y estado `ok`.
+- `/auth/login` respondió `302` al tenant Auth0 y no a
+  `publiex.cloudflareaccess.com`.
+- El navegador mostró el formulario Auth0 con correo, contraseña, recuperación
+  y branding Publiex.
+- El dueño confirmó un login exitoso; el panel mostró `Sesión activa` y cargó
+  datos de staging.
+- El enlace de logout devolvió a la pantalla local de acceso sin sesión.
+- Un smoke con la cookie de transacción de login y un `state` distinto fue
+  rechazado por el Worker y redirigió a `/?error=invalid_callback`.
+- La política Access de esta aplicación de staging quedó temporalmente en
+  `Bypass` + `Everyone` para permitir el flujo Auth0. La política anterior
+  `Allow` + correo del propietario es el rollback manual; producción no fue
+  modificada.
+
+## Verificación local
+
+`pnpm check` pasó después del ajuste de Wrangler: estructura, lint, formato,
+TypeScript, pruebas, build, dry-run de Wrangler y escaneo del bundle.
+
+## Pendiente antes de cerrar el gate
+
+- Probar contraseña incorrecta sin revelar existencia de la cuenta.
+- Probar callback con `state` o `nonce` alterado.
+- Probar expiración/inactividad y revocación de sesión.
+- Probar caída controlada de Auth0 y Turso con respuesta cerrada y sanitizada.
+- Verificar rollback con `AUTH0_ENABLED` apagado.
+- Revisar límites gratuitos, rate limiting, PII, accesibilidad y responsive.
+- Revocar o dejar expirar los tokens temporales usados para la migración, sin
+  tocar tokens permanentes de otros servicios.

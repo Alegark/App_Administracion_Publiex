@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-08, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-09, después de configurar Auth0 Free en staging, aplicar `0033_auth_sessions.sql`, desplegar el BFF Auth0, verificar login/logout y personalizar Universal Login; los casos negativos y el cierre Git del corte siguen pendientes. La revisión anterior cubrió WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -106,13 +106,13 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Siguiente corte vigente:** configurar y verificar Auth0 Free en staging
-  para el BFF local ya implementado. La conexión debe mostrar el formulario de
-  correo/usuario y contraseña mediante Universal Login, permitir recuperación o
-  cambio de contraseña y tener únicamente una cuenta propietaria creada
-  manualmente; no se acepta una credencial predeterminada en el repositorio.
-  Aún no se han creado tenant, secretos, migración remota ni despliegue; Access
-  permanece como rollback.
+- **Corte vigente:** cerrar el gate de Auth0 Free en staging para el BFF ya
+  implementado. El tenant, la aplicación, la cuenta propietaria, los secretos
+  separados, `0033_auth_sessions.sql`, el despliegue y el branding básico ya
+  están configurados; el login correcto y el logout se verificaron el
+  2026-09-09. Quedan los casos negativos/operativos y su evidencia antes de
+  marcar el gate como completo. No se acepta una credencial predeterminada en
+  el repositorio; Access permanece como rollback temporal.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -1309,13 +1309,14 @@ Gate:
   `Publiex Admin`; se conserva únicamente como rollback mientras se configura
   Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni
   secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
-- [ ] Gate de staging Auth0: crear/configurar el tenant gratuito, registrar
-  callbacks/logout exactos, crear manualmente al propietario, cargar secretos
-  separados y aplicar `0033_auth_sessions.sql`. Habilitar `AUTH0_ENABLED` solo
-  en staging y probar login correcto, contraseña incorrecta, callback con state o
-  nonce alterado, expiración/inactividad, logout, caída de Auth0/Turso y
-  rollback con el flag apagado. Requiere autorización separada para tenant,
-  secretos, migración remota y despliegue; producción no entra en este gate.
+- [ ] Gate de staging Auth0 (en ejecución): tenant gratuito, callbacks/logout,
+  propietario manual, secretos separados, `0033_auth_sessions.sql`,
+  `AUTH0_ENABLED` y despliegue ya están aplicados; login correcto y logout
+  pasaron smoke el 2026-09-09. Faltan contraseña incorrecta, state/nonce
+  alterado, expiración/inactividad, caída controlada de Auth0/Turso, rollback
+  con el flag apagado, auditoría final y retiro de credenciales temporales.
+  Evidencia parcial: `docs/verification/2026-09-09-auth0-staging-gate.md`.
+  Producción no entra en este gate.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
