@@ -1,8 +1,12 @@
 # ADR-0019 — Directorio interno deny-by-default sobre Cloudflare Access
 
-- Estado: aceptada para la fundación V1
+- Estado: supersedida el 2026-09-08 por `ADR-0020`; se conserva como rollback
 - Fecha: 2026-09-08
 - Relacionado con: `docs/decisions/0003-access-session-boundary.md`, `SPECS.md` §33, `ROADMAP.md`
+
+> Esta decisión documenta la fundación Access/RBAC anterior. No gobierna el
+> login normal mientras `AUTH0_ENABLED=true`; sus migraciones y su flag quedan
+> inertes y solo sirven para rollback durante el cutover.
 
 ## Contexto
 

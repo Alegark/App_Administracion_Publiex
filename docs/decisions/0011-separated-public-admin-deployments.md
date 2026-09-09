@@ -4,6 +4,11 @@
 - Fecha: 2026-08-30
 - Relacionado con: `SPECS.md` secciones 3, 4.3, 10, 26 y 38
 
+> La separación de aplicaciones sigue vigente. La columna de acceso y los
+> pasos que mencionan Access quedan sustituidos para el login normal por el
+> BFF Auth0 de `docs/decisions/0020-auth0-bff-login.md`; Access solo es rollback
+> durante el cutover.
+
 ## Contexto
 
 Publiex tiene dos superficies con actores y límites de confianza distintos:
@@ -26,7 +31,7 @@ de despliegue independientes**:
 | Superficie | Repositorio | Worker lógico | Producción | Acceso |
 |---|---|---|---|---|
 | Web pública | `Alegark/CatalogoPubliex` | `publiex-web-production` | `https://www.publiexmaracaibo.com` | anónimo, solo lectura pública allowlisted |
-| Administrativo | `App_Administracion_Publiex` | `publiex-admin-production` | `https://admin.publiexmaracaibo.com` | Cloudflare Access deny-by-default |
+| Administrativo | `App_Administracion_Publiex` | `publiex-admin-production` | `https://admin.publiexmaracaibo.com` | Auth0 BFF; Access solo rollback durante el cutover |
 
 El mismo criterio se replica en staging mediante Workers distintos y URLs
 temporales independientes: `publiex-web-staging` y `publiex-admin-staging`.
@@ -41,8 +46,9 @@ origen o bundle:
   anónima `GET /api/v1/catalog/*`;
 - el Worker administrativo sirve el panel y las rutas privadas autenticadas;
 - el Worker público no expone rutas de escritura ni módulos administrativos;
-- Cloudflare Access protege el origen administrativo completo y no se coloca
-  delante del catálogo público.
+- El login Auth0 del Worker protege las rutas administrativas y no se coloca
+  delante del catálogo público; Access no se combina con esa sesión y solo
+  queda como rollback durante el cutover.
 
 Ambos Workers coordinan el mismo Turso autoritativo y los recursos R2 aprobados
 de su entorno, pero usan configuración, credenciales y bindings propios. El
@@ -61,8 +67,8 @@ pública final no incluye shell, rutas o componentes administrativos.
 1. Mantener la web/Supabase actuales intactos como rollback.
 2. Cerrar contratos públicos y privados; ninguna ruta cambia de superficie sin
    pruebas de autorización y allowlist.
-3. Desplegar y validar primero `publiex-admin-staging` con Access, Turso staging
-   y datos ficticios.
+3. Desplegar y validar primero `publiex-admin-staging` con el BFF Auth0, Turso
+   staging y datos ficticios; mantener Access apagado como rollback.
 4. Preparar `publiex-web-staging` desde `CatalogoPubliex`, consumir únicamente
    `GET /api/v1/catalog/*` y comprobar catálogo, carrito, moneda, WhatsApp,
    banners, imágenes y responsive.
@@ -70,7 +76,8 @@ pública final no incluye shell, rutas o componentes administrativos.
    bytes y SHA-256 antes de copiar el catálogo completo.
 6. Crear en la cuenta empresarial los dos Workers de producción, sus secretos,
    bindings y pipelines Git de forma independiente. El administrativo recibe
-   Access antes de cualquier dato real.
+   el BFF Auth0 antes de cualquier dato real; Access solo se reactivaría para
+   rollback.
 7. Publicar ambos Workers primero en hostnames temporales, ejecutar smoke,
    seguridad, accesibilidad, móvil/escritorio, backup y restauración.
 8. Ejecutar backup final e importación incremental; cambiar

@@ -93,7 +93,7 @@ describe("SettingsView", () => {
     expect(html).toContain("Exportes");
     expect(html).toContain("Carpeta sugerida para exportes");
     expect(html).toContain("Acceso y sesión");
-    expect(html).toContain("/cdn-cgi/access/logout");
+    expect(html).toContain("/auth/logout");
     expect(html).toContain("No se envían correos desde esta pantalla");
     expect(html).toContain("Guardar cambios");
     expect(html).not.toContain("Servidor LAN");
@@ -245,7 +245,7 @@ describe("SettingsView", () => {
     expect(html).toContain("owner@publiex.test");
     expect(html).toContain("Sesión activa");
     expect(html).toContain("Rol: owner_admin");
-    expect(html).toContain("Esta aplicación no guarda contraseñas ni sesiones propias");
+    expect(html).toContain("Esta aplicación no guarda contraseñas ni tokens");
   });
 });
 

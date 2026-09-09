@@ -126,11 +126,12 @@ y pipeline de despliegue:
   `https://admin.publiexmaracaibo.com`.
 
 "Mismo origen" se aplica dentro de cada aplicación; no autoriza compartir un
-bundle, origen o política de acceso entre ambas. Cloudflare Access protege el
-administrativo completo. La web pública permanece anónima y consume únicamente
-la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden coordinar Turso y
-R2 dentro del mismo entorno, pero mantienen secretos, bindings, telemetría y
-deploys separados. La decisión y su plan de cutover están en
+bundle, origen o política de acceso entre ambas. El administrativo exige el
+login Auth0 del Worker/BFF; Cloudflare Access queda como rollback durante el
+cutover y no se combina con Auth0. La web pública permanece anónima y consume
+únicamente la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden
+coordinar Turso y R2 dentro del mismo entorno, pero mantienen secretos,
+bindings, telemetría y deploys separados. La decisión y su plan de cutover están en
 `docs/decisions/0011-separated-public-admin-deployments.md`.
 
 ## 3.2 Flujo de confianza
@@ -1709,9 +1710,10 @@ navegador.
 El administrativo entrega imágenes privadas únicamente mediante
 `GET /api/v1/products/{product_id}/media/{media_id}/content` o
 `GET /api/v1/web/banners/{banner_id}/media/{media_id}/content`. Las rutas exigen
-la sesión de Cloudflare Access, comprueban que la relación producto-imagen o
-banner-imagen siga activa, resuelven `r2_key` en el Worker y responden con el
-MIME persistido, `X-Content-Type-Options: nosniff` y caché privada corta. El
+la sesión administrativa Auth0 (o Access únicamente mientras el flag de rollback
+está apagado), comprueban que la relación producto-imagen o banner-imagen siga
+activa, resuelven `r2_key` en el Worker y responden con el MIME persistido,
+`X-Content-Type-Options: nosniff` y caché privada corta. El
 navegador nunca recibe credenciales R2 ni utiliza una URL pública del bucket.
 Estas rutas privadas no definen todavía la política anónima de imágenes para la
 web pública.
@@ -1928,20 +1930,32 @@ V1:
 
 - un administrador propietario activo; la estructura admite empleados futuros,
   pero no se habilita su alta ni su UI en este corte;
-- Cloudflare Access OTP protege el administrativo y el Worker valida su JWT;
-- sesión, expiración, revocación y recuperación se administran mediante Access;
-- el navegador no recibe secretos ni implementa una segunda contraseña propia;
-- cerrar sesión usa el flujo de Cloudflare Access;
+- Auth0 Universal Login administra la identidad, contraseña, recuperación y
+  cierre de sesión del administrativo;
+- el Worker actúa como BFF con Authorization Code + PKCE y nunca entrega al
+  navegador el `client_secret`, access tokens ni refresh tokens;
+- el callback crea una sesión opaca aleatoria en cookie `HttpOnly`, `Secure` y
+  `SameSite=Lax`; Turso conserva únicamente su SHA-256 y el snapshot mínimo de
+  `sub`, correo y nombre en `auth_sessions`;
+- la sesión vence por inactividad a las 12 horas o por límite absoluto de 7
+  días; la revocación local y el logout del proveedor son explícitos;
 - las rutas privadas fallan cerradas cuando falta o no valida la identidad;
-- el Worker puede resolver el `sub` validado contra `admin_users` y exigir el
-  permiso interno `admin.access` antes de consultar o mutar datos.
+- el `sub` del proveedor es la identidad estable y el correo no autoriza por sí
+  solo;
+- durante este corte no se habilitan roles ni empleados: las respuestas de
+  sesión Auth0 llevan arreglos vacíos y el mapeo futuro podrá resolver el `sub`
+  contra `admin_users` y exigir permisos internos.
 
-V1 no crea contraseñas, cookies, JWT ni tablas propias de sesiones. La base
-aditiva `admin_users`, `roles`, `permissions`, `user_roles` y
-`role_permissions` conserva únicamente la autorización interna y se activa
-después de migrar y hacer el bootstrap explícito del propietario por entorno.
-Un `sub` desconocido, deshabilitado, sin rol o con Turso indisponible nunca
-obtiene autorización por fallback de correo.
+V1 no crea contraseñas propias ni expone JWT en el navegador. La migración
+aditiva `0033_auth_sessions.sql` guarda sesiones opacas; las tablas
+`admin_users`, `roles`, `permissions`, `user_roles` y `role_permissions`
+conservan la autorización futura y no se consultan para inventar roles durante
+este corte. Un `sub` desconocido o una sesión revocada, vencida o con Turso
+indisponible nunca obtiene autorización.
+
+Cloudflare Access queda como rollback durante el cutover. No es la autoridad
+normal cuando `AUTH0_ENABLED=true`, y el Worker no combina identidades Access y
+Auth0 en la misma solicitud.
 
 Agregar empleados, definir una matriz de permisos más granular, revocar o
 restaurar usuarios desde la UI y proteger al último propietario requieren un
@@ -2031,8 +2045,8 @@ No crear lógica distinta móvil vs desktop.
   Workers Static Assets en el mismo origen de su propio Worker/API;
 - Workers, dominios, pipelines y telemetría separados para público y
   administrativo;
-- Cloudflare Access solo delante del administrativo; API pública anónima
-  limitada a la allowlist de catálogo;
+- Auth0 mediante el BFF del administrativo; Cloudflare Access solo como rollback
+  durante el cutover; API pública anónima limitada a la allowlist de catálogo;
 - API y controles de seguridad en Cloudflare Workers;
 - Turso Cloud como única base operativa;
 - Cloudflare R2 para imágenes, banners y documentos;

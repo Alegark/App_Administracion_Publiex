@@ -101,10 +101,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
 
 - [x] Arquitectura de despliegue separada aprobada el 2026-08-30: la web
   pública permanece en `Alegark/CatalogoPubliex` y el administrativo en este
-  repositorio; cada uno tendrá Worker, dominio, Access/política y pipeline
+  repositorio; cada uno tendrá Worker, dominio, política de acceso y pipeline
   propios. `/catalog` es transitorio y debe extraerse antes del cutover.
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
+
+- **Siguiente corte vigente:** configurar y verificar Auth0 Free en staging
+  para el BFF local ya implementado. Aún no se han creado tenant, secretos,
+  migración remota ni despliegue; Access permanece como rollback.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -996,8 +1000,11 @@ Gate:
 
 ### Seguridad
 
-- [x] Aprobar e implementar Cloudflare Access OTP como login V1 en staging.
-- [x] Definir rol V1, expiración/revocación mediante Access y controles de origen.
+- [x] Access OTP quedó implementado en staging como baseline histórica y
+  rollback; el login normal V1 fue sustituido por Auth0 Universal Login con
+  BFF del Worker.
+- [x] Definir controles de origen, expiración/revocación del proveedor y
+  política deny-by-default; los roles internos quedan para un corte posterior.
 - [x] Definir rate limiting, validación, auditoría y política de mismo origen.
 - [x] Definir carga mediada por Worker y alternativa firmada sin credenciales.
 - [x] Definir tratamiento de PII, logs y datos de staging.
@@ -1237,7 +1244,8 @@ Gate:
 - [ ] Conteos, integridad, bytes y checksums coinciden.
 - [ ] Producción pertenece a la cuenta empresarial, no a la personal.
 - [ ] Web pública y administrativo tienen Workers, dominios, pipelines y
-  rollbacks independientes; Access protege únicamente el administrativo.
+  rollbacks independientes; Auth0 protege el login administrativo y Access
+  solo queda como rollback durante el cutover.
 - [ ] DNS/SSL y rollback fueron ensayados.
 - [ ] Existen backups y restauración demostrada.
 
@@ -1284,24 +1292,26 @@ Gate:
   pasan. Rate limiting, HSTS, permisos remotos de Turso/R2, alertas y rotación
   siguen siendo gates externos. Evidencia:
   `docs/verification/2026-09-08-f8-a10-security-hardening.md`.
-- [x] Fundación local de autenticación interna y RBAC implementada el
-  2026-09-08 con Cloudflare Access como autoridad de sesión: migración aditiva
-  `0032`, directorio `sub` → roles/permisos, bootstrap idempotente del
-  propietario, contrato de sesión compatible y guardia deny-by-default detrás
-  de `INTERNAL_AUTH_ENABLED`. El flag permanece apagado hasta completar el
-  gate remoto. Evidencia:
-  `docs/verification/2026-09-08-internal-auth-foundation-local.md` y decisión
-  `docs/decisions/0019-internal-auth-directory.md`.
+- [x] La decisión de autenticación del 2026-09-08 cambió el login normal del
+  administrativo a Auth0 Free con Universal Login y un BFF del Worker. El corte
+  local usa Authorization Code + PKCE, cookie opaca y `auth_sessions` en Turso,
+  sin roles ni alta de empleados todavía. Evidencia en
+  `docs/verification/2026-09-08-auth0-login-foundation-local.md` y decisión
+  `docs/decisions/0020-auth0-bff-login.md`.
+- [x] La fundación anterior de Access/RBAC (`0032`, `admin_users` y
+  `INTERNAL_AUTH_ENABLED`) queda conservada como evidencia/rollback, pero está
+  supersedida por Auth0 y no se combina con su sesión.
 - [x] Sesión de Cloudflare Access ajustada a una semana para la aplicación
-  `Publiex Admin`; la política del propietario hereda el timeout y no se
-  cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni secretos. Evidencia:
-  `docs/verification/2026-09-08-cloudflare-access-session.md`.
-- [ ] Gate de staging de autenticacion interna: aplicar `0032` en la base de
-  staging, ejecutar el bootstrap explícito del `sub` del propietario, habilitar
-  `INTERNAL_AUTH_ENABLED` solo en staging y probar propietario autorizado,
-  `sub` desconocido/deshabilitado, caída de Turso, revocación de Access y
-  rollback con el flag apagado. Requiere autorización separada para escritura
-  remota y despliegue; producción no entra en este gate.
+  `Publiex Admin`; se conserva únicamente como rollback mientras se configura
+  Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni
+  secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
+- [ ] Gate de staging Auth0: crear/configurar el tenant gratuito, registrar
+  callbacks/logout exactos, crear manualmente al propietario, cargar secretos
+  separados y aplicar `0033_auth_sessions.sql`. Habilitar `AUTH0_ENABLED` solo
+  en staging y probar login correcto, contraseña incorrecta, callback con state o
+  nonce alterado, expiración/inactividad, logout, caída de Auth0/Turso y
+  rollback con el flag apagado. Requiere autorización separada para tenant,
+  secretos, migración remota y despliegue; producción no entra en este gate.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
@@ -1319,7 +1329,7 @@ conexión, validación, éxito y permisos cuando correspondan.
 
 | Módulo | Cobertura obligatoria | Estado comprobado | Definición de terminado |
 |---|---|---|---|
-| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: Access protege staging; búsqueda agrupada y selección profunda de Producto, Pedido, Cotización y Cliente pasaron smoke autenticado remoto, incluidos estado sin resultados y móvil donde corresponde; cerrar sesión y revocación conservan su gate propio | Sesión validada por Worker, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
+| Shell y acceso | AUTH-01 a AUTH-03, navegación, moneda, búsqueda global, cerrar sesión | Parcial: la fundación local Auth0 BFF cubre PKCE, callback, cookie opaca, sesión privada sin roles y logout; staging continúa bajo Access hasta completar el gate Auth0; búsqueda agrupada y selección profunda de Producto, Pedido, Cotización y Cliente pasaron smoke autenticado remoto | Sesión Auth0 validada por Worker en staging, bloqueo real, cierre/revocación y búsqueda agrupada funcional |
 | Inicio | DASH-01, alertas, ventas, cobros, pedidos, actividad y accesos rápidos | GET `/api/v1/dashboard` protegido, métricas y listas agregadas desde Turso; UI sin fixtures con estados de carga/error/vacío y moneda USD/VES; eje semanal `1/7/14/21/28` más último día verificado localmente; F6-A3 compara métricas, serie diaria, pendientes, alertas, actividad y oportunidades con un fixture amplio y controles SQL independientes; smoke autenticado de métricas, acciones de navegación, moneda y viewport móvil comprobado en staging; las acciones que escriben datos y smokes de volumen remoto siguen pendientes | Métricas consultadas en Turso, alertas explicables y acciones con destino real |
 | Clientes | CUS-01 a CUS-09: lista, alta rápida, ficha, resumen, pedidos, cotizaciones, pagos, datos y notas | CRUD, búsqueda, archivo, contacto y recarga verificados en staging; CUS-A1 conecta métricas, CUS-A2 filtros avanzados y CUS-A3 insights de ficha desde `orders`/`order_items` localmente; ficha comercial mantiene consultas y estados responsive; smoke autenticado de la ficha comercial verificado con fixture sintético y limpieza posterior | CRUD/archivo/búsqueda persistidos, cálculos server-side y todos los tabs operativos |
 | Categorías | CAT-01: listar, crear, editar, ordenar/desactivar | CRUD protegido, slug derivado, edición, desactivación y UI responsive verificados en staging | CRUD Turso operativo, protección de relaciones, orden persistido y consumo compartido por catálogo público |

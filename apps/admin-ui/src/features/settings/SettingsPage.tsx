@@ -518,7 +518,7 @@ export function SettingsView({
             <div className="page__panel-head">
               <h2>Acceso y sesión</h2>
               <span className="settings-section__hint">
-                La identidad y las sesiones se administran con Cloudflare Access
+                La identidad y las sesiones se administran con Auth0
               </span>
             </div>
             <div className="settings-access-card">
@@ -543,15 +543,15 @@ export function SettingsView({
                     ? "Verificando sesión"
                     : "Sesión no validada"}
               </span>
-              <a className="publiex-button publiex-button--secondary" href="/cdn-cgi/access/logout">
+              <a className="publiex-button publiex-button--secondary" href="/auth/logout">
                 Cerrar sesión
               </a>
             </div>
             <p className="settings-note settings-note--inline" role="note">
-              <strong>Cloudflare Access</strong>
+              <strong>Auth0</strong>
               <span>
-                Esta aplicación no guarda contraseñas ni sesiones propias. Para revocar otros
-                dispositivos o recuperar el acceso, usa la administración de Access.
+                Esta aplicación no guarda contraseñas ni tokens. La recuperación y la identidad se
+                administran mediante el proveedor de autenticación.
               </span>
             </p>
           </section>
@@ -687,7 +687,7 @@ export function SettingsView({
           <aside className="settings-note" role="note">
             <strong>Aplicación online</strong>
             <span>
-              La V1 usa Turso Cloud y Cloudflare Access. No se ofrecen servidor LAN ni
+              La V1 usa Turso Cloud, Auth0 y Cloudflare Workers. No se ofrecen servidor LAN ni
               sincronización local porque no forman parte de la arquitectura vigente.
             </span>
           </aside>
