@@ -16,8 +16,8 @@
 - `AUTH0_CLIENT_SECRET` y `AUTH0_SESSION_SECRET` existen como secretos del
   Worker; sus valores no se registran aquí.
 - Turso staging tiene aplicadas las migraciones `0001`–`0033`, sin pendientes.
-- El Worker se desplegó con `AUTH0_ENABLED=true`; versión remota del corte:
-  `eaa3c879-ded9-42e9-aced-999ace10fe24`.
+- El Worker se desplegó con `AUTH0_ENABLED=true`; la versión restaurada después
+  del smoke de rollback es `f0330997-1636-47ba-90e6-297d5b22468b`.
 - Static Assets enruta `/auth/*` y `/api/*` al Worker antes del fallback SPA.
 - Universal Login tiene branding básico de Publiex (logo, `#240095` y fondo
   `#f8f9fc`), sin dominio personalizado ni tarjeta.
@@ -34,6 +34,12 @@
 - El enlace de logout devolvió a la pantalla local de acceso sin sesión.
 - Un smoke con la cookie de transacción de login y un `state` distinto fue
   rechazado por el Worker y redirigió a `/?error=invalid_callback`.
+- Rollback remoto controlado (staging, 2026-09-09): con la versión temporal
+  `10e88c98-2c09-49d5-92ef-dc5eedbd26e9` y `AUTH0_ENABLED=false`, `/auth/login`
+  y `/auth/callback` respondieron `404`, mientras `/auth/logout` conservó el
+  fallback `302 /cdn-cgi/access/logout`. Auth0 se restauró inmediatamente con
+  `AUTH0_ENABLED=true`; después `/api/v1/health` respondió `200` y `/auth/login`
+  volvió a `302` hacia `dev-bvlki5dejei2jvht.us.auth0.com/authorize`.
 - La política Access de esta aplicación de staging quedó temporalmente en
   `Bypass` + `Everyone` para permitir el flujo Auth0. La política anterior
   `Allow` + correo del propietario es el rollback manual; producción no fue
@@ -63,8 +69,8 @@ las respuestas API aplican `nosniff`, `no-referrer` y CSP restrictiva.
   casos pasan la prueba local.
 - Probar caída controlada de Auth0 y Turso con respuesta cerrada y sanitizada;
   la ruta local de Turso ya falla cerrado.
-- Verificar en staging el rollback con `AUTH0_ENABLED` apagado; la ruta local
-  conserva el fallback Access.
+- El rollback remoto con `AUTH0_ENABLED` apagado ya fue probado y restaurado;
+  queda conservar esta evidencia durante el cierre del gate.
 - Revisar límites gratuitos, rate limiting, PII, accesibilidad y responsive.
 - Revocar o dejar expirar los tokens temporales usados para la migración, sin
   tocar tokens permanentes de otros servicios.
