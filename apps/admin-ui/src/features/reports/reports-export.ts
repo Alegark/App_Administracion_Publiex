@@ -175,7 +175,3 @@ export function downloadReportCsv(report: ReportResponse, formatMoney: ReportMon
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
-
-export function printReport(): void {
-  if (typeof window !== "undefined") window.print();
-}

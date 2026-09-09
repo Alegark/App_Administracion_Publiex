@@ -14,7 +14,8 @@ import { BarChart3, Boxes, CreditCard, Download, FileText, Receipt, Users } from
 
 import { useCurrency } from "../../app/currency-utils";
 import { useReport } from "./reports-state";
-import { downloadReportCsv, printReport, type ReportMoneyFormatter } from "./reports-export";
+import { downloadReportCsv, type ReportMoneyFormatter } from "./reports-export";
+import { downloadReportPdf } from "./reports-pdf";
 import { downloadReportXlsx } from "./reports-xlsx";
 
 import "./reports.css";
@@ -266,8 +267,8 @@ export function ReportsView({
             <Button
               size="sm"
               variant="secondary"
-              onClick={printReport}
-              title="Abre la impresión del navegador para guardar como PDF"
+              onClick={() => downloadReportPdf(report, formatReportMoney)}
+              title="Descarga el informe visible como PDF"
             >
               <Download size={14} aria-hidden="true" />
               Exportar PDF
