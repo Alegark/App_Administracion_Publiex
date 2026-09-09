@@ -415,12 +415,13 @@ estado, timestamps y metadatos no sensibles.
 - `authorized_devices`: nombre, fingerprint público, hash de credencial,
   fecha de pairing, expiración, último uso y revocación.
 
-Para V1 online, las sesiones y dispositivos no se implementan como tablas
-operativas del administrativo. Cloudflare Access es la autoridad de identidad,
-expiración, revocación y recuperación; el Worker valida su identidad y la usa
-para autorización y auditoría. La vista de Configuración solo muestra la
-sesión actual y enlaza al cierre same-origin de Access. Véase
-`docs/decisions/0003-access-session-boundary.md`.
+Para V1 online, las tablas local-first de sesiones y dispositivos no se
+implementan como ese modelo operativo. Auth0 Universal Login es la autoridad de
+identidad, contraseña y recuperación; el Worker valida el callback y mantiene
+una sesión BFF opaca en `auth_sessions` para expiración, revocación y auditoría.
+La vista de Configuración enlaza al logout same-origin del BFF. Cloudflare
+Access queda como rollback durante el cutover y no se combina con Auth0. Véase
+`docs/decisions/0020-auth0-bff-login.md`.
 
 Reglas:
 

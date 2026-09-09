@@ -10,6 +10,7 @@ import {
 } from "@publiex/api-contract";
 
 import {
+  AUTH0_PASSWORD_CHANGE_ENDPOINT,
   getCompanyProfile,
   getDocumentSettings,
   getExportSettings,
@@ -22,6 +23,7 @@ import {
   putPaymentMethodSettings,
   putReminderSettings,
   putSetting,
+  requestPasswordChange,
   SETTINGS_KEYS,
   SettingsApiError,
 } from "./settings-api";
@@ -121,6 +123,19 @@ const exportSettingsResponse = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("settings api client", () => {
+  it("solicita el cambio de contraseña sin enviar credenciales", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 202 }));
+
+    await expect(requestPasswordChange()).resolves.toBeUndefined();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(AUTH0_PASSWORD_CHANGE_ENDPOINT);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: "POST",
+      headers: { accept: "application/json" },
+    });
+  });
+
   it("carga una clave y valida que la respuesta corresponda a ella", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

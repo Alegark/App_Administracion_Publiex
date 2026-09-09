@@ -77,6 +77,19 @@ function authorizedEnv() {
   return { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
 }
 
+function auth0Env() {
+  return {
+    AUTH0_ENABLED: "true",
+    AUTH0_DOMAIN: "publiex-test.us.auth0.com",
+    AUTH0_CLIENT_ID: "auth0-client-id",
+    AUTH0_CLIENT_SECRET: "auth0-client-secret",
+    AUTH0_REDIRECT_URI: "https://publiex.test/auth/callback",
+    AUTH0_POST_LOGOUT_REDIRECT_URI: "https://publiex.test/",
+    AUTH0_SESSION_SECRET: "auth0-session-secret-0123456789abcdef",
+    AUTH0_DATABASE_CONNECTION: "Username-Password-Authentication",
+  };
+}
+
 function requestWithToken(path: string, token?: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers);
   if (token) headers.set("cf-access-jwt-assertion", token);
@@ -170,6 +183,171 @@ describe("api worker", () => {
         display_name: "owner@publiex.test",
         roles: ["owner_admin"],
         permissions: ["admin.access"],
+      },
+    });
+  });
+
+  it("inicia el login Auth0 con PKCE y una transaccion protegida", async () => {
+    const response = await authorizedHandler()(
+      new Request("https://publiex.test/auth/login"),
+      auth0Env(),
+    );
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get("location") ?? "");
+    expect(location.origin).toBe("https://publiex-test.us.auth0.com");
+    expect(location.pathname).toBe("/authorize");
+    expect(location.searchParams.get("client_id")).toBe("auth0-client-id");
+    expect(location.searchParams.get("response_type")).toBe("code");
+    expect(location.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(location.searchParams.get("state")).toBeTruthy();
+    expect(location.searchParams.get("nonce")).toBeTruthy();
+    expect(location.searchParams.get("code_challenge")).toBeTruthy();
+    expect(response.headers.get("set-cookie")).toContain("publiex_auth_tx=");
+  });
+
+  it("falla cerrado si el callback Auth0 no tiene la configuracion necesaria", async () => {
+    const response = await authorizedHandler()(
+      new Request("https://publiex.test/auth/callback?code=auth0-code&state=state"),
+      { AUTH0_ENABLED: "true" },
+    );
+    const body = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(503);
+    expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
+
+  it("cierra la sesion local y limpia la cookie sin depender de Access", async () => {
+    const response = await authorizedHandler()(
+      new Request("https://publiex.test/auth/logout", {
+        headers: { Cookie: "publiex_session=raw-session-token" },
+      }),
+      auth0Env(),
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain(
+      "https://publiex-test.us.auth0.com/v2/logout",
+    );
+    expect(response.headers.get("location")).toContain("returnTo=https%3A%2F%2Fpubliex.test%2F");
+    expect(response.headers.get("set-cookie")).toContain("publiex_session=;");
+  });
+
+  it("solicita el enlace de cambio de contraseña solo para la sesión Auth0", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const rawSession = "b".repeat(43);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawSession));
+    const sessionHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await executor.execute(
+      `INSERT INTO auth_sessions
+       (session_hash, provider, provider_subject, email_snapshot, display_name,
+        created_at, expires_at, last_seen_at)
+       VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionHash,
+        "auth0|owner-1",
+        "owner@publiex.test",
+        "Propietario Publiex",
+        "2023-11-14T22:13:20.000Z",
+        "2023-11-21T22:13:20.000Z",
+        "2023-11-14T22:13:20.000Z",
+      ],
+    );
+    let requestBody: Record<string, unknown> | undefined;
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      auth0: {
+        nowSeconds: () => NOW_SECONDS,
+        fetcher: async (input, init) => {
+          expect(String(input)).toBe(
+            "https://publiex-test.us.auth0.com/dbconnections/change_password",
+          );
+          requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          return new Response(null, { status: 200 });
+        },
+      },
+      turso: { executor },
+    });
+    const response = await handler(
+      new Request("https://publiex.test/auth/change-password", {
+        method: "POST",
+        headers: {
+          Cookie: `publiex_session=${rawSession}`,
+          Origin: "https://publiex.test",
+        },
+      }),
+      { ...auth0Env(), APP_ORIGIN: "https://publiex.test" },
+    );
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({
+      message: "Si la cuenta está habilitada, recibirás un enlace para cambiar la contraseña.",
+    });
+    expect(requestBody).toEqual({
+      client_id: "auth0-client-id",
+      email: "owner@publiex.test",
+      connection: "Username-Password-Authentication",
+    });
+  });
+
+  it("usa la cookie de sesion Auth0 para las rutas privadas sin inventar roles", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const rawSession = "a".repeat(43);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawSession));
+    const sessionHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await executor.execute(
+      `INSERT INTO auth_sessions
+       (session_hash, provider, provider_subject, email_snapshot, display_name,
+        created_at, expires_at, last_seen_at)
+       VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionHash,
+        "auth0|owner-1",
+        "owner@publiex.test",
+        "Propietario Publiex",
+        "2023-11-14T22:13:20.000Z",
+        "2023-11-21T22:13:20.000Z",
+        "2023-11-14T22:13:20.000Z",
+      ],
+    );
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      auth0: { nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const response = await handler(
+      new Request("https://publiex.test/api/v1/session", {
+        headers: { Cookie: `publiex_session=${rawSession}` },
+      }),
+      auth0Env(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      user: {
+        id: "auth0|owner-1",
+        display_name: "Propietario Publiex",
+        roles: [],
+        permissions: [],
       },
     });
   });

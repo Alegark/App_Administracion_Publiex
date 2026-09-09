@@ -1,6 +1,7 @@
 export interface AccessIdentity {
   readonly subject: string;
   readonly email: string;
+  readonly displayName?: string;
 }
 
 export interface Jwk extends JsonWebKey {

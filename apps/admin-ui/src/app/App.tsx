@@ -39,6 +39,7 @@ import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
 import { PublicCatalogApp } from "../features/public-catalog/PublicCatalogApp";
 import { ModulePlaceholder } from "./ModulePlaceholder";
+import { LoginPage } from "./LoginPage";
 import { QuickMenu } from "./QuickMenu";
 import { GlobalSearch } from "./GlobalSearch";
 import type { SearchModule } from "./global-search-state";
@@ -167,6 +168,8 @@ function AdminApp() {
     event.preventDefault();
     navigate("Dashboard");
   };
+
+  if (session.status === "unauthorized") return <LoginPage />;
 
   return (
     <div className="app-shell">

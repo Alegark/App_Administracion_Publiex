@@ -105,6 +105,14 @@ import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
 import type { AccessAuthContext } from "./access-auth";
 import {
+  createAuth0LoginResponse,
+  handleAuth0Callback,
+  handleAuth0Logout,
+  requestAuth0PasswordChange,
+  resolveAuth0Session,
+} from "./auth0";
+import type { Auth0AuthContext, Auth0Identity } from "./auth0";
+import {
   CategoryRepository,
   CategorySlugConflictError,
   CategoryValidationError,
@@ -536,6 +544,7 @@ function paymentErrorResponse(error: unknown, requestId: string): Response {
 export interface WorkerDeps {
   readonly version?: string;
   readonly accessAuth?: Omit<AccessAuthContext, "accessTeamDomain" | "accessAud">;
+  readonly auth0?: Pick<Auth0AuthContext, "fetcher" | "jwks" | "nowSeconds">;
   readonly turso?: {
     readonly executor?: TursoExecutor;
     readonly clock?: TursoClock;
@@ -555,6 +564,15 @@ export interface WorkerEnv {
   readonly ACCESS_AUD?: string;
   /** Enables the Turso-backed internal directory after migration/bootstrap. */
   readonly INTERNAL_AUTH_ENABLED?: string;
+  /** Switches private routes to the Auth0 BFF session during the cutover. */
+  readonly AUTH0_ENABLED?: string;
+  readonly AUTH0_DOMAIN?: string;
+  readonly AUTH0_CLIENT_ID?: string;
+  readonly AUTH0_CLIENT_SECRET?: string;
+  readonly AUTH0_REDIRECT_URI?: string;
+  readonly AUTH0_POST_LOGOUT_REDIRECT_URI?: string;
+  readonly AUTH0_SESSION_SECRET?: string;
+  readonly AUTH0_DATABASE_CONNECTION?: string;
   readonly APP_ORIGIN?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
@@ -579,7 +597,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     const requestId = crypto.randomUUID();
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith("/api/") && !isMutationOriginAllowed(request, env.APP_ORIGIN)) {
+    if (
+      (url.pathname.startsWith("/api/") || url.pathname === "/auth/change-password") &&
+      !isMutationOriginAllowed(request, env.APP_ORIGIN)
+    ) {
       return errorResponse(
         "FORBIDDEN",
         "El origen de la solicitud no está permitido.",
@@ -600,6 +621,18 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       jwks: deps.accessAuth?.jwks,
       nowSeconds: deps.accessAuth?.nowSeconds,
     };
+    const auth0Context: Auth0AuthContext = {
+      domain: env.AUTH0_DOMAIN,
+      clientId: env.AUTH0_CLIENT_ID,
+      clientSecret: env.AUTH0_CLIENT_SECRET,
+      redirectUri: env.AUTH0_REDIRECT_URI,
+      postLogoutRedirectUri: env.AUTH0_POST_LOGOUT_REDIRECT_URI,
+      sessionSecret: env.AUTH0_SESSION_SECRET,
+      databaseConnection: env.AUTH0_DATABASE_CONNECTION,
+      fetcher: deps.auth0?.fetcher,
+      jwks: deps.auth0?.jwks,
+      nowSeconds: deps.auth0?.nowSeconds,
+    };
 
     if (request.method === "GET" && url.pathname === HEALTH_ENDPOINT) {
       return json({
@@ -608,6 +641,105 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         version,
         request_id: requestId,
       });
+    }
+
+    if (url.pathname === "/auth/login") {
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (env.AUTH0_ENABLED !== "true") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      try {
+        return await createAuth0LoginResponse(auth0Context);
+      } catch {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "El inicio de sesion no esta configurado.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (url.pathname === "/auth/callback") {
+      if (request.method !== "GET") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (env.AUTH0_ENABLED !== "true") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      try {
+        return await handleAuth0Callback(request, auth0Context, executor, deps.turso?.clock);
+      } catch {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "El servicio de autenticacion no esta configurado.",
+          requestId,
+          503,
+        );
+      }
+    }
+
+    if (url.pathname === "/auth/logout") {
+      if (!["GET", "POST"].includes(request.method)) {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (env.AUTH0_ENABLED !== "true") {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "/cdn-cgi/access/logout", "Cache-Control": "no-store" },
+        });
+      }
+      return handleAuth0Logout(request, auth0Context, executor, deps.turso?.clock);
+    }
+
+    if (url.pathname === "/auth/change-password") {
+      if (request.method !== "POST") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (env.AUTH0_ENABLED !== "true") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const result = await requestAuth0PasswordChange(request, auth0Context, executor);
+      if (result.status === "unauthorized") {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (result.status === "unavailable") {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo iniciar el cambio de contraseña.",
+          requestId,
+          503,
+        );
+      }
+      return json(
+        {
+          message: "Si la cuenta está habilitada, recibirás un enlace para cambiar la contraseña.",
+          request_id: requestId,
+        },
+        { status: 202 },
+      );
     }
 
     if (url.pathname === CATALOG_ANALYTICS_EVENTS_ENDPOINT) {
@@ -838,13 +970,39 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
     }
 
-    // Access authenticates the request first. When the feature flag is enabled,
-    // the internal directory is a second, deny-by-default authorization gate.
-    // The flag stays off until the additive migration and the explicit owner
-    // bootstrap have been completed in the target environment.
+    let auth0Identity: Auth0Identity | undefined;
     let internalAuthorization: InternalAuthorizationContext | undefined;
-    if (url.pathname.startsWith("/api/") && env.INTERNAL_AUTH_ENABLED === "true") {
-      const identity = await verifyAccessRequest(request, accessContext);
+    if (env.AUTH0_ENABLED === "true" && url.pathname.startsWith("/api/")) {
+      const resolved = await resolveAuth0Session(request, auth0Context, executor);
+      if (resolved.status === "unavailable") {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo validar la sesion.",
+          requestId,
+          503,
+        );
+      }
+      if (resolved.status === "unauthorized") {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      auth0Identity = resolved.identity;
+    } else {
+      auth0Identity = undefined;
+    }
+
+    const verifyConfiguredRequest = async () => {
+      if (env.AUTH0_ENABLED === "true") return auth0Identity;
+      return verifyAccessRequest(request, accessContext);
+    };
+
+    // Legacy Access-only mode remains available as a rollback while Auth0 is
+    // staged. The previous internal directory is never combined with Auth0.
+    if (
+      env.AUTH0_ENABLED !== "true" &&
+      url.pathname.startsWith("/api/") &&
+      env.INTERNAL_AUTH_ENABLED === "true"
+    ) {
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -889,7 +1047,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return json(
           {
@@ -909,9 +1067,13 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       return json({
         user: {
           id: internalAuthorization?.userId ?? identity.subject,
-          display_name: internalAuthorization?.displayName ?? identity.email,
-          roles: internalAuthorization?.roles ?? ["owner_admin"],
-          permissions: internalAuthorization?.permissions ?? [ADMIN_ACCESS_PERMISSION],
+          display_name:
+            internalAuthorization?.displayName ?? identity.displayName ?? identity.email,
+          roles:
+            internalAuthorization?.roles ?? (env.AUTH0_ENABLED === "true" ? [] : ["owner_admin"]),
+          permissions:
+            internalAuthorization?.permissions ??
+            (env.AUTH0_ENABLED === "true" ? [] : [ADMIN_ACCESS_PERMISSION]),
         },
         request_id: requestId,
       });
@@ -931,7 +1093,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return json(
           {
@@ -961,7 +1123,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -1013,7 +1175,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         );
       }
 
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -1060,7 +1222,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === WEBSITE_BANNERS_ENDPOINT ||
       url.pathname.startsWith(`${WEBSITE_BANNERS_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -2026,7 +2188,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === PAYMENT_METHOD_SETTINGS_ENDPOINT ||
       url.pathname === EXPORT_SETTINGS_ENDPOINT
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -2296,7 +2458,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === CONTROL_SETTINGS_ENDPOINT) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return json(
           {
@@ -2462,7 +2624,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === DOCUMENT_FILES_ENDPOINT ||
       url.pathname.startsWith(`${DOCUMENT_FILES_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -2695,7 +2857,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === PRODUCTS_ENDPOINT || url.pathname.startsWith(`${PRODUCTS_ENDPOINT}/`)) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -3458,7 +3620,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === MARKETING_EMAIL_CONSENTS_ENDPOINT ||
       url.pathname.startsWith(`${MARKETING_EMAIL_CONSENTS_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -3608,7 +3770,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === MARKETING_TEMPLATES_ENDPOINT ||
       url.pathname.startsWith(`${MARKETING_TEMPLATES_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -3896,7 +4058,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === MARKETING_AUDIENCE_ENDPOINT) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -3951,7 +4113,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === MARKETING_CAMPAIGNS_ENDPOINT ||
       url.pathname.startsWith(`${MARKETING_CAMPAIGNS_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -4439,7 +4601,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === ORDERS_ENDPOINT || url.pathname.startsWith(`${ORDERS_ENDPOINT}/`)) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       if (request.method === "GET") {
         if (url.pathname === ORDERS_ENDPOINT) {
@@ -4844,7 +5006,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === PAYMENT_METHODS_ENDPOINT ||
       url.pathname.startsWith(`${PAYMENTS_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       if (request.method === "GET") {
         if (url.pathname === PAYMENTS_ENDPOINT) {
@@ -4993,7 +5155,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === QUOTES_ENDPOINT || url.pathname.startsWith(`${QUOTES_ENDPOINT}/`)) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       if (request.method === "GET") {
         if (url.pathname === QUOTES_ENDPOINT) {
@@ -5332,7 +5494,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       url.pathname === CATEGORIES_ENDPOINT ||
       url.pathname.startsWith(`${CATEGORIES_ENDPOINT}/`)
     ) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
@@ -5542,7 +5704,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     }
 
     if (url.pathname === CUSTOMERS_ENDPOINT || url.pathname.startsWith(`${CUSTOMERS_ENDPOINT}/`)) {
-      const identity = await verifyAccessRequest(request, accessContext);
+      const identity = await verifyConfiguredRequest();
       if (!identity) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }

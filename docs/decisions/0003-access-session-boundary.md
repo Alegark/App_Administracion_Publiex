@@ -1,8 +1,12 @@
 # ADR-0003 — Sesiones administradas por Cloudflare Access
 
-- Estado: aceptada para V1 online
+- Estado: supersedida el 2026-09-08 por `ADR-0020`; se conserva como rollback
 - Fecha: 2026-08-27
 - Relacionado con: `AGENTS.md`, `SPECS.md` §§8–9, `ROADMAP.md` y SET-A4
+
+> Esta ADR documenta la frontera Access anterior. Auth0 BFF es ahora la
+> autoridad del login normal; Access solo se conserva como rollback durante el
+> cutover y la presente decisión no autoriza combinar ambas sesiones.
 
 ## Contexto
 

@@ -30,6 +30,7 @@ import {
   putPaymentMethodSettings,
   putReminderSettings,
   putSetting,
+  requestPasswordChange,
   SETTINGS_KEYS,
 } from "./settings-api";
 import { settleSequentially, settingsErrorMessage } from "./settings-state";
@@ -121,6 +122,7 @@ type PaymentAccountField = "methodCode" | "label" | "details" | "displayOrder";
 type SettingsStatus = "loading" | "ready" | "error";
 
 export type SettingsSessionStatus = "checking" | "authorized" | "unauthorized";
+export type PasswordChangeStatus = "idle" | "pending" | "sent";
 
 export type SettingsSession = {
   readonly status: SettingsSessionStatus;
@@ -162,6 +164,8 @@ export interface SettingsViewProps {
   readonly onAddPaymentAccount: () => void;
   readonly onExportFolderChange: (value: string) => void;
   readonly session?: SettingsSession;
+  readonly passwordChangeStatus?: PasswordChangeStatus;
+  readonly onRequestPasswordChange?: () => void;
   readonly onRetry: () => void;
   readonly onSave: () => void;
 }
@@ -191,6 +195,8 @@ export function SettingsView({
   onAddPaymentAccount,
   onExportFolderChange,
   session,
+  passwordChangeStatus = "idle",
+  onRequestPasswordChange,
   onRetry,
   onSave,
 }: SettingsViewProps) {
@@ -518,7 +524,7 @@ export function SettingsView({
             <div className="page__panel-head">
               <h2>Acceso y sesión</h2>
               <span className="settings-section__hint">
-                La identidad y las sesiones se administran con Cloudflare Access
+                La identidad y las sesiones se administran con Auth0
               </span>
             </div>
             <div className="settings-access-card">
@@ -543,15 +549,32 @@ export function SettingsView({
                     ? "Verificando sesión"
                     : "Sesión no validada"}
               </span>
-              <a className="publiex-button publiex-button--secondary" href="/cdn-cgi/access/logout">
+              <a className="publiex-button publiex-button--secondary" href="/auth/logout">
                 Cerrar sesión
               </a>
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={onRequestPasswordChange}
+                disabled={
+                  session?.status !== "authorized" ||
+                  !onRequestPasswordChange ||
+                  passwordChangeStatus === "pending"
+                }
+              >
+                {passwordChangeStatus === "pending"
+                  ? "Solicitando…"
+                  : passwordChangeStatus === "sent"
+                    ? "Enlace enviado"
+                    : "Cambiar contraseña"}
+              </Button>
             </div>
             <p className="settings-note settings-note--inline" role="note">
-              <strong>Cloudflare Access</strong>
+              <strong>Auth0</strong>
               <span>
-                Esta aplicación no guarda contraseñas ni sesiones propias. Para revocar otros
-                dispositivos o recuperar el acceso, usa la administración de Access.
+                Esta aplicación no guarda contraseñas ni tokens. La recuperación y la identidad se
+                administran mediante el proveedor de autenticación. Al solicitar un cambio,
+                recibirás un enlace de un solo uso en tu correo.
               </span>
             </p>
           </section>
@@ -687,7 +710,7 @@ export function SettingsView({
           <aside className="settings-note" role="note">
             <strong>Aplicación online</strong>
             <span>
-              La V1 usa Turso Cloud y Cloudflare Access. No se ofrecen servidor LAN ni
+              La V1 usa Turso Cloud, Auth0 y Cloudflare Workers. No se ofrecen servidor LAN ni
               sincronización local porque no forman parte de la arquitectura vigente.
             </span>
           </aside>
@@ -944,6 +967,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
   const [error, setError] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [passwordChangeStatus, setPasswordChangeStatus] = useState<PasswordChangeStatus>("idle");
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -979,6 +1003,18 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       requestRef.current += 1;
     };
   }, [load]);
+
+  const changePassword = useCallback(async () => {
+    setPasswordChangeStatus("pending");
+    setError(undefined);
+    try {
+      await requestPasswordChange();
+      setPasswordChangeStatus("sent");
+    } catch {
+      setPasswordChangeStatus("idle");
+      setError("No se pudo iniciar el cambio de contraseña. Intenta de nuevo.");
+    }
+  }, []);
 
   const save = useCallback(async () => {
     if (!values.tradeName.trim()) {
@@ -1186,6 +1222,8 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
         setValues((current) => ({ ...current, defaultExportFolder }))
       }
       session={session}
+      passwordChangeStatus={passwordChangeStatus}
+      onRequestPasswordChange={() => void changePassword()}
       onRetry={() => void load()}
       onSave={() => void save()}
     />

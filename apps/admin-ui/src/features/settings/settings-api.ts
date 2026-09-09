@@ -30,6 +30,8 @@ export const SETTINGS_KEYS = {
   backupEnabled: "preferences.backup_enabled",
 } as const;
 
+export const AUTH0_PASSWORD_CHANGE_ENDPOINT = "/auth/change-password";
+
 export type SettingsKey = (typeof SETTINGS_KEYS)[keyof typeof SETTINGS_KEYS];
 
 export class SettingsApiError extends Error {
@@ -62,6 +64,21 @@ function readErrorCode(body: unknown): string | undefined {
 
 function settingUrl(key: string): string {
   return `${CONTROL_SETTINGS_ENDPOINT}?key=${encodeURIComponent(key)}`;
+}
+
+export async function requestPasswordChange(): Promise<void> {
+  const response = await fetchMutation(AUTH0_PASSWORD_CHANGE_ENDPOINT, {
+    method: "POST",
+    headers: { accept: "application/json" },
+  });
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new SettingsApiError(
+      "No se pudo iniciar el cambio de contraseña.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
 }
 
 export async function getSetting(key: SettingsKey): Promise<ControlSettingsResponse | null> {
