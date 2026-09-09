@@ -106,13 +106,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Siguiente corte vigente:** configurar y verificar Auth0 Free en staging
-  para el BFF local ya implementado. La conexión debe mostrar el formulario de
-  correo/usuario y contraseña mediante Universal Login, permitir recuperación o
-  cambio de contraseña y tener únicamente una cuenta propietaria creada
-  manualmente; no se acepta una credencial predeterminada en el repositorio.
-  Aún no se han creado tenant, secretos, migración remota ni despliegue; Access
-  permanece como rollback.
+- **Siguiente corte vigente:** cerrar el gate restante de Auth0 Free en staging
+  para el BFF ya desplegado. La configuración básica, la cuenta propietaria, el
+  formulario de correo/contraseña, recuperación y las rutas `/auth/*` ya están
+  comprobados; quedan contraseña incorrecta, state/nonce alterado,
+  expiración/inactividad, fallos de Auth0/Turso, auditoría operativa y límites
+  gratuitos. Access permanece como rollback.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión

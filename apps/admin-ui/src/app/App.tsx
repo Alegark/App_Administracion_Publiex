@@ -39,7 +39,7 @@ import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
 import { PublicCatalogApp } from "../features/public-catalog/PublicCatalogApp";
 import { ModulePlaceholder } from "./ModulePlaceholder";
-import { LoginPage } from "./LoginPage";
+import { SessionGate } from "./SessionGate";
 import { QuickMenu } from "./QuickMenu";
 import { GlobalSearch } from "./GlobalSearch";
 import type { SearchModule } from "./global-search-state";
@@ -169,7 +169,7 @@ function AdminApp() {
     navigate("Dashboard");
   };
 
-  if (session.status === "unauthorized") return <LoginPage />;
+  if (session.status !== "authorized") return <SessionGate status={session.status} />;
 
   return (
     <div className="app-shell">
