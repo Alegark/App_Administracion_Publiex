@@ -17,6 +17,7 @@ import type {
 } from "@publiex/api-contract";
 import { RefreshCw, Save } from "lucide-react";
 
+import { rememberLogoutIntent } from "../../app/auth-navigation";
 import {
   getCompanyProfile,
   getDocumentSettings,
@@ -549,7 +550,11 @@ export function SettingsView({
                     ? "Verificando sesión"
                     : "Sesión no validada"}
               </span>
-              <a className="publiex-button publiex-button--secondary" href="/auth/logout">
+              <a
+                className="publiex-button publiex-button--secondary"
+                href="/auth/logout"
+                onClick={() => rememberLogoutIntent()}
+              >
                 Cerrar sesión
               </a>
               <Button
