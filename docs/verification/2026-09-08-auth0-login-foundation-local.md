@@ -18,7 +18,12 @@ Incluye:
   `auth_sessions` mediante la migración aditiva `0033`;
 - sesión privada con límite absoluto de siete días e inactividad de doce horas;
 - logout local revocable y logout del proveedor;
-- pantalla de acceso del administrativo sin campos de contraseña propios;
+- pantalla de acceso del administrativo que explica correo/usuario y
+  contraseña, sin campos de contraseña propios;
+- `POST /auth/change-password` autenticado, con respuesta genérica y solicitud
+  de enlace de un solo uso al endpoint de Auth0;
+- acción «Cambiar contraseña» en Configuración con estados pendiente/enlace
+  enviado/error;
 - roles y permisos vacíos en modo Auth0, sin autoaprovisionamiento ni empleados.
 
 ## Evidencia ejecutada
@@ -30,7 +35,7 @@ implementación, la misma suite quedó en verde:
 ```text
 pnpm exec vitest run apps/api-worker/src/auth0.test.ts \
   apps/api-worker/src/index.test.ts --pool=threads --no-file-parallelism
-2 archivos, 80 pruebas aprobadas
+2 archivos, 82 pruebas aprobadas
 ```
 
 La regresión UI focal también quedó en verde:
@@ -39,7 +44,7 @@ La regresión UI focal también quedó en verde:
 pnpm exec vitest run apps/admin-ui/src/app/LoginPage.test.tsx \
   apps/admin-ui/src/features/settings/SettingsPage.test.tsx \
   --pool=threads --no-file-parallelism
-2 archivos, 7 pruebas aprobadas
+3 archivos, 20 pruebas aprobadas
 ```
 
 TypeScript del Worker y del Admin UI pasó con `tsc --noEmit` en sus respectivos
@@ -48,7 +53,8 @@ crear sus workers dentro del sandbox (`spawn EPERM`); ese bloqueo de ejecución
 no representa un fallo de las pruebas.
 
 El pipeline completo `pnpm check` también terminó con código 0: estructura,
-lint, formato, typecheck, 803 pruebas del workspace, inventario, builds,
+lint, formato, typecheck, 798 pruebas del workspace y 8 de inventario (806
+comprobaciones), builds,
 Wrangler dry-run y escaneo del bundle (sin marcadores de secretos) quedaron
 aprobados. El build solo conserva el aviso conocido de chunk grande de Vite;
 no bloquea el gate.

@@ -108,6 +108,7 @@ import {
   createAuth0LoginResponse,
   handleAuth0Callback,
   handleAuth0Logout,
+  requestAuth0PasswordChange,
   resolveAuth0Session,
 } from "./auth0";
 import type { Auth0AuthContext, Auth0Identity } from "./auth0";
@@ -571,6 +572,7 @@ export interface WorkerEnv {
   readonly AUTH0_REDIRECT_URI?: string;
   readonly AUTH0_POST_LOGOUT_REDIRECT_URI?: string;
   readonly AUTH0_SESSION_SECRET?: string;
+  readonly AUTH0_DATABASE_CONNECTION?: string;
   readonly APP_ORIGIN?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
@@ -595,7 +597,10 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
     const requestId = crypto.randomUUID();
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith("/api/") && !isMutationOriginAllowed(request, env.APP_ORIGIN)) {
+    if (
+      (url.pathname.startsWith("/api/") || url.pathname === "/auth/change-password") &&
+      !isMutationOriginAllowed(request, env.APP_ORIGIN)
+    ) {
       return errorResponse(
         "FORBIDDEN",
         "El origen de la solicitud no está permitido.",
@@ -623,6 +628,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       redirectUri: env.AUTH0_REDIRECT_URI,
       postLogoutRedirectUri: env.AUTH0_POST_LOGOUT_REDIRECT_URI,
       sessionSecret: env.AUTH0_SESSION_SECRET,
+      databaseConnection: env.AUTH0_DATABASE_CONNECTION,
       fetcher: deps.auth0?.fetcher,
       jwks: deps.auth0?.jwks,
       nowSeconds: deps.auth0?.nowSeconds,
@@ -701,6 +707,39 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         });
       }
       return handleAuth0Logout(request, auth0Context, executor, deps.turso?.clock);
+    }
+
+    if (url.pathname === "/auth/change-password") {
+      if (request.method !== "POST") {
+        return errorResponse(
+          "METHOD_NOT_ALLOWED",
+          "Metodo no permitido para esta ruta.",
+          requestId,
+          405,
+        );
+      }
+      if (env.AUTH0_ENABLED !== "true") {
+        return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
+      }
+      const result = await requestAuth0PasswordChange(request, auth0Context, executor);
+      if (result.status === "unauthorized") {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      if (result.status === "unavailable") {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "No se pudo iniciar el cambio de contraseña.",
+          requestId,
+          503,
+        );
+      }
+      return json(
+        {
+          message: "Si la cuenta está habilitada, recibirás un enlace para cambiar la contraseña.",
+          request_id: requestId,
+        },
+        { status: 202 },
+      );
     }
 
     if (url.pathname === CATALOG_ANALYTICS_EVENTS_ENDPOINT) {

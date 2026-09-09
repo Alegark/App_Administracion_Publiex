@@ -20,9 +20,10 @@ export function LoginPage() {
           Publiex
         </div>
         <p className="login-card__eyebrow">Administrativo</p>
-        <h1 id="login-title">Inicia sesión para continuar</h1>
+        <h1 id="login-title">Inicia sesión con tu correo y contraseña</h1>
         <p className="login-card__description">
-          Accede al panel de Publiex mediante el inicio de sesión seguro.
+          Al continuar se abrirá el acceso seguro de Publiex para que ingreses tu correo (usuario) y
+          contraseña. Si la olvidaste, podrás restablecerla desde esa misma pantalla.
         </p>
         {error ? (
           <p className="login-card__error" role="alert">
@@ -30,9 +31,11 @@ export function LoginPage() {
           </p>
         ) : null}
         <a className="publiex-button publiex-button--primary login-card__button" href="/auth/login">
-          Iniciar sesión
+          Continuar al acceso
         </a>
-        <p className="login-card__note">El registro de usuarios está cerrado.</p>
+        <p className="login-card__note">
+          Solo puede acceder la cuenta propietaria. El registro de usuarios está cerrado.
+        </p>
       </section>
     </main>
   );

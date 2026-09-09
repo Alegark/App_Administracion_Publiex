@@ -6,6 +6,7 @@ export const AUTH0_SESSION_COOKIE = "publiex_session" as const;
 export const AUTH0_TRANSACTION_COOKIE = "publiex_auth_tx" as const;
 export const AUTH0_SESSION_INACTIVITY_SECONDS = 12 * 60 * 60;
 export const AUTH0_SESSION_ABSOLUTE_SECONDS = 7 * 24 * 60 * 60;
+export const AUTH0_DEFAULT_DATABASE_CONNECTION = "Username-Password-Authentication";
 
 const TRANSACTION_MAX_AGE_SECONDS = 10 * 60;
 const SESSION_SECRET_MIN_LENGTH = 32;
@@ -17,6 +18,7 @@ export interface Auth0AuthContext {
   readonly redirectUri?: string;
   readonly postLogoutRedirectUri?: string;
   readonly sessionSecret?: string;
+  readonly databaseConnection?: string;
   readonly fetcher?: typeof fetch;
   readonly jwks?: readonly Jwk[];
   readonly nowSeconds?: () => number;
@@ -30,6 +32,11 @@ export interface Auth0Identity extends AccessIdentity {
 
 export type Auth0SessionResult =
   | { readonly status: "authorized"; readonly identity: Auth0Identity }
+  | { readonly status: "unauthorized" }
+  | { readonly status: "unavailable" };
+
+export type Auth0PasswordChangeResult =
+  | { readonly status: "sent" }
   | { readonly status: "unauthorized" }
   | { readonly status: "unavailable" };
 
@@ -171,6 +178,19 @@ function requiredConfig(
     postLogoutRedirectUri: context.postLogoutRedirectUri.trim(),
     sessionSecret: context.sessionSecret.trim(),
   };
+}
+
+function passwordChangeConfig(context: Auth0AuthContext): {
+  readonly domain: string;
+  readonly clientId: string;
+  readonly databaseConnection: string;
+} {
+  const domain = normalizedDomain(context.domain);
+  const clientId = context.clientId?.trim();
+  const databaseConnection =
+    context.databaseConnection?.trim() || AUTH0_DEFAULT_DATABASE_CONNECTION;
+  if (!domain || !clientId || !databaseConnection) throw new Auth0ConfigurationError();
+  return { domain, clientId, databaseConnection };
 }
 
 function getCookie(request: Request, name: string): string | undefined {
@@ -548,4 +568,38 @@ export async function handleAuth0Logout(
     // A local logout is still useful while Auth0 is not configured.
   }
   return redirect(destination, [deleteCookie(AUTH0_SESSION_COOKIE, "/")]);
+}
+
+/**
+ * Starts Auth0's hosted password-change flow for the currently authenticated
+ * owner. The Worker never receives or stores a password; Auth0 sends the
+ * one-time reset link to the provider email address.
+ */
+export async function requestAuth0PasswordChange(
+  request: Request,
+  context: Auth0AuthContext,
+  executor: TursoExecutor | undefined,
+): Promise<Auth0PasswordChangeResult> {
+  const session = await resolveAuth0Session(request, context, executor);
+  if (session.status !== "authorized") return { status: session.status };
+
+  try {
+    const config = passwordChangeConfig(context);
+    const response = await (context.fetcher ?? fetch)(
+      `https://${config.domain}/dbconnections/change_password`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          client_id: config.clientId,
+          email: session.identity.email,
+          connection: config.databaseConnection,
+        }),
+      },
+    );
+    if (!response.ok) return { status: "unavailable" };
+    return { status: "sent" };
+  } catch {
+    return { status: "unavailable" };
+  }
 }

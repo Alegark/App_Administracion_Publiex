@@ -25,9 +25,20 @@ como parte de esta decisión.
 - Usar Authorization Code + PKCE y Universal Login. El registro público queda
   cerrado; inicialmente se habilita solo el propietario creado manualmente en
   Auth0.
+- Configurar una conexión Auth0 Database con identificador de correo y
+  contraseña. La pantalla de Publiex es la entrada al flujo; Universal Login
+  es quien muestra los campos de usuario/contraseña y el enlace de recuperación
+  o cambio de contraseña. No se construye un formulario de contraseñas propio
+  en React ni en el Worker.
+- Crear la cuenta propietaria una sola vez, de forma manual y fuera del
+  repositorio, en cada tenant de entorno. No existe una credencial
+  `admin/admin` ni una contraseña predeterminada en código; el propietario
+  establece o restablece su contraseña mediante Auth0. El registro público
+  permanece deshabilitado.
 - Implementar un BFF en el mismo Worker: `/auth/login`, `/auth/callback` y
-  `/auth/logout`. El navegador no recibe el `client_secret`, access tokens ni
-  refresh tokens.
+  `/auth/logout`, más `POST /auth/change-password` para iniciar el correo de
+  recuperación desde una sesión autenticada. El navegador no recibe el
+  `client_secret`, access tokens ni refresh tokens.
 - Después del callback, guardar únicamente una sesión opaca aleatoria en una
   cookie `HttpOnly; Secure; SameSite=Lax`. Turso conserva el SHA-256 de esa
   cookie y un snapshot mínimo de `sub`, correo y nombre en `auth_sessions`.
@@ -51,6 +62,13 @@ como parte de esta decisión.
   directorio interno anterior, que queda inerte mientras Auth0 esté apagado.
 - No se introducen contraseñas propias, JWT en el navegador, credenciales en
   Git, autoaprovisionamiento por primer login ni roles inventados.
+- El correo del propietario funciona como identificador de usuario en la
+  conexión inicial; el `sub` de Auth0 continúa siendo la identidad estable.
+- El endpoint de cambio devuelve una respuesta genérica `202` y Auth0 envía el
+  enlace de un solo uso; así no se revela si un correo existe y no se maneja
+  ninguna contraseña en Publiex. El proveedor de correo integrado se acepta
+  para staging; producción requiere verificar un SMTP autorizado antes del
+  cutover.
 - El plan Free de Auth0 mantiene los límites y la marca del proveedor que
   corresponden a su nivel gratuito; un dominio personalizado o capacidades
   superiores se dejan para una decisión posterior.

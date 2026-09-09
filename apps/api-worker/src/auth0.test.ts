@@ -8,6 +8,7 @@ import {
   createAuth0LoginResponse,
   handleAuth0Callback,
   handleAuth0Logout,
+  requestAuth0PasswordChange,
   resolveAuth0Session,
 } from "./auth0";
 import type { Auth0AuthContext } from "./auth0";
@@ -111,6 +112,7 @@ function context(fetcher: typeof fetch): Auth0AuthContext {
     redirectUri: "https://publiex.test/auth/callback",
     postLogoutRedirectUri: "https://publiex.test/",
     sessionSecret: "auth0-session-secret-0123456789abcdef",
+    databaseConnection: "Username-Password-Authentication",
     fetcher,
     jwks: [publicJwk],
     nowSeconds: () => NOW_SECONDS,
@@ -233,5 +235,50 @@ describe("Auth0 BFF", () => {
       [sessionHash],
     );
     expect(revoked.rows[0]?.revoked_at).toBe("2023-11-14T22:13:20.000Z");
+  });
+
+  it("solicita el cambio de contraseña en Auth0 sin recibir la contraseña", async () => {
+    const executor = sqliteExecutor();
+    const rawToken = "d".repeat(43);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+    const sessionHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await executor.execute(
+      `INSERT INTO auth_sessions
+       (session_hash, provider, provider_subject, email_snapshot, display_name,
+        created_at, expires_at, last_seen_at)
+      VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionHash,
+        "auth0|owner-1",
+        "owner@publiex.test",
+        "Propietario Publiex",
+        "2023-11-14T22:13:20.000Z",
+        "2023-11-21T22:13:20.000Z",
+        "2023-11-14T22:13:20.000Z",
+      ],
+    );
+    let requestBody: Record<string, unknown> | undefined;
+    const response = await requestAuth0PasswordChange(
+      new Request("https://publiex.test/auth/change-password", {
+        method: "POST",
+        headers: { Cookie: `${AUTH0_SESSION_COOKIE}=${rawToken}` },
+      }),
+      context(async (input, init) => {
+        expect(String(input)).toBe(`https://${DOMAIN}/dbconnections/change_password`);
+        requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(null, { status: 200 });
+      }),
+      executor,
+    );
+
+    expect(response).toEqual({ status: "sent" });
+    expect(requestBody).toEqual({
+      client_id: CLIENT_ID,
+      email: "owner@publiex.test",
+      connection: "Username-Password-Authentication",
+    });
+    expect(JSON.stringify(requestBody)).not.toContain("password");
   });
 });

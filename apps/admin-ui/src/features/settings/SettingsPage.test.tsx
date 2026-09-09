@@ -245,6 +245,8 @@ describe("SettingsView", () => {
     expect(html).toContain("owner@publiex.test");
     expect(html).toContain("Sesión activa");
     expect(html).toContain("Rol: owner_admin");
+    expect(html).toContain("Cambiar contraseña");
+    expect(html).toContain("enlace de un solo uso");
     expect(html).toContain("Esta aplicación no guarda contraseñas ni tokens");
   });
 });
