@@ -26,10 +26,12 @@ como parte de esta decisión.
   cerrado; inicialmente se habilita solo el propietario creado manualmente en
   Auth0.
 - Configurar una conexión Auth0 Database con identificador de correo y
-  contraseña. La pantalla de Publiex es la entrada al flujo; Universal Login
-  es quien muestra los campos de usuario/contraseña y el enlace de recuperación
-  o cambio de contraseña. No se construye un formulario de contraseñas propio
-  en React ni en el Worker.
+  contraseña. La aplicación redirige automáticamente al flujo `/auth/login`
+  cuando no existe una sesión; Universal Login es quien muestra los campos de
+  usuario/contraseña y el enlace de recuperación o cambio de contraseña. La
+  pantalla propia se reserva para errores de callback y el retorno explícito de
+  logout. No se construye un formulario de contraseñas propio en React ni en el
+  Worker.
 - Crear la cuenta propietaria una sola vez, de forma manual y fuera del
   repositorio, en cada tenant de entorno. No existe una credencial
   `admin/admin` ni una contraseña predeterminada en código; el propietario

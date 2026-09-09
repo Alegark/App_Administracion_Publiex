@@ -1310,6 +1310,11 @@ Gate:
   sin roles ni alta de empleados todavía. Evidencia en
   `docs/verification/2026-09-08-auth0-login-foundation-local.md` y decisión
   `docs/decisions/0020-auth0-bff-login.md`.
+- [x] La entrada local del administrativo redirige directamente a `/auth/login`
+  cuando no hay sesión; la pantalla propia queda reservada para errores de
+  callback y el retorno explícito de logout. El proxy de desarrollo reenvía
+  `/auth/*` al Worker para conservar el mismo origen. Evidencia:
+  `docs/verification/2026-09-09-auth0-direct-login-local.md`.
 - [x] La fundación anterior de Access/RBAC (`0032`, `admin_users` y
   `INTERNAL_AUTH_ENABLED`) queda conservada como evidencia/rollback, pero está
   supersedida por Auth0 y no se combina con su sesión.
