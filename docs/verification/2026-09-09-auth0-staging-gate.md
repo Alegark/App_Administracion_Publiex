@@ -44,13 +44,27 @@
 `pnpm check` pasó después del ajuste de Wrangler: estructura, lint, formato,
 TypeScript, pruebas, build, dry-run de Wrangler y escaneo del bundle.
 
+La prueba focalizada del BFF Auth0 pasó con 8 casos y la del Worker con 87
+casos. Además del login/logout, cubre `state` y `nonce` alterados, transacción
+vencida, sesiones vencidas/inactivas/revocadas, fallo de Turso y rollback local
+con `AUTH0_ENABLED=false`.
+
+La auditoría de secretos del árbol no encontró credenciales reales: los únicos
+valores sensibles detectados son placeholders, fixtures o nombres de variables.
+Las cookies de sesión/transacción son `Secure`, `HttpOnly`, `SameSite=Lax`, y
+las respuestas API aplican `nosniff`, `no-referrer` y CSP restrictiva.
+
 ## Pendiente antes de cerrar el gate
 
 - Probar contraseña incorrecta sin revelar existencia de la cuenta.
-- Probar callback con `state` o `nonce` alterado.
-- Probar expiración/inactividad y revocación de sesión.
-- Probar caída controlada de Auth0 y Turso con respuesta cerrada y sanitizada.
-- Verificar rollback con `AUTH0_ENABLED` apagado.
+- Probar en staging el callback con `nonce` alterado; `state` alterado ya fue
+  rechazado por smoke remoto y ambos casos pasan la prueba local.
+- Confirmar en staging expiración/inactividad y revocación de sesión; los tres
+  casos pasan la prueba local.
+- Probar caída controlada de Auth0 y Turso con respuesta cerrada y sanitizada;
+  la ruta local de Turso ya falla cerrado.
+- Verificar en staging el rollback con `AUTH0_ENABLED` apagado; la ruta local
+  conserva el fallback Access.
 - Revisar límites gratuitos, rate limiting, PII, accesibilidad y responsive.
 - Revocar o dejar expirar los tokens temporales usados para la migración, sin
   tocar tokens permanentes de otros servicios.

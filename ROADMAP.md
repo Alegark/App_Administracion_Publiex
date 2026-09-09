@@ -110,9 +110,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   implementado. El tenant, la aplicación, la cuenta propietaria, los secretos
   separados, `0033_auth_sessions.sql`, el despliegue y el branding básico ya
   están configurados; el login correcto y el logout se verificaron el
-  2026-09-09. Quedan los casos negativos/operativos y su evidencia antes de
-  marcar el gate como completo. No se acepta una credencial predeterminada en
-  el repositorio; Access permanece como rollback temporal.
+  2026-09-09. Las pruebas locales de nonce, expiración, inactividad, revocación,
+  caída de Turso y rollback ya pasan; quedan sus comprobaciones remotas y la
+  evidencia antes de marcar el gate como completo. No se acepta una credencial
+  predeterminada en el repositorio; Access permanece como rollback temporal.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -1312,9 +1313,10 @@ Gate:
 - [ ] Gate de staging Auth0 (en ejecución): tenant gratuito, callbacks/logout,
   propietario manual, secretos separados, `0033_auth_sessions.sql`,
   `AUTH0_ENABLED` y despliegue ya están aplicados; login correcto y logout
-  pasaron smoke el 2026-09-09. Faltan contraseña incorrecta, state/nonce
-  alterado, expiración/inactividad, caída controlada de Auth0/Turso, rollback
-  con el flag apagado, auditoría final y retiro de credenciales temporales.
+  pasaron smoke el 2026-09-09. Faltan contraseña incorrecta, callback remoto con
+  nonce alterado, expiración/inactividad y revocación remotas, caída controlada
+  de Auth0/Turso, rollback remoto con el flag apagado, auditoría final y retiro
+  de credenciales temporales.
   Evidencia parcial: `docs/verification/2026-09-09-auth0-staging-gate.md`.
   Producción no entra en este gate.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,

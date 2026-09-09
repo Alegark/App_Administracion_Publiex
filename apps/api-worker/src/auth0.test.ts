@@ -198,6 +198,117 @@ describe("Auth0 BFF", () => {
     ).toBe("unauthorized");
   });
 
+  it("rechaza un callback con nonce alterado y no crea sesion", async () => {
+    const executor = sqliteExecutor();
+    const login = await createAuth0LoginResponse(context(fetch));
+    const transaction = cookieValue(login.headers.get("set-cookie"), AUTH0_TRANSACTION_COOKIE);
+    const authorizeUrl = new URL(login.headers.get("location") ?? "");
+    const idToken = await signIdToken({ nonce: "nonce-different" });
+    const fetcher: typeof fetch = async (input) => {
+      expect(String(input)).toBe(`https://${DOMAIN}/oauth/token`);
+      return Response.json({ id_token: idToken });
+    };
+    const response = await handleAuth0Callback(
+      new Request(
+        `https://publiex.test/auth/callback?code=auth0-code&state=${authorizeUrl.searchParams.get("state")}`,
+        { headers: { Cookie: `${AUTH0_TRANSACTION_COOKIE}=${transaction}` } },
+      ),
+      context(fetcher),
+      executor,
+    );
+
+    expect(response.headers.get("location")).toContain("auth_error=login_failed");
+    expect(
+      (
+        await resolveAuth0Session(
+          new Request("https://publiex.test/api/v1/session"),
+          context(fetcher),
+          executor,
+        )
+      ).status,
+    ).toBe("unauthorized");
+  });
+
+  it("rechaza una transaccion Auth0 vencida antes de intercambiar el codigo", async () => {
+    const executor = sqliteExecutor();
+    const loginContext = { ...context(fetch), nowSeconds: () => NOW_SECONDS };
+    const login = await createAuth0LoginResponse(loginContext);
+    const transaction = cookieValue(login.headers.get("set-cookie"), AUTH0_TRANSACTION_COOKIE);
+    const state = new URL(login.headers.get("location") ?? "").searchParams.get("state");
+    const response = await handleAuth0Callback(
+      new Request(`https://publiex.test/auth/callback?code=auth0-code&state=${state}`, {
+        headers: { Cookie: `${AUTH0_TRANSACTION_COOKIE}=${transaction}` },
+      }),
+      { ...context(fetch), nowSeconds: () => NOW_SECONDS + 10 * 60 + 1 },
+      executor,
+    );
+
+    expect(response.headers.get("location")).toContain("auth_error=invalid_callback");
+  });
+
+  it("falla cerrado cuando Turso no esta disponible al resolver una sesion", async () => {
+    const executor: TursoExecutor = {
+      async execute() {
+        throw new Error("turso unavailable");
+      },
+    };
+
+    const result = await resolveAuth0Session(
+      new Request("https://publiex.test/api/v1/session", {
+        headers: { Cookie: `${AUTH0_SESSION_COOKIE}${"="}${"e".repeat(43)}` },
+      }),
+      context(fetch),
+      executor,
+    );
+
+    expect(result).toEqual({ status: "unavailable" });
+  });
+
+  it("rechaza sesiones vencidas, inactivas o revocadas", async () => {
+    const cases = [
+      { name: "vencida", expiresAt: NOW_SECONDS - 1, lastSeenAt: NOW_SECONDS },
+      { name: "inactiva", expiresAt: NOW_SECONDS + 3600, lastSeenAt: NOW_SECONDS - 61 },
+      { name: "revocada", expiresAt: NOW_SECONDS + 3600, lastSeenAt: NOW_SECONDS },
+    ];
+
+    for (const [index, sessionCase] of cases.entries()) {
+      const executor = sqliteExecutor();
+      const rawToken = String.fromCharCode(102 + index).repeat(43);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+      const sessionHash = Array.from(new Uint8Array(digest))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      await executor.execute(
+        `INSERT INTO auth_sessions
+         (session_hash, provider, provider_subject, email_snapshot, display_name,
+          created_at, expires_at, last_seen_at, revoked_at)
+        VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          sessionHash,
+          "auth0|owner-1",
+          "owner@publiex.test",
+          "Propietario Publiex",
+          new Date((NOW_SECONDS - 120) * 1000).toISOString(),
+          new Date(sessionCase.expiresAt * 1000).toISOString(),
+          new Date(sessionCase.lastSeenAt * 1000).toISOString(),
+          sessionCase.name === "revocada"
+            ? new Date((NOW_SECONDS - 30) * 1000).toISOString()
+            : null,
+        ],
+      );
+
+      const result = await resolveAuth0Session(
+        new Request("https://publiex.test/api/v1/session", {
+          headers: { Cookie: `${AUTH0_SESSION_COOKIE}=${rawToken}` },
+        }),
+        { ...context(fetch), inactivitySeconds: 60 },
+        executor,
+      );
+
+      expect(result.status, sessionCase.name).toBe("unauthorized");
+    }
+  });
+
   it("revoca la sesion local durante el logout", async () => {
     const executor = sqliteExecutor();
     const rawToken = "c".repeat(43);

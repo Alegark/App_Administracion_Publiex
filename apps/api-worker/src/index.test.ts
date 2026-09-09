@@ -217,6 +217,25 @@ describe("api worker", () => {
     expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
   });
 
+  it("mantiene el rollback Access cuando Auth0 esta apagado", async () => {
+    const handler = authorizedHandler();
+    const login = await handler(new Request("https://publiex.test/auth/login"), {
+      AUTH0_ENABLED: "false",
+    });
+    const callback = await handler(
+      new Request("https://publiex.test/auth/callback?code=ignored&state=ignored"),
+      { AUTH0_ENABLED: "false" },
+    );
+    const logout = await handler(new Request("https://publiex.test/auth/logout"), {
+      AUTH0_ENABLED: "false",
+    });
+
+    expect(login.status).toBe(404);
+    expect(callback.status).toBe(404);
+    expect(logout.status).toBe(302);
+    expect(logout.headers.get("location")).toBe("/cdn-cgi/access/logout");
+  });
+
   it("cierra la sesion local y limpia la cookie sin depender de Access", async () => {
     const response = await authorizedHandler()(
       new Request("https://publiex.test/auth/logout", {
