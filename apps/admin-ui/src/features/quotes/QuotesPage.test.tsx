@@ -20,6 +20,7 @@ const quote: QuoteSummary = {
   created_at: "2026-08-22T00:00:00.000Z",
   updated_at: "2026-08-22T00:00:00.000Z",
   item_count: 2,
+  customer_name_snapshot: "Cliente Original",
 };
 
 const props = {
@@ -34,16 +35,16 @@ const props = {
 };
 
 describe("QuotesPage rendered states", () => {
-  it("renderiza la lista real sin PII ni acciones fuera de alcance", () => {
+  it("renderiza la lista real con cliente sin acciones no configuradas", () => {
     const html = renderToStaticMarkup(<QuoteListContent {...props} />);
     expect(html).toContain("00042");
     expect(html).toContain("2026-08-22");
     expect(html).toContain("2");
     expect(html).toContain("$27.84");
     expect(html).toContain("Abierta");
+    expect(html).toContain("Cliente Original");
     expect(html).toContain("Ver");
     expect(html).toContain("Editar");
-    expect(html).not.toContain("Cliente");
     expect(html).not.toContain("Convertir");
     expect(html).not.toContain("PDF");
     expect(html).not.toContain("demo");

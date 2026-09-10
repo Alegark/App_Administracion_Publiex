@@ -39,25 +39,32 @@
 }
 .quotes-list__row {
   grid-template-columns:
-    minmax(100px, 1fr) minmax(115px, 1fr) minmax(86px, 0.7fr)
-    minmax(110px, 0.95fr) minmax(110px, 0.9fr) minmax(176px, 1.2fr);
+    minmax(96px, 0.8fr) minmax(96px, 0.7fr) minmax(120px, 1fr)
+    minmax(72px, 0.5fr) minmax(104px, 0.8fr) minmax(104px, 0.8fr)
+    minmax(240px, 1.7fr);
   gap: var(--space-3);
 }
-.data-list__head.quotes-list__row > span:nth-child(3) {
+.data-list__head.quotes-list__row > span:nth-child(4) {
   text-align: center;
 }
-.data-list__head.quotes-list__row > span:nth-child(4),
-.data-list__head.quotes-list__row > span:nth-child(6) {
+.data-list__head.quotes-list__row > span:nth-child(5),
+.data-list__head.quotes-list__row > span:nth-child(7) {
   text-align: right;
+}
+.quotes-list__customer {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .quotes-list__money {
   font-weight: 700;
   text-align: right;
 }
-.quotes-list__row > .data-row__cell:nth-child(3) {
+.quotes-list__row > .data-row__cell:nth-child(4) {
   text-align: center;
 }
-.quotes-list__row > .data-row__cell:nth-child(4) {
+.quotes-list__row > .data-row__cell:nth-child(5) {
   text-align: right;
 }
 .quotes-list__row .data-row__actions {
@@ -95,12 +102,15 @@
     content: "Fecha";
   }
   .quotes-list__row > .data-row__cell:nth-child(3)::before {
-    content: "Productos";
+    content: "Cliente";
   }
   .quotes-list__row > .data-row__cell:nth-child(4)::before {
+    content: "Productos";
+  }
+  .quotes-list__row > .data-row__cell:nth-child(5)::before {
     content: "Total";
   }
-  .quotes-list__row > .data-row__cell:nth-child(5) {
+  .quotes-list__row > .data-row__cell:nth-child(6) {
     justify-content: flex-start;
   }
   .quotes-list__row > .data-row__actions {

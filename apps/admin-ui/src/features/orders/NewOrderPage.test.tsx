@@ -8,6 +8,7 @@ import type { Order } from "@publiex/api-contract";
 
 import { NewOrderPage } from "./NewOrderPage";
 import { getOrder, OrderMutationError, updateOrder } from "./orders-api";
+import { listProducts } from "../products/products-api";
 
 vi.mock("./orders-api", async () => {
   const actual = await vi.importActual<typeof import("./orders-api")>("./orders-api");
@@ -82,7 +83,10 @@ const order: Order = {
   ],
 };
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(listProducts).mockResolvedValue({ products: [], total: 0 });
+});
 
 describe("NewOrderPage real editor", () => {
   it("renderiza alta operativa sin pagos, PDF ni imágenes demo", () => {
@@ -98,6 +102,54 @@ describe("NewOrderPage real editor", () => {
     expect(html).not.toContain("Registrar pago");
     expect(html).not.toContain("Imagen para el PDF");
     expect(html).not.toContain("foto-1");
+  });
+
+  it("mantiene el catálogo cerrado hasta enfocar el buscador y oculta IDs internos", async () => {
+    vi.mocked(listProducts).mockResolvedValue({
+      products: [
+        {
+          id: "product-1",
+          category_id: "category-internal-id",
+          name: "Biombo Giratorio",
+          slug: "biombo-giratorio",
+          base_price_minor_usd: 8000,
+          is_active: true,
+          is_web_visible: true,
+          web_available_quantity: null,
+          revision: 1,
+          created_at: "2026-08-22T00:00:00.000Z",
+          updated_at: "2026-08-22T00:00:00.000Z",
+          variant_count: 1,
+        },
+      ],
+      total: 1,
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage mode="pedido" onBack={() => undefined} onSaved={() => undefined} />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const input = container.querySelector('input[aria-label="Buscar producto"]');
+    expect(input).toBeTruthy();
+    expect(container.querySelector(".order-picker__accordion")).toBeNull();
+    expect(container.textContent).not.toContain("Biombo Giratorio");
+
+    await act(async () => (input as HTMLInputElement).focus());
+    expect(container.querySelector(".order-picker__accordion")).not.toBeNull();
+    expect(container.textContent).toContain("Biombo Giratorio");
+    expect(container.textContent).not.toContain("category-internal-id");
+
+    root.unmount();
+    container.remove();
   });
 
   it("bloquea la edición si falla la hidratación y reintenta el pedido completo", async () => {

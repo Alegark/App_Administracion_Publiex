@@ -4934,6 +4934,71 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           return errorResponse("SERVICE_UNAVAILABLE", "No se pudo leer el pedido.", requestId, 503);
         }
       }
+      if (action === undefined && request.method === "DELETE") {
+        const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
+        if (expectedRevision === undefined)
+          return errorResponse("PRECONDITION_REQUIRED", "Falta If-Match.", requestId, 428);
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        try {
+          await withIdempotency(
+            executor,
+            deps.turso?.clock ?? {
+              nowIso: () => new Date().toISOString(),
+              uuid: () => crypto.randomUUID(),
+            },
+            `orders:${id}:delete`,
+            key,
+            identity.subject,
+            { id, revision: expectedRevision },
+            async (transaction) => {
+              await new OrderRepository(
+                {
+                  execute: transaction.execute.bind(transaction),
+                  transaction: async (callback) => callback(transaction),
+                },
+                deps.turso?.clock,
+              ).remove(id, expectedRevision, identity.subject, requestId);
+              return { deleted: true };
+            },
+          );
+          return new Response(null, {
+            status: 204,
+            headers: { "cache-control": "no-store", "cdn-cache-control": "no-store" },
+          });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError)
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          if (error instanceof RevisionConflictError)
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "El pedido cambio antes de eliminarse.",
+              requestId,
+              409,
+            );
+          if (error instanceof RecordNotFoundError)
+            return errorResponse("NOT_FOUND", "El pedido solicitado no existe.", requestId, 404);
+          if (error instanceof OrderTransitionError)
+            return errorResponse("INVALID_TRANSITION", error.message, requestId, 409);
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo eliminar el pedido.",
+            requestId,
+            503,
+          );
+        }
+      }
       if (action === undefined && request.method === "PATCH") {
         const expectedRevision = parseIfMatch(request.headers.get("If-Match"));
         if (expectedRevision === undefined)

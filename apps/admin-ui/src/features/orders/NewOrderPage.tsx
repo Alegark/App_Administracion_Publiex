@@ -57,7 +57,7 @@ function productLine(product: ProductSummary, detail?: Product): OrderLineDraft 
     productId: product.id,
     variantId: activeVariant?.id ?? null,
     productName: product.name,
-    categoryName: product.category_id,
+    categoryName: "",
     variantName: activeVariant?.name ?? "",
     quantity: "1",
     listedPrice: minorToDecimal(activeVariant?.price_minor_usd ?? product.base_price_minor_usd),
@@ -89,6 +89,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
   const [productQuery, setProductQuery] = useState("");
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [lines, setLines] = useState<OrderLineDraft[]>([]);
   const [customOpen, setCustomOpen] = useState(false);
   const [customName, setCustomName] = useState("");
@@ -232,6 +233,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
     }
     setLines((current) => [...current, productLine(product, detail)]);
     setProductQuery("");
+    setProductPickerOpen(false);
   };
 
   const addCustom = () => {
@@ -515,31 +517,63 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
             </div>
             <SearchInput
               aria-label="Buscar producto"
+              aria-controls="order-product-picker"
               placeholder="Buscar producto…"
               value={productQuery}
-              onChange={(event) => setProductQuery(event.target.value)}
+              aria-expanded={productPickerOpen}
+              onFocus={() => setProductPickerOpen(true)}
+              onChange={(event) => {
+                setProductQuery(event.target.value);
+                setProductPickerOpen(true);
+              }}
+              onClear={() => {
+                setProductQuery("");
+                setProductPickerOpen(false);
+              }}
             />
-            {productResults.length > 0 ? (
-              <ul className="order-picker__results">
-                {productResults.map((product) => (
-                  <li key={product.id}>
-                    <button
-                      type="button"
-                      className="order-picker__result"
-                      onClick={() => void addProduct(product)}
-                    >
-                      <span className="data-row__main">
-                        <strong>{product.name}</strong>
-                        <span>{product.category_id}</span>
-                      </span>
-                      <span className="order-picker__price">
-                        {formatOrderPrice(product.base_price_minor_usd)}
-                      </span>
-                      <Plus size={16} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            {productPickerOpen ? (
+              <div
+                id="order-product-picker"
+                className="order-picker__accordion"
+                role="region"
+                aria-label="Sugerencias de productos"
+              >
+                <div className="order-picker__accordion-head">
+                  <span>
+                    {productQuery.trim() ? "Coincidencias del catálogo" : "Productos del catálogo"}
+                  </span>
+                  <button
+                    type="button"
+                    className="order-picker__collapse"
+                    onClick={() => setProductPickerOpen(false)}
+                  >
+                    Ocultar
+                  </button>
+                </div>
+                {productResults.length > 0 ? (
+                  <ul className="order-picker__results">
+                    {productResults.map((product) => (
+                      <li key={product.id}>
+                        <button
+                          type="button"
+                          className="order-picker__result"
+                          onClick={() => void addProduct(product)}
+                        >
+                          <span className="data-row__main">
+                            <strong>{product.name}</strong>
+                          </span>
+                          <span className="order-picker__price">
+                            {formatOrderPrice(product.base_price_minor_usd)}
+                          </span>
+                          <Plus size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="order-flow__empty">No hay productos que coincidan.</p>
+                )}
+              </div>
             ) : null}
             {customOpen ? (
               <div className="order-custom">
@@ -574,10 +608,11 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
                     <div className="order-line__head">
                       <div className="data-row__main order-line__info">
                         <strong>{line.productName}</strong>
-                        <span>
-                          {line.categoryName}
-                          {line.variantName ? ` · ${line.variantName}` : ""}
-                        </span>
+                        {line.categoryName || line.variantName ? (
+                          <span>
+                            {[line.categoryName, line.variantName].filter(Boolean).join(" · ")}
+                          </span>
+                        ) : null}
                       </div>
                       <button
                         type="button"

@@ -1437,6 +1437,12 @@ describe("API contract", () => {
         orders: [{ ...summary, customer_name_snapshot: "PII" }],
         request_id: "r",
       }),
+    ).toBe(true);
+    expect(
+      isOrderListResponse({
+        orders: [{ ...summary, customer_name_snapshot: " " }],
+        request_id: "r",
+      }),
     ).toBe(false);
   });
 });

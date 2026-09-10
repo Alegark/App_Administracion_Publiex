@@ -171,6 +171,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `0034_analytics_product_views.sql` permanece solo local; no se modificaron
   staging, producción ni servicios remotos. Evidencia:
   `docs/verification/2026-09-09-admin-feedback-local.md`.
+- [x] Corte local de pedidos y cotizaciones verificado el 2026-09-10: el
+  selector de productos permanece cerrado hasta la búsqueda y elimina IDs
+  internos, las líneas se recomponen sin overflow, las listas muestran el
+  cliente con fallback explícito, cotizaciones abiertas permiten convertir o
+  cerrar, y los pedidos permiten revertir estado o eliminarse con precondición,
+  idempotencia, auditoría y bloqueo de historial financiero. `pnpm check` pasó
+  con 821 pruebas y 8 comprobaciones de inventario. No se desplegaron cambios
+  ni se modificaron staging, producción, secretos o datos remotos. Evidencia:
+  `docs/verification/2026-09-10-orders-quotes-local.md`.
 - [x] Staging actualizado el 2026-09-09 al `main` integrado (`1eb6b5b`) en el
   Worker `publiex-admin`, versión
   `edd7e682-25e4-47ea-9fd7-eb1099e3a4bf`, con `--keep-vars`. El smoke autenticado

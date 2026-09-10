@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, useToast } from "@publiex/ui";
-import { ArrowLeft, CheckCircle2, FileText, Pencil, RefreshCw, Scissors } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FileText,
+  Pencil,
+  RefreshCw,
+  Scissors,
+  Trash2,
+} from "lucide-react";
 import type {
   CreatePaymentRequest,
   Order,
@@ -14,6 +22,7 @@ import type {
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import {
   createOrderReceipt,
+  deleteOrder,
   getOrder,
   OrderMutationError,
   setOrderCutRequested,
@@ -48,6 +57,7 @@ interface OrderDetailContentProps {
   readonly onPaymentRetry?: () => void;
   readonly onOpenPayment?: () => void;
   readonly onReceipt?: () => void;
+  readonly onDelete?: () => void;
   readonly receiptLoading?: boolean;
 }
 
@@ -62,6 +72,7 @@ export function OrderDetailContent({
   onPaymentRetry,
   onOpenPayment,
   onReceipt,
+  onDelete,
   receiptLoading = false,
 }: OrderDetailContentProps) {
   const paymentBalanceMinor = paymentState?.balance?.balance_minor ?? order.balance_minor;
@@ -208,6 +219,24 @@ export function OrderDetailContent({
                 <Button variant="secondary" onClick={onReceipt} disabled={saving || receiptLoading}>
                   <FileText size={15} aria-hidden="true" />
                   {receiptLoading ? "Preparando recibo…" : "Recibo"}
+                </Button>
+              ) : null}
+              <label className="order-detail__status-control">
+                <span>Cambiar estado</span>
+                <select
+                  value={order.status}
+                  aria-label={`Cambiar estado de ${order.document_number}`}
+                  disabled={saving}
+                  onChange={(event) => onStatus(event.target.value as OrderStatus)}
+                >
+                  <option value="pending">Pendiente</option>
+                  <option value="done">Hecho</option>
+                  <option value="delivered">Entregado</option>
+                </select>
+              </label>
+              {onDelete ? (
+                <Button variant="danger" onClick={onDelete} disabled={saving}>
+                  <Trash2 size={15} aria-hidden="true" /> Eliminar pedido
                 </Button>
               ) : null}
             </div>
@@ -401,6 +430,34 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
     }
   };
 
+  const handleDelete = async () => {
+    if (!order || saving) return;
+    if (
+      !window.confirm(
+        `¿Eliminar el pedido ${order.document_number}? Esta acción solo está disponible si no tiene pagos, recibos ni una cotización de origen.`,
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await deleteOrder(order.id, order.revision);
+      toast("Pedido eliminado.", "success");
+      onChanged();
+      onBack();
+    } catch (value) {
+      toast(
+        value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
+          ? "El pedido cambió. Recarga la versión vigente e inténtalo de nuevo."
+          : mutationErrorMessage(value, "No se pudo eliminar el pedido."),
+        "warning",
+      );
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="page order-detail">
@@ -443,7 +500,10 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
             setDoneReminderOpen(true);
             return;
           }
-          void mutate(() => setOrderStatus(order.id, order.revision, status), "Pedido entregado.");
+          void mutate(
+            () => setOrderStatus(order.id, order.revision, status),
+            status === "pending" ? "Pedido devuelto a pendiente." : "Pedido entregado.",
+          );
         }}
         onCut={() =>
           void mutate(
@@ -451,6 +511,7 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
             order.cut_requested ? "Solicitud de corte retirada." : "Corte solicitado.",
           )
         }
+        onDelete={() => void handleDelete()}
         saving={saving}
         paymentState={paymentState}
         onPaymentRetry={() => void loadPayments()}
