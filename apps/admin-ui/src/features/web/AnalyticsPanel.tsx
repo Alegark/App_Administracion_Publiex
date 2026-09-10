@@ -165,14 +165,8 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
         <AnalyticsMetric
           label="Clics en Agregar"
           value={metricValue(analytics.commerce.add_to_cart_events)}
-          hint={`${metricValue(analytics.commerce.units_added)} unidades`}
+          hint={`${metricValue(analytics.commerce.units_added)} agregados`}
           icon={<ShoppingCart size={18} />}
-        />
-        <AnalyticsMetric
-          label="Vistas de producto"
-          value={metricValue(analytics.commerce.product_view_events ?? 0)}
-          hint="Detalle abierto desde el catálogo"
-          icon={<MousePointerClick size={18} />}
         />
         <AnalyticsMetric
           label="Clics a WhatsApp"
@@ -351,7 +345,8 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                     <span>{product.product_slug}</span>
                   </div>
                   <b>
-                    {product.product_views ?? 0} vistas · {product.units_added} uds.
+                    {formatCount(product.product_views ?? 0)} vistas ·{" "}
+                    {formatCount(product.units_added)} agregados
                   </b>
                 </li>
               ))}
