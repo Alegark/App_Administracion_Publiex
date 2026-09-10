@@ -63,6 +63,7 @@ export interface WebsiteAnalyticsDailyPoint {
   readonly product_view?: number;
   readonly add_to_cart: number;
   readonly whatsapp_checkout: number;
+  /** USD minor units from whatsapp_checkout events only; an intent estimate. */
   readonly amount_usd_minor: number;
 }
 

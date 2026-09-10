@@ -68,6 +68,11 @@ describe("AnalyticsPanel", () => {
     expect(html).toContain("Actividad comercial por día");
     expect(html).toContain('data-axis-label="Eventos"');
     expect(html).toContain('aria-hidden="true">Día</span>');
+    expect(html).toContain("Resumen comercial");
+    expect(html).toContain("Unidades agregadas");
+    expect(html).toContain("Valor potencial estimado");
+    expect(html).toContain("WhatsApp / agregar");
+    expect(html).toContain("Potencial por día");
   });
 
   it("conserva el periodo de siete días como selección y no inventa tráfico", () => {

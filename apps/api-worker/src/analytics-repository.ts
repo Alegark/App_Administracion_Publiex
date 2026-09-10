@@ -214,7 +214,7 @@ export class AnalyticsRepository {
                 SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_view,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout,
-                COALESCE(SUM(amount_usd_minor), 0) AS amount_usd_minor
+                COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN amount_usd_minor ELSE 0 END), 0) AS amount_usd_minor
            FROM analytics_events
           WHERE occurred_at >= ? AND occurred_at < ?
           GROUP BY date
