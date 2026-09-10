@@ -15,7 +15,7 @@ import type {
   UpdatePaymentMethodSettingsRequest,
   UpdateReminderSettingsRequest,
 } from "@publiex/api-contract";
-import { RefreshCw, Save } from "lucide-react";
+import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 
 import { rememberLogoutIntent } from "../../app/auth-navigation";
 import {
@@ -119,7 +119,6 @@ type SettingsTextField =
 type SequenceField = "prefix" | "nextValue" | "padding";
 type ReminderField = "reminderOrderDays" | "reminderQuoteDays" | "reminderInactiveMonths";
 type PaymentMethodField = "label" | "displayOrder";
-type PaymentAccountField = "methodCode" | "label" | "details" | "displayOrder";
 type SettingsStatus = "loading" | "ready" | "error";
 
 export type SettingsSessionStatus = "checking" | "authorized" | "unauthorized";
@@ -156,13 +155,9 @@ export interface SettingsViewProps {
   readonly onEmailAfterDoneChange: (checked: boolean) => void;
   readonly onPaymentMethodChange: (code: string, field: PaymentMethodField, value: string) => void;
   readonly onPaymentMethodActiveChange: (code: string, checked: boolean) => void;
-  readonly onPaymentAccountChange: (
-    clientId: string,
-    field: PaymentAccountField,
-    value: string,
-  ) => void;
-  readonly onPaymentAccountActiveChange: (clientId: string, checked: boolean) => void;
-  readonly onAddPaymentAccount: () => void;
+  readonly onPaymentMethodCurrencyChange?: (code: string, currency: PaymentCurrency) => void;
+  readonly onAddPaymentMethod?: () => void;
+  readonly onRemovePaymentMethod?: (code: string) => void;
   readonly onExportFolderChange: (value: string) => void;
   readonly session?: SettingsSession;
   readonly passwordChangeStatus?: PasswordChangeStatus;
@@ -191,9 +186,9 @@ export function SettingsView({
   onEmailAfterDoneChange,
   onPaymentMethodChange,
   onPaymentMethodActiveChange,
-  onPaymentAccountChange,
-  onPaymentAccountActiveChange,
-  onAddPaymentAccount,
+  onPaymentMethodCurrencyChange = () => undefined,
+  onAddPaymentMethod = () => undefined,
+  onRemovePaymentMethod = () => undefined,
   onExportFolderChange,
   session,
   passwordChangeStatus = "idle",
@@ -377,25 +372,50 @@ export function SettingsView({
 
           <section className="page__panel settings-advanced-section">
             <div className="page__panel-head">
-              <h2>Métodos de pago</h2>
-              <span className="settings-section__hint">
-                Activa, renombra y ordena los métodos disponibles en nuevos pagos
-              </span>
+              <div>
+                <h2>Métodos de pago</h2>
+                <span className="settings-section__hint">
+                  Activa, renombra y ordena los métodos disponibles en nuevos pagos
+                </span>
+              </div>
+              <Button variant="secondary" size="sm" type="button" onClick={onAddPaymentMethod}>
+                <Plus size={15} aria-hidden="true" />
+                Agregar método
+              </Button>
             </div>
             <div className="settings-method-list">
               {values.paymentMethods.map((method) => (
-                <div className="settings-method-row" key={method.code}>
+                <div
+                  className={`settings-method-row${method.revision === 0 ? " settings-method-row--draft" : ""}`}
+                  key={method.code}
+                >
                   <div className="settings-method-row__identity">
                     <Input
-                      label={`Nombre de ${method.code}`}
+                      label="Nombre visible"
                       value={method.label}
                       onChange={(event) =>
                         onPaymentMethodChange(method.code, "label", event.target.value)
                       }
                     />
-                    <span className="settings-pill" aria-label={`Moneda ${method.currency}`}>
-                      {method.currency === "VES" ? "Bs." : "USD"}
-                    </span>
+                    {method.revision === 0 ? (
+                      <Select
+                        label="Moneda"
+                        value={method.currency}
+                        onChange={(event) =>
+                          onPaymentMethodCurrencyChange(
+                            method.code,
+                            event.target.value as PaymentCurrency,
+                          )
+                        }
+                      >
+                        <option value="USD">USD</option>
+                        <option value="VES">Bs.</option>
+                      </Select>
+                    ) : (
+                      <span className="settings-pill" aria-label={`Moneda ${method.currency}`}>
+                        {method.currency === "VES" ? "Bs." : "USD"}
+                      </span>
+                    )}
                   </div>
                   <Input
                     label="Orden"
@@ -410,90 +430,31 @@ export function SettingsView({
                   />
                   <Switch
                     checked={method.isActive}
-                    label={`${method.label}: activo`}
+                    label={method.isActive ? "Activo" : "Inactivo"}
                     onCheckedChange={(checked) => onPaymentMethodActiveChange(method.code, checked)}
                   />
+                  {method.revision === 0 ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      className="settings-method-remove"
+                      aria-label={`Quitar nuevo método ${method.label || "sin nombre"}`}
+                      onClick={() => onRemovePaymentMethod(method.code)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </div>
-            <div className="settings-accounts__head">
-              <div>
-                <h3>Cuentas y referencias visibles</h3>
-                <p>Datos informativos para el operador. No se guardan credenciales ni secretos.</p>
-              </div>
-              <Button variant="secondary" type="button" onClick={onAddPaymentAccount}>
-                Agregar cuenta
-              </Button>
-            </div>
-            {values.paymentAccounts.length === 0 ? (
-              <p className="settings-empty">
-                No hay cuentas configuradas. Puedes agregarlas cuando las necesites.
+            <div className="settings-payment-note" role="note">
+              <strong>Solo se guarda el método, nunca cuentas ni credenciales</strong>
+              <p>
+                Crea un método con su nombre y moneda, o edita los existentes. Los métodos ya usados
+                no se eliminan: desactívalos para conservar las referencias históricas de cada pago.
               </p>
-            ) : (
-              <div className="settings-account-list">
-                {values.paymentAccounts.map((account) => (
-                  <fieldset className="settings-account-card" key={account.clientId}>
-                    <legend>{account.label || "Nueva cuenta"}</legend>
-                    <div className="settings-grid settings-grid--three">
-                      <Select
-                        className="settings-account-method"
-                        label="Método"
-                        value={account.methodCode}
-                        aria-label={`Método de ${account.label || "nueva cuenta"}`}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "methodCode", event.target.value)
-                        }
-                      >
-                        {values.paymentMethods.map((method) => (
-                          <option key={method.code} value={method.code}>
-                            {method.label}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        label="Nombre de la cuenta"
-                        value={account.label}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "label", event.target.value)
-                        }
-                      />
-                      <Input
-                        label="Orden"
-                        type="number"
-                        min="0"
-                        step="1"
-                        inputMode="numeric"
-                        value={account.displayOrder}
-                        onChange={(event) =>
-                          onPaymentAccountChange(
-                            account.clientId,
-                            "displayOrder",
-                            event.target.value,
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="settings-account-card__footer">
-                      <Textarea
-                        label="Detalle visible (banco, teléfono o referencia)"
-                        value={account.details}
-                        rows={2}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "details", event.target.value)
-                        }
-                      />
-                      <Switch
-                        checked={account.isActive}
-                        label={`${account.label || "Cuenta"}: activa`}
-                        onCheckedChange={(checked) =>
-                          onPaymentAccountActiveChange(account.clientId, checked)
-                        }
-                      />
-                    </div>
-                  </fieldset>
-                ))}
-              </div>
-            )}
+            </div>
           </section>
 
           <section className="page__panel">
@@ -896,6 +857,25 @@ function toPaymentMethodSettingsRequest(
   };
 }
 
+function newPaymentMethodCode(methods: readonly SettingsPaymentMethodForm[]): string {
+  const existing = new Set(methods.map((method) => method.code));
+  let code = "";
+  do {
+    code = `CUSTOM_${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`;
+  } while (existing.has(code));
+  return code;
+}
+
+function nextPaymentMethodOrder(methods: readonly SettingsPaymentMethodForm[]): string {
+  const maximum = methods.reduce((currentMaximum, method) => {
+    const value = Number(method.displayOrder);
+    return Number.isSafeInteger(value) && value >= 0
+      ? Math.max(currentMaximum, value)
+      : currentMaximum;
+  }, 0);
+  return String(maximum + 1);
+}
+
 function toExportSettingsRequest(values: SettingsValues): UpdateExportSettingsRequest | undefined {
   if (values.defaultExportFolder.length > 512) return undefined;
   return {
@@ -1041,7 +1021,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     }
     const paymentSettingsRequest = toPaymentMethodSettingsRequest(values);
     if (!paymentSettingsRequest) {
-      setError("Revisa el orden de los métodos y cuentas antes de guardar.");
+      setError("Revisa el orden de los métodos antes de guardar.");
       setFeedback(undefined);
       return;
     }
@@ -1189,38 +1169,36 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
           ),
         }))
       }
-      onPaymentAccountChange={(clientId, field, value) =>
+      onPaymentMethodCurrencyChange={(code, currency) =>
         setValues((current) => ({
           ...current,
-          paymentAccounts: current.paymentAccounts.map((account) =>
-            account.clientId === clientId ? { ...account, [field]: value } : account,
+          paymentMethods: current.paymentMethods.map((method) =>
+            method.code === code && method.revision === 0 ? { ...method, currency } : method,
           ),
         }))
       }
-      onPaymentAccountActiveChange={(clientId, isActive) =>
+      onAddPaymentMethod={() =>
         setValues((current) => ({
           ...current,
-          paymentAccounts: current.paymentAccounts.map((account) =>
-            account.clientId === clientId ? { ...account, isActive } : account,
-          ),
-        }))
-      }
-      onAddPaymentAccount={() =>
-        setValues((current) => ({
-          ...current,
-          paymentAccounts: [
-            ...current.paymentAccounts,
+          paymentMethods: [
+            ...current.paymentMethods,
             {
-              clientId: `draft-${crypto.randomUUID()}`,
-              id: null,
-              methodCode: current.paymentMethods[0]?.code ?? "",
-              label: "",
-              details: "",
+              code: newPaymentMethodCode(current.paymentMethods),
+              label: "Nuevo método",
+              currency: "USD",
               isActive: true,
-              displayOrder: String(current.paymentAccounts.length + 1),
+              displayOrder: nextPaymentMethodOrder(current.paymentMethods),
               revision: 0,
             },
           ],
+        }))
+      }
+      onRemovePaymentMethod={(code) =>
+        setValues((current) => ({
+          ...current,
+          paymentMethods: current.paymentMethods.filter(
+            (method) => method.code !== code || method.revision !== 0,
+          ),
         }))
       }
       onExportFolderChange={(defaultExportFolder) =>

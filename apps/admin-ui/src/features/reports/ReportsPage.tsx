@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   CustomersReportResponse,
@@ -8,6 +8,7 @@ import type {
   ReportQuery,
   ReportResponse,
   SalesReportResponse,
+  PaymentMethod,
 } from "@publiex/api-contract";
 import { Badge, Button, Input, Select, Tabs } from "@publiex/ui";
 import { BarChart3, Boxes, CreditCard, Download, FileText, Receipt, Users } from "lucide-react";
@@ -17,6 +18,7 @@ import { useReport } from "./reports-state";
 import { downloadReportCsv, type ReportMoneyFormatter } from "./reports-export";
 import { downloadReportPdf } from "./reports-pdf";
 import { downloadReportXlsx } from "./reports-xlsx";
+import { getPaymentMethodSettings } from "../settings/settings-api";
 
 import "./reports.css";
 
@@ -110,6 +112,32 @@ export function ReportsPage() {
   const [range, setRange] = useState(() => initialRange("month"));
   const [categoryId, setCategoryId] = useState("");
   const [compareValue, setCompareValue] = useState("");
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [paymentMethodCodes, setPaymentMethodCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPaymentMethodSettings()
+      .then(({ methods }) => {
+        if (!cancelled) {
+          setPaymentMethods(
+            methods.map((method) => ({
+              code: method.code,
+              label: method.label,
+              currency: method.currency,
+              is_active: method.is_active,
+              display_order: method.display_order,
+            })),
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPaymentMethods([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const query = useMemo<ReportQuery>(() => {
     const compare =
@@ -125,8 +153,11 @@ export function ReportsPage() {
       to: range.to,
       ...(categoryId.trim() && kind === "products" ? { category_id: categoryId.trim() } : {}),
       ...(compare.length ? { compare } : {}),
+      ...(kind === "payments" && paymentMethodCodes.length
+        ? { payment_method_codes: paymentMethodCodes }
+        : {}),
     };
-  }, [categoryId, compareValue, kind, range.from, range.to]);
+  }, [categoryId, compareValue, kind, paymentMethodCodes, range.from, range.to]);
   const report = useReport(query);
 
   function applyPreset(nextPreset: Preset) {
@@ -190,6 +221,47 @@ export function ReportsPage() {
               hint="Hasta 3 meses, separados por coma"
               onChange={(event) => setCompareValue(event.target.value)}
             />
+          ) : null}
+          {kind === "payments" ? (
+            <fieldset className="reports-payment-filter">
+              <legend>Métodos de pago</legend>
+              <div className="reports-payment-filter__options">
+                {paymentMethods.length === 0 ? (
+                  <span className="reports-payment-filter__empty">No hay métodos disponibles.</span>
+                ) : (
+                  paymentMethods.map((method) => {
+                    const selected = paymentMethodCodes.includes(method.code);
+                    return (
+                      <button
+                        type="button"
+                        className={`reports-payment-filter__option${selected ? " reports-payment-filter__option--selected" : ""}`}
+                        aria-pressed={selected}
+                        key={method.code}
+                        onClick={() =>
+                          setPaymentMethodCodes((current) =>
+                            selected
+                              ? current.filter((code) => code !== method.code)
+                              : [...current, method.code],
+                          )
+                        }
+                      >
+                        <span>{method.label}</span>
+                        <small>{method.currency === "VES" ? "Bs." : "USD"}</small>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              {paymentMethodCodes.length > 0 ? (
+                <button
+                  type="button"
+                  className="reports-payment-filter__clear"
+                  onClick={() => setPaymentMethodCodes([])}
+                >
+                  Mostrar todos
+                </button>
+              ) : null}
+            </fieldset>
           ) : null}
         </div>
       </section>

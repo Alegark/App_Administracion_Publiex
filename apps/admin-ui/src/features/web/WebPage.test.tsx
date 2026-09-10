@@ -60,13 +60,7 @@ const noop = () => undefined;
 describe("WebPageView", () => {
   it("muestra el resumen conectado y métricas de publicación", () => {
     const html = renderToStaticMarkup(
-      <WebPageView
-        status="ready"
-        data={data}
-        onRetry={noop}
-        onSaveRate={noop}
-        onToggleAutomaticPublish={noop}
-      />,
+      <WebPageView status="ready" data={data} onRetry={noop} onSaveRate={noop} />,
     );
 
     expect(html).toContain("Página web");
@@ -83,12 +77,7 @@ describe("WebPageView", () => {
 
   it("mantiene loading y error accionables", () => {
     const loading = renderToStaticMarkup(
-      <WebPageView
-        status="loading"
-        onRetry={noop}
-        onSaveRate={noop}
-        onToggleAutomaticPublish={noop}
-      />,
+      <WebPageView status="loading" onRetry={noop} onSaveRate={noop} />,
     );
     const error = renderToStaticMarkup(
       <WebPageView
@@ -96,7 +85,6 @@ describe("WebPageView", () => {
         error="Tu sesión no está autorizada."
         onRetry={noop}
         onSaveRate={noop}
-        onToggleAutomaticPublish={noop}
       />,
     );
 

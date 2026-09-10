@@ -47,11 +47,11 @@ describe("BannersPanel", () => {
     expect(html).toContain("image/png");
   });
 
-  it("muestra controles compactos para reemplazar o retirar una imagen existente", () => {
+  it("muestra controles compactos para reemplazar una imagen existente", () => {
     const html = renderToStaticMarkup(<BannersPanel {...props} banners={[banner]} />);
 
     expect(html).toContain("Reemplazar");
-    expect(html).toContain("Quitar");
+    expect(html).not.toContain("Quitar imagen");
     expect(html).toContain('aria-label="Reemplazar imagen de Hero principal"');
   });
 });

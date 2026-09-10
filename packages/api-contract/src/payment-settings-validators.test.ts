@@ -103,4 +103,49 @@ describe("SET-A3 contratos de configuración", () => {
       }),
     ).toBe(false);
   });
+
+  it("acepta un método nuevo con revisión cero y rechaza códigos inseguros", () => {
+    const method = paymentSettings.methods[0];
+    if (!method) throw new Error("falta método de prueba");
+    const inputMethod = {
+      code: method.code,
+      label: method.label,
+      currency: method.currency,
+      is_active: method.is_active,
+      display_order: method.display_order,
+      revision: method.revision,
+    };
+    expect(
+      isUpdatePaymentMethodSettingsRequest({
+        methods: [
+          inputMethod,
+          {
+            code: "CUSTOM_ZELLE",
+            label: "Zelle",
+            currency: "USD",
+            is_active: true,
+            display_order: 2,
+            revision: 0,
+          },
+        ],
+        accounts: [],
+      }),
+    ).toBe(true);
+    expect(
+      isUpdatePaymentMethodSettingsRequest({
+        methods: [
+          inputMethod,
+          {
+            code: "CUSTOM ZELLE",
+            label: "Zelle",
+            currency: "USD",
+            is_active: true,
+            display_order: 2,
+            revision: 0,
+          },
+        ],
+        accounts: [],
+      }),
+    ).toBe(false);
+  });
 });

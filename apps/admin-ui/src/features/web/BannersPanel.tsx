@@ -4,10 +4,12 @@ import { Badge, Button, Input, Modal, Switch, Textarea } from "@publiex/ui";
 import type {
   CreateWebsiteBannerRequest,
   PatchWebsiteBannerRequest,
+  ProductSummary,
   WebsiteBanner,
 } from "@publiex/api-contract";
 import { ChevronDown, ChevronUp, ImageOff, Pencil, Plus, Trash2, Upload } from "lucide-react";
 
+import { listProducts } from "../products/products-api";
 import { websiteBannerMediaContentUrl } from "./web-api";
 
 interface BannerDraft {
@@ -19,20 +21,12 @@ interface BannerDraft {
   is_active: boolean;
 }
 
-type PendingBannerConfirmation =
-  | {
-      readonly kind: "banner";
-      readonly id: string;
-      readonly revision: number;
-      readonly title: string;
-    }
-  | {
-      readonly kind: "media";
-      readonly id: string;
-      readonly mediaId: string;
-      readonly revision: number;
-      readonly title: string;
-    };
+type PendingBannerConfirmation = {
+  readonly kind: "banner";
+  readonly id: string;
+  readonly revision: number;
+  readonly title: string;
+};
 
 export interface BannersPanelProps {
   readonly banners: readonly WebsiteBanner[];
@@ -43,7 +37,6 @@ export interface BannersPanelProps {
   readonly onReorder: (ids: readonly string[]) => void;
   readonly onUpload?: (id: string, file: File) => void;
   readonly onReplace?: (id: string, file: File, revision: number) => void;
-  readonly onRemoveMedia?: (id: string, mediaId: string, revision: number) => void;
 }
 
 const emptyDraft = (position = 0): BannerDraft => ({
@@ -76,18 +69,11 @@ function BannerMediaPreview({
   saving,
   onUpload,
   onReplace,
-  onRequestRemoveMedia,
 }: {
   readonly banner: WebsiteBanner;
   readonly saving: boolean;
   readonly onUpload: (id: string, file: File) => void;
   readonly onReplace: (id: string, file: File, revision: number) => void;
-  readonly onRequestRemoveMedia: (
-    id: string,
-    mediaId: string,
-    revision: number,
-    title: string,
-  ) => void;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -136,21 +122,7 @@ function BannerMediaPreview({
           onError={() => setFailed(true)}
         />
       )}
-      <div className="web-banner-card__media-controls">
-        {picker(true)}
-        <Button
-          size="sm"
-          variant="secondary"
-          type="button"
-          onClick={() =>
-            onRequestRemoveMedia(banner.id, banner.media_id!, banner.revision, banner.title)
-          }
-          disabled={saving}
-        >
-          <ImageOff size={14} aria-hidden="true" />
-          Quitar
-        </Button>
-      </div>
+      <div className="web-banner-card__media-controls">{picker(true)}</div>
     </>
   );
 }
@@ -164,11 +136,13 @@ export function BannersPanel({
   onReorder,
   onUpload = () => undefined,
   onReplace = () => undefined,
-  onRemoveMedia = () => undefined,
 }: BannersPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<BannerDraft>(() => emptyDraft(banners.length));
+  const [productSearch, setProductSearch] = useState("");
+  const [productSuggestions, setProductSuggestions] = useState<ProductSummary[]>([]);
+  const [productLoading, setProductLoading] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingBannerConfirmation | null>(
     null,
   );
@@ -182,22 +156,64 @@ export function BannersPanel({
     if (editingBanner) setDraft(draftFromBanner(editingBanner));
   }, [editingBanner]);
 
+  useEffect(() => {
+    const query = productSearch.trim();
+    if (!editorOpen || draft.product_id || query.length < 2) {
+      setProductSuggestions([]);
+      setProductLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setProductLoading(true);
+    void listProducts({
+      q: query,
+      is_active: true,
+      is_web_visible: true,
+      limit: 12,
+      offset: 0,
+    })
+      .then((result) => {
+        if (!cancelled) setProductSuggestions(result.products);
+      })
+      .catch(() => {
+        if (!cancelled) setProductSuggestions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setProductLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.product_id, editorOpen, productSearch]);
+
   function openCreate() {
     setEditingId(null);
     setEditorOpen(true);
     setDraft(emptyDraft(banners.length));
+    setProductSearch("");
+    setProductSuggestions([]);
   }
 
   function openEdit(banner: WebsiteBanner) {
     setEditingId(banner.id);
     setEditorOpen(true);
     setDraft(draftFromBanner(banner));
+    setProductSearch(banner.product_name ?? "");
+    setProductSuggestions([]);
   }
 
   function closeEditor() {
     setEditingId(null);
     setEditorOpen(false);
     setDraft(emptyDraft(banners.length));
+    setProductSearch("");
+    setProductSuggestions([]);
+  }
+
+  function chooseProduct(product: ProductSummary) {
+    setDraft((current) => ({ ...current, product_id: product.id, link_url: "" }));
+    setProductSearch(product.name);
+    setProductSuggestions([]);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -207,11 +223,12 @@ export function BannersPanel({
     const parsedPosition = Number(draft.position);
     const position =
       Number.isSafeInteger(parsedPosition) && parsedPosition >= 0 ? parsedPosition : 0;
+    const productId = normalizeNullable(draft.product_id);
     const common = {
       title,
       subtitle: normalizeNullable(draft.subtitle),
-      product_id: normalizeNullable(draft.product_id),
-      link_url: normalizeNullable(draft.link_url),
+      product_id: productId,
+      link_url: productId ? null : normalizeNullable(draft.link_url),
       position,
       is_active: draft.is_active,
     };
@@ -242,16 +259,11 @@ export function BannersPanel({
     });
   }
 
-  function requestRemoveBannerMedia(id: string, mediaId: string, revision: number, title: string) {
-    setPendingConfirmation({ kind: "media", id, mediaId, revision, title });
-  }
-
   function confirmPendingAction() {
     if (!pendingConfirmation) return;
     const target = pendingConfirmation;
     setPendingConfirmation(null);
-    if (target.kind === "banner") onDelete(target.id, target.revision);
-    else onRemoveMedia(target.id, target.mediaId, target.revision);
+    onDelete(target.id, target.revision);
   }
 
   return (
@@ -296,15 +308,85 @@ export function BannersPanel({
                 maxLength={160}
                 required
               />
-              <Input
-                label="Producto (ID opcional)"
-                value={draft.product_id}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, product_id: event.target.value }))
-                }
-                maxLength={200}
-                hint="Se mostrará el nombre cuando el producto exista."
-              />
+              <div className="web-banner-editor__product-picker">
+                <Input
+                  label="Producto destino (opcional)"
+                  value={productSearch}
+                  onChange={(event) => {
+                    setProductSearch(event.target.value);
+                    setDraft((current) => ({ ...current, product_id: "", link_url: "" }));
+                  }}
+                  placeholder="Buscar por nombre"
+                  maxLength={200}
+                  hint="Escribe al menos dos caracteres para seleccionar un producto."
+                  autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={productSuggestions.length > 0}
+                />
+                {productLoading ? (
+                  <span className="web-banner-editor__product-status">Buscando…</span>
+                ) : null}
+                {productSuggestions.length > 0 ? (
+                  <div
+                    className="web-banner-editor__product-suggestions"
+                    role="listbox"
+                    aria-label="Productos sugeridos"
+                  >
+                    {productSuggestions.map((product) => (
+                      <button
+                        type="button"
+                        role="option"
+                        key={product.id}
+                        onClick={() => chooseProduct(product)}
+                      >
+                        <span>{product.name}</span>
+                        <small>
+                          {product.variant_count > 0
+                            ? `${product.variant_count} variante${product.variant_count === 1 ? "" : "s"}`
+                            : "Precio base"}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {draft.product_id ? (
+                  <div className="web-banner-editor__selected-product">
+                    <span>Destino seleccionado</span>
+                    <strong>
+                      {productSearch || editingBanner?.product_name || draft.product_id}
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((current) => ({ ...current, product_id: "", link_url: "" }))
+                      }
+                    >
+                      Quitar selección
+                    </button>
+                  </div>
+                ) : null}
+                {draft.link_url && !draft.product_id ? (
+                  <p className="web-banner-editor__legacy-link">
+                    Este banner conserva un enlace existente: <code>{draft.link_url}</code>. Se
+                    mantendrá mientras no selecciones un producto.
+                  </p>
+                ) : null}
+                {!draft.product_id ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    onClick={() => {
+                      setProductSearch("");
+                      setProductSuggestions([]);
+                      setDraft((current) => ({ ...current, product_id: "", link_url: "" }));
+                    }}
+                  >
+                    Sin destino
+                  </Button>
+                ) : null}
+              </div>
               <Textarea
                 className="web-banner-editor__wide"
                 label="Subtítulo"
@@ -314,15 +396,6 @@ export function BannersPanel({
                 }
                 maxLength={300}
                 rows={2}
-              />
-              <Input
-                label="Enlace seguro (opcional)"
-                value={draft.link_url}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, link_url: event.target.value }))
-                }
-                maxLength={500}
-                placeholder="/productos o https://…"
               />
               <Input
                 label="Posición"
@@ -371,7 +444,6 @@ export function BannersPanel({
                     saving={saving}
                     onUpload={onUpload}
                     onReplace={onReplace}
-                    onRequestRemoveMedia={requestRemoveBannerMedia}
                   />
                 </div>
                 <div className="web-banner-card__content">
@@ -456,7 +528,7 @@ export function BannersPanel({
         onClose={() => {
           if (!saving) setPendingConfirmation(null);
         }}
-        title={pendingConfirmation?.kind === "media" ? "Retirar imagen" : "Eliminar banner"}
+        title="Eliminar banner"
         className="web-confirm-modal"
         footer={
           <>
@@ -469,17 +541,15 @@ export function BannersPanel({
             </Button>
             <Button variant="danger" onClick={confirmPendingAction} disabled={saving} autoFocus>
               <Trash2 size={15} aria-hidden="true" />
-              {pendingConfirmation?.kind === "media" ? "Retirar imagen" : "Eliminar banner"}
+              Eliminar banner
             </Button>
           </>
         }
       >
         <p className="web-confirm-modal__copy">
-          {pendingConfirmation?.kind === "media"
-            ? `¿Quieres retirar la imagen de “${pendingConfirmation.title}”? El banner conservará sus datos, pero quedará sin imagen.`
-            : pendingConfirmation
-              ? `¿Quieres eliminar “${pendingConfirmation.title}”? Podrás recrearlo, pero la eliminación será lógica.`
-              : ""}
+          {pendingConfirmation
+            ? `¿Quieres eliminar “${pendingConfirmation.title}”? Podrás recrearlo, pero la eliminación será lógica.`
+            : ""}
         </p>
       </Modal>
     </>

@@ -270,6 +270,39 @@ describe("ReportsRepository", () => {
     expect(result.rows[1]?.currency).toBe("VES");
   });
 
+  it("filtra pagos por los métodos seleccionados sin alterar snapshots", async () => {
+    const executor = new QueueExecutor([
+      [
+        {
+          method_code: "CASH_USD",
+          method_label: "Efectivo USD",
+          currency: "USD",
+          amount_minor: 5000,
+          payment_count: 2,
+        },
+      ],
+    ]);
+
+    const result = await new ReportsRepository(executor).get({
+      report: "payments",
+      from: "2026-08-01",
+      to: "2026-08-31",
+      payment_method_codes: ["CASH_USD", "TRANSFER"],
+    });
+
+    expect(result.filters).toEqual({
+      category_id: null,
+      payment_method_codes: ["CASH_USD", "TRANSFER"],
+    });
+    expect(executor.calls[0]?.args).toEqual([
+      "2026-08-01T00:00:00.000Z",
+      "2026-09-01T00:00:00.000Z",
+      "CASH_USD",
+      "TRANSFER",
+    ]);
+    expect(executor.calls[0]?.sql).toContain("p.payment_method_code IN (?, ?)");
+  });
+
   it("rechaza rangos invalidos antes de consultar Turso", async () => {
     const executor = new QueueExecutor([]);
     await expect(

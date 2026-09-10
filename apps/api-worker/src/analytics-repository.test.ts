@@ -31,7 +31,7 @@ function migration(): Migration {
       CREATE TABLE analytics_events (
         id TEXT PRIMARY KEY NOT NULL,
         occurred_at TEXT NOT NULL,
-        event_type TEXT NOT NULL CHECK (event_type IN ('add_to_cart', 'whatsapp_checkout')),
+        event_type TEXT NOT NULL CHECK (event_type IN ('product_view', 'add_to_cart', 'whatsapp_checkout')),
         product_slug TEXT NULL,
         product_name TEXT NULL,
         category_name TEXT NULL,
@@ -122,6 +122,58 @@ describe("AnalyticsRepository", () => {
         product_slug: "faltante",
         quantity: 1,
         amount_usd_minor: 100,
+      }),
+    ).rejects.toThrow("producto de la métrica");
+  });
+
+  it("registra vistas de producto con snapshot y las separa de los carritos", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(executor, [migration()]);
+    const repository = new AnalyticsRepository(executor, clock);
+
+    await repository.recordEvent(
+      {
+        event_id: "event-view-1",
+        event_type: "product_view",
+        product_slug: "hablador",
+        source: "product_detail",
+        amount_usd_minor: 0,
+      },
+      {
+        product_slug: "hablador",
+        product_name: "Hablador",
+        category_name: "Carteleras",
+      },
+    );
+
+    const response = await repository.get({ days: 7 });
+    expect(response.commerce).toMatchObject({ product_view_events: 1, add_to_cart_events: 0 });
+    expect(response.commerce.daily.at(-1)).toMatchObject({ product_view: 1, add_to_cart: 0 });
+    expect(response.commerce.top_products).toEqual([
+      {
+        product_slug: "hablador",
+        product_name: "Hablador",
+        product_views: 1,
+        add_to_cart: 0,
+        units_added: 0,
+      },
+    ]);
+    expect(response.commerce.sources).toEqual([
+      { source: "product_detail", product_view: 1, add_to_cart: 0, whatsapp_checkout: 0 },
+    ]);
+  });
+
+  it("no permite registrar una vista sin snapshot de producto", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(executor, [migration()]);
+    const repository = new AnalyticsRepository(executor, clock);
+
+    await expect(
+      repository.recordEvent({
+        event_id: "event-view-2",
+        event_type: "product_view",
+        product_slug: "faltante",
+        amount_usd_minor: 0,
       }),
     ).rejects.toThrow("producto de la métrica");
   });

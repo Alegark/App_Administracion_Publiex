@@ -65,9 +65,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -89,7 +86,9 @@ describe("SettingsView", () => {
     expect(html).toContain("Cotizaciones abiertas");
     expect(html).toContain("Clientes inactivos");
     expect(html).toContain("Métodos de pago");
-    expect(html).toContain("Cuentas y referencias visibles");
+    expect(html).toContain("Solo se guarda el método, nunca cuentas ni credenciales");
+    expect(html).toContain("Agregar método");
+    expect(html).not.toContain("Cuentas y referencias visibles");
     expect(html).toContain("Exportes");
     expect(html).toContain("Carpeta sugerida para exportes");
     expect(html).toContain("Acceso y sesión");
@@ -115,9 +114,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -137,9 +133,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -166,7 +159,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("muestra una cuenta visible con selector y estado administrable", () => {
+  it("mantiene referencias históricas fuera del editor de métodos de pago", () => {
     const html = renderToStaticMarkup(
       <SettingsView
         status="ready"
@@ -194,21 +187,55 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
       />,
     );
 
-    expect(html).toContain("Caja principal");
-    expect(html).toContain("Referencia visible");
-    expect(html).toContain("publiex-select-field settings-account-method");
-    expect(html).toContain('role="combobox"');
-    expect(html).not.toContain('class="settings-select"');
-    expect(html).toContain("Método de Caja principal");
+    expect(html).not.toContain("Caja principal");
+    expect(html).not.toContain("Referencia visible");
+    expect(html).not.toContain("Cuentas y referencias visibles");
+    expect(html).toContain("Solo se guarda el método, nunca cuentas ni credenciales");
+  });
+
+  it("muestra moneda y retiro solo para un método nuevo sin exponer el código interno", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          paymentMethods: [
+            ...values.paymentMethods,
+            {
+              code: "CUSTOM_ZELLE",
+              label: "Zelle",
+              currency: "USD",
+              isActive: true,
+              displayOrder: "2",
+              revision: 0,
+            },
+          ],
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+
+    expect(html).toContain("Zelle");
+    expect(html).toContain('aria-label="Quitar nuevo método Zelle"');
+    expect(html).toContain("Moneda");
+    expect(html).not.toContain("CUSTOM_ZELLE");
   });
 
   it("muestra la identidad de Access y el cierre de sesión sin crear sesiones propias", () => {
@@ -233,9 +260,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}

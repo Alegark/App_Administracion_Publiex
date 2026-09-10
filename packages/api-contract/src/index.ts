@@ -339,6 +339,7 @@ export const EXPORT_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/exports` as co
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
+export const PRODUCT_KEYWORDS_ENDPOINT = `${PRODUCTS_ENDPOINT}/keywords` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
 export const MARKETING_AUDIENCE_ENDPOINT = `${API_V1_PREFIX}/marketing/audience` as const;
 export const MARKETING_EMAIL_CONSENTS_ENDPOINT =
@@ -910,6 +911,22 @@ export interface ProductListResponse {
   readonly total: number;
   readonly limit: number;
   readonly offset: number;
+  readonly request_id: string;
+}
+
+export interface ProductKeywordSuggestion {
+  readonly value: string;
+  readonly normalized_value: string;
+  readonly usage_count: number;
+}
+
+export interface ProductKeywordSuggestionsQuery {
+  readonly q: string;
+  readonly limit: number;
+}
+
+export interface ProductKeywordSuggestionsResponse {
+  readonly keywords: readonly ProductKeywordSuggestion[];
   readonly request_id: string;
 }
 
@@ -2815,6 +2832,35 @@ export function isProductListResponse(value: unknown): value is ProductListRespo
   );
 }
 
+export function isProductKeywordSuggestion(value: unknown): value is ProductKeywordSuggestion {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["value", "normalized_value", "usage_count"]) &&
+    typeof candidate.value === "string" &&
+    candidate.value.trim().length > 0 &&
+    withinLimit(candidate.value, PRODUCT_STRING_LIMITS.keyword) &&
+    typeof candidate.normalized_value === "string" &&
+    candidate.normalized_value === normalizeProductKeyword(candidate.value) &&
+    candidate.normalized_value.length > 0 &&
+    withinLimit(candidate.normalized_value, PRODUCT_STRING_LIMITS.keyword) &&
+    isNonNullableInteger(candidate.usage_count, 1)
+  );
+}
+
+export function isProductKeywordSuggestionsResponse(
+  value: unknown,
+): value is ProductKeywordSuggestionsResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["keywords", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.keywords) &&
+    candidate.keywords.every(isProductKeywordSuggestion)
+  );
+}
+
 export function isSessionResponse(value: unknown): value is SessionResponse {
   if (!value || typeof value !== "object") return false;
 
@@ -3194,6 +3240,25 @@ export function parseProductListQuery(params: URLSearchParams): ProductListQuery
     limit,
     offset,
   };
+}
+
+export function parseProductKeywordSuggestionsQuery(
+  params: URLSearchParams,
+): ProductKeywordSuggestionsQuery | undefined {
+  const allowed = new Set(["q", "limit"]);
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.has(key) || seen.has(key)) return undefined;
+    seen.add(key);
+  }
+
+  const q = params.get("q")?.trim() ?? "";
+  if (q.length < 2 || q.length > PRODUCT_STRING_LIMITS.keyword) return undefined;
+
+  const limit = parseIntegerParam(params.get("limit"), 8);
+  if (limit === undefined || limit < 1 || limit > 20) return undefined;
+
+  return { q, limit };
 }
 
 export function isCustomer(value: unknown): value is Customer {

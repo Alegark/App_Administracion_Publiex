@@ -161,6 +161,16 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   810 tests y la revisión visual se hizo en 1280 px y 687 px. Staging y
   producción no se modificaron. Evidencia:
   `docs/verification/2026-09-09-ui-polish-local.md`.
+- [x] Corte local de feedback integral del administrativo verificado el
+  2026-09-09: sugerencias para clientes/productos y palabras clave, selector de
+  variantes, imágenes pendientes al crear productos, alineación responsive de
+  filtros/tabs, tasa y publicación informativas, destinos de banners,
+  analíticas de vistas/agregados/WhatsApp, filtros de métodos de pago, altas de
+  métodos con códigos internos seguros y PDF paginado. `pnpm check` pasó con
+  816 tests; la revisión visual local se realizó en 687×552 px. La migración
+  `0034_analytics_product_views.sql` permanece solo local; no se modificaron
+  staging, producción ni servicios remotos. Evidencia:
+  `docs/verification/2026-09-09-admin-feedback-local.md`.
 - [x] Gate de sesión Auth0 verificado el 2026-09-09: staging publicó el commit
   `56f4c76` en la versión Worker
   `3f9bb6fa-6faf-461a-ab18-3abb551928b4`; el administrativo ya no monta el

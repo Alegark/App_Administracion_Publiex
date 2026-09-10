@@ -1188,6 +1188,16 @@ export function PublicCatalogApp() {
   }, [selectedSlug]);
 
   useEffect(() => {
+    if (detailStatus !== "ready" || !detail) return;
+    trackAnalytics({
+      event_type: "product_view",
+      source: "product_detail",
+      product_slug: detail.slug,
+      amount_usd_minor: 0,
+    });
+  }, [detail, detailStatus, trackAnalytics]);
+
+  useEffect(() => {
     const handlePopState = () => {
       setSelectedSlug(publicCatalogSlug(window.location.pathname));
     };

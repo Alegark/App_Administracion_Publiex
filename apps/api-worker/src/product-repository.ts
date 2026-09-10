@@ -62,6 +62,10 @@ function normalizeTrimmed(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
 function compatibilityThicknessMillimeters(micrometers: number | null): number | null {
   return micrometers === null || micrometers % 1000 !== 0 ? null : micrometers / 1000;
 }
@@ -369,6 +373,29 @@ export class ProductRepository {
     const product = await this.getProductWithExecutor(this.executor, id);
     if (!product) return undefined;
     return this.fillRelations(this.executor, product);
+  }
+
+  async listKeywordSuggestions(
+    query: string,
+    limit: number,
+  ): Promise<readonly { value: string; normalized_value: string; usage_count: number }[]> {
+    const normalizedQuery = normalizeProductKeyword(query);
+    const pattern = `%${escapeLike(normalizedQuery)}%`;
+    const result = await this.executor.execute(
+      `SELECT MIN(value) AS value, normalized_value,
+              COUNT(DISTINCT product_id) AS usage_count
+         FROM product_keywords
+        WHERE lower(value) LIKE ? ESCAPE '\\' OR normalized_value LIKE ? ESCAPE '\\'
+        GROUP BY normalized_value
+        ORDER BY usage_count DESC, MIN(value) COLLATE NOCASE ASC
+        LIMIT ?`,
+      [pattern, pattern, limit],
+    );
+    return result.rows.map((row) => ({
+      value: String(row.value),
+      normalized_value: String(row.normalized_value),
+      usage_count: Number(row.usage_count),
+    }));
   }
 
   async create(input: CreateProductRequest, actor: string, requestId: string): Promise<Product> {

@@ -95,12 +95,18 @@ function mapDailyRows(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || byDate.has(date)) {
       throw new TursoUnavailableError();
     }
-    byDate.set(date, {
+    const productViews = safeInteger(row.product_view);
+    const point: WebsiteAnalyticsDailyPoint = {
       date,
       add_to_cart: safeInteger(row.add_to_cart),
       whatsapp_checkout: safeInteger(row.whatsapp_checkout),
       amount_usd_minor: safeInteger(row.amount_usd_minor, 100_000_000_000),
-    });
+    };
+    if (productViews > 0) {
+      byDate.set(date, { ...point, product_view: productViews });
+    } else {
+      byDate.set(date, point);
+    }
   }
 
   const start = new Date(`${range.from}T00:00:00.000Z`);
@@ -118,20 +124,28 @@ function mapDailyRows(
 }
 
 function mapTopProducts(rows: readonly SqlRow[]): WebsiteAnalyticsTopProduct[] {
-  return rows.map((row) => ({
-    product_slug: text(row, "product_slug"),
-    product_name: text(row, "product_name", "Producto"),
-    add_to_cart: safeInteger(row.add_to_cart),
-    units_added: safeInteger(row.units_added),
-  }));
+  return rows.map((row) => {
+    const productViews = safeInteger(row.product_views);
+    const product = {
+      product_slug: text(row, "product_slug"),
+      product_name: text(row, "product_name", "Producto"),
+      add_to_cart: safeInteger(row.add_to_cart),
+      units_added: safeInteger(row.units_added),
+    };
+    return productViews > 0 ? { ...product, product_views: productViews } : product;
+  });
 }
 
 function mapSources(rows: readonly SqlRow[]): WebsiteAnalyticsSource[] {
-  return rows.map((row) => ({
-    source: text(row, "source", "unknown"),
-    add_to_cart: safeInteger(row.add_to_cart),
-    whatsapp_checkout: safeInteger(row.whatsapp_checkout),
-  }));
+  return rows.map((row) => {
+    const productViews = safeInteger(row.product_view);
+    const source = {
+      source: text(row, "source", "unknown"),
+      add_to_cart: safeInteger(row.add_to_cart),
+      whatsapp_checkout: safeInteger(row.whatsapp_checkout),
+    };
+    return productViews > 0 ? { ...source, product_view: productViews } : source;
+  });
 }
 
 export class AnalyticsRepository {
@@ -144,7 +158,9 @@ export class AnalyticsRepository {
     input: CreateCatalogAnalyticsEventRequest,
     snapshot?: AnalyticsProductSnapshot,
   ): Promise<void> {
-    if (input.event_type === "add_to_cart" && !snapshot) {
+    const isProductEvent =
+      input.event_type === "product_view" || input.event_type === "add_to_cart";
+    if (isProductEvent && !snapshot) {
       throw new AnalyticsValidationError("El producto de la métrica no está disponible.");
     }
     const isAddToCart = input.event_type === "add_to_cart";
@@ -157,13 +173,17 @@ export class AnalyticsRepository {
         input.event_id,
         this.clock.nowIso(),
         input.event_type,
-        isAddToCart ? snapshot?.product_slug : null,
-        isAddToCart ? snapshot?.product_name : null,
-        isAddToCart ? snapshot?.category_name : null,
+        isProductEvent ? snapshot?.product_slug : null,
+        isProductEvent ? snapshot?.product_name : null,
+        isProductEvent ? snapshot?.category_name : null,
         input.source ?? "catalog",
         isAddToCart ? (input.variant_name ?? null) : null,
         isAddToCart ? (input.quantity ?? null) : null,
-        isAddToCart ? null : (input.item_count ?? null),
+        isAddToCart
+          ? null
+          : input.event_type === "whatsapp_checkout"
+            ? (input.item_count ?? null)
+            : null,
         input.amount_usd_minor,
       ],
     );
@@ -191,6 +211,7 @@ export class AnalyticsRepository {
       await Promise.all([
         this.executor.execute(
           `SELECT substr(occurred_at, 1, 10) AS date,
+                SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_view,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout,
                 COALESCE(SUM(amount_usd_minor), 0) AS amount_usd_minor
@@ -202,6 +223,7 @@ export class AnalyticsRepository {
         ),
         this.executor.execute(
           `SELECT
+            COALESCE(SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END), 0) AS product_view_events,
             COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END), 0) AS add_to_cart_events,
             COALESCE(SUM(CASE WHEN event_type = 'add_to_cart' THEN quantity ELSE 0 END), 0) AS units_added,
             COALESCE(SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END), 0) AS whatsapp_intents,
@@ -212,10 +234,11 @@ export class AnalyticsRepository {
         ),
         this.executor.execute(
           `SELECT product_slug, MAX(product_name) AS product_name,
-                COUNT(*) AS add_to_cart,
+                SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_views,
+                SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 COALESCE(SUM(quantity), 0) AS units_added
            FROM analytics_events
-          WHERE event_type = 'add_to_cart'
+          WHERE event_type IN ('product_view', 'add_to_cart')
             AND product_slug IS NOT NULL
             AND occurred_at >= ? AND occurred_at < ?
           GROUP BY product_slug
@@ -225,12 +248,13 @@ export class AnalyticsRepository {
         ),
         this.executor.execute(
           `SELECT COALESCE(source, 'unknown') AS source,
+                SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_view,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
                 SUM(CASE WHEN event_type = 'whatsapp_checkout' THEN 1 ELSE 0 END) AS whatsapp_checkout
            FROM analytics_events
           WHERE occurred_at >= ? AND occurred_at < ?
           GROUP BY source
-          ORDER BY (add_to_cart + whatsapp_checkout) DESC, source ASC
+          ORDER BY (product_view + add_to_cart + whatsapp_checkout) DESC, source ASC
           LIMIT 20`,
           [range.startIso, range.endExclusiveIso],
         ),
@@ -238,7 +262,8 @@ export class AnalyticsRepository {
       ]);
 
     const totals = totalsResult.rows[0] ?? {};
-    const commerce: WebsiteAnalyticsCommerce = {
+    const productViewEvents = safeInteger(totals.product_view_events);
+    const commerceBase = {
       add_to_cart_events: safeInteger(totals.add_to_cart_events),
       units_added: safeInteger(totals.units_added),
       whatsapp_intents: safeInteger(totals.whatsapp_intents),
@@ -247,6 +272,10 @@ export class AnalyticsRepository {
       top_products: mapTopProducts(topProductsResult.rows),
       sources: mapSources(sourcesResult.rows),
     };
+    const commerce: WebsiteAnalyticsCommerce =
+      productViewEvents > 0
+        ? { ...commerceBase, product_view_events: productViewEvents }
+        : commerceBase;
 
     return {
       range: { from: range.from, to: range.to, days: range.days },
