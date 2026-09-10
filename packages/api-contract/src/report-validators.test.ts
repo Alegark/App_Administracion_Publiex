@@ -60,6 +60,34 @@ describe("report query contract", () => {
     });
   });
 
+  it("acepta filtros de métodos únicamente para el informe de pagos", () => {
+    expect(
+      parseReportQuery(
+        new URLSearchParams({
+          report: "payments",
+          from: "2026-08-01",
+          to: "2026-08-31",
+          payment_method_codes: "CASH_USD,TRANSFER",
+        }),
+      ),
+    ).toEqual({
+      report: "payments",
+      from: "2026-08-01",
+      to: "2026-08-31",
+      payment_method_codes: ["CASH_USD", "TRANSFER"],
+    });
+    expect(
+      parseReportQuery(
+        new URLSearchParams({
+          report: "sales",
+          from: "2026-08-01",
+          to: "2026-08-31",
+          payment_method_codes: "CASH_USD",
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
   it("rechaza parametros desconocidos, rangos invalidos y mas de tres comparaciones", () => {
     expect(
       parseReportQuery(

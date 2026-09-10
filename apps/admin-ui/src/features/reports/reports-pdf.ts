@@ -28,7 +28,13 @@ const SECTION_HEADERS = new Set([
   "Método",
   "Comparación",
 ]);
-const METADATA_LABELS = new Set(["Informe", "Desde", "Hasta", "Filtro de categoría"]);
+const METADATA_LABELS = new Set([
+  "Informe",
+  "Desde",
+  "Hasta",
+  "Filtro de categoría",
+  "Filtro de métodos de pago",
+]);
 
 export interface ReportPdfResult {
   readonly bytes: Uint8Array;

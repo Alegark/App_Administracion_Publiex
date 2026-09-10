@@ -119,7 +119,7 @@
 
 .settings-method-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem auto;
+  grid-template-columns: minmax(0, 1fr) 6rem auto auto;
   align-items: end;
   gap: var(--space-3);
   padding: var(--space-3);
@@ -155,6 +155,42 @@
 .settings-account-card__footer > .publiex-switch {
   align-self: center;
   justify-self: end;
+}
+
+.settings-method-row--draft {
+  border-color: color-mix(in srgb, var(--brand-blue) 28%, var(--border));
+  background: var(--brand-subtle);
+}
+
+.settings-method-row--draft .publiex-field {
+  min-width: 0;
+}
+
+.settings-method-remove {
+  min-width: 2.5rem;
+  padding-inline: var(--space-2);
+}
+
+.settings-payment-note {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle, var(--surface));
+}
+
+.settings-payment-note strong {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.settings-payment-note p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .settings-accounts__head {
@@ -394,12 +430,18 @@
   }
 
   .settings-method-row {
-    grid-template-columns: minmax(0, 1fr) 5.5rem;
+    grid-template-columns: minmax(0, 1fr) 5.5rem auto;
   }
 
   .settings-method-row > .publiex-switch {
-    grid-column: 1 / -1;
+    grid-column: 1 / 2;
     justify-self: start;
+  }
+
+  .settings-method-row > .settings-method-remove {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
   }
 }
 
@@ -429,6 +471,13 @@
   .settings-account-card__footer,
   .settings-access-card {
     grid-template-columns: 1fr;
+  }
+
+  .settings-method-row > .publiex-switch,
+  .settings-method-row > .settings-method-remove {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: start;
   }
 
   .settings-method-row > .publiex-switch,

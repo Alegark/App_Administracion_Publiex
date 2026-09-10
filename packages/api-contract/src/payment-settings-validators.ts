@@ -109,6 +109,13 @@ function isPaymentCurrency(value: unknown): value is PaymentCurrency {
   return value === "USD" || value === "VES";
 }
 
+function isPaymentMethodCode(value: unknown): value is string {
+  return (
+    isNonEmptyString(value, PAYMENT_METHOD_SETTINGS_LIMITS.method_code) &&
+    /^[A-Za-z0-9_-]+$/.test(value)
+  );
+}
+
 function isThreshold(value: unknown, minimum: number, maximum: number): value is number {
   return (
     typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
@@ -188,18 +195,21 @@ const accountKeys = [
 ] as const;
 const accountResponseKeys = [...accountKeys, "created_at", "updated_at"] as const;
 
-function isMethod(value: unknown, withResponseFields: boolean): boolean {
+function isMethod(value: unknown, withResponseFields: boolean, allowNewRevision = false): boolean {
   const candidate = record(value);
   if (!candidate) return false;
   const keys = withResponseFields ? methodResponseKeys : methodKeys;
   if (!hasOnlyKeys(candidate, keys)) return false;
+  const revisionOk = allowNewRevision
+    ? isInputRevision(candidate.revision)
+    : isRevision(candidate.revision);
   return (
-    isNonEmptyString(candidate.code, PAYMENT_METHOD_SETTINGS_LIMITS.method_code) &&
+    isPaymentMethodCode(candidate.code) &&
     isNonEmptyString(candidate.label, PAYMENT_METHOD_SETTINGS_LIMITS.method_label) &&
     isPaymentCurrency(candidate.currency) &&
     typeof candidate.is_active === "boolean" &&
     isDisplayOrder(candidate.display_order) &&
-    isRevision(candidate.revision) &&
+    revisionOk &&
     (!withResponseFields ||
       isString(candidate.updated_at, PAYMENT_METHOD_SETTINGS_LIMITS.updated_at))
   );
@@ -263,7 +273,7 @@ export function isUpdatePaymentMethodSettingsRequest(
     .filter((id): id is string => typeof id === "string");
   return (
     methods.length > 0 &&
-    methods.every((method) => isMethod(method, false)) &&
+    methods.every((method) => isMethod(method, false, true)) &&
     accounts.every((account) => isAccount(account, false)) &&
     uniqueValues(methods, "code") &&
     new Set(accountIds).size === accountIds.length &&

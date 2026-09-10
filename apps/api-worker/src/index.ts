@@ -15,6 +15,7 @@ import {
   MARKETING_EMAIL_CONSENTS_ENDPOINT,
   MARKETING_TEMPLATES_ENDPOINT,
   PRODUCTS_ENDPOINT,
+  PRODUCT_KEYWORDS_ENDPOINT,
   isReorderProductMediaRequest,
   isUpdateProductMediaRequest,
   HEALTH_ENDPOINT,
@@ -48,6 +49,7 @@ import {
   parseCustomerListQuery,
   parseOrderListQuery,
   parseProductListQuery,
+  parseProductKeywordSuggestionsQuery,
   parsePaymentListQuery,
   parseQuoteListQuery,
   isCreateProductRequest,
@@ -780,7 +782,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       try {
         let snapshot;
-        if (body.event_type === "add_to_cart") {
+        if (body.event_type === "product_view" || body.event_type === "add_to_cart") {
           const slug = body.product_slug;
           if (!slug) {
             return errorResponse(
@@ -2862,12 +2864,23 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
       }
 
+      const isKeywordSuggestionsPath = url.pathname === PRODUCT_KEYWORDS_ENDPOINT;
+
       if (request.method === "GET") {
         if (url.pathname === PRODUCTS_ENDPOINT) {
           if (!parseProductListQuery(url.searchParams)) {
             return errorResponse(
               "VALIDATION_ERROR",
               "Los parametros de productos no son validos.",
+              requestId,
+              400,
+            );
+          }
+        } else if (isKeywordSuggestionsPath) {
+          if (!parseProductKeywordSuggestionsQuery(url.searchParams)) {
+            return errorResponse(
+              "VALIDATION_ERROR",
+              "Los parametros de palabras clave no son validos.",
               requestId,
               400,
             );
@@ -2888,6 +2901,38 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
       }
 
       const repository = new ProductRepository(executor, deps.turso?.clock);
+
+      if (isKeywordSuggestionsPath) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para sugerencias de palabras clave.",
+            requestId,
+            405,
+          );
+        }
+        const query = parseProductKeywordSuggestionsQuery(url.searchParams);
+        if (!query) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los parametros de palabras clave no son validos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const keywords = await repository.listKeywordSuggestions(query.q, query.limit);
+          return json({ keywords, request_id: requestId });
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar las sugerencias de palabras clave.",
+            requestId,
+            503,
+          );
+        }
+      }
+
       const mediaSegments = url.pathname
         .slice(PRODUCTS_ENDPOINT.length + 1)
         .split("/")

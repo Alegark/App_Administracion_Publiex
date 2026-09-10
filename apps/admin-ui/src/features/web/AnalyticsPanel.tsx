@@ -1,4 +1,4 @@
-import { BarChart3, Eye, MousePointerClick, MessageCircle, ShoppingCart } from "lucide-react";
+import { BarChart3, Eye, MousePointerClick, ShoppingCart } from "lucide-react";
 import { Badge, Select } from "@publiex/ui";
 import type { WebsiteAnalyticsResponse } from "@publiex/api-contract";
 import type { CSSProperties, ReactNode } from "react";
@@ -7,13 +7,6 @@ interface AnalyticsPanelProps {
   readonly analytics: WebsiteAnalyticsResponse;
   readonly loading?: boolean;
   readonly onRangeChange?: (days: number) => void;
-}
-
-function formatUsdMinor(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(value / 100);
 }
 
 function metricValue(value: number | null): string {
@@ -78,8 +71,8 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
       }))
     : analytics.commerce.daily.map((point) => ({
         date: point.date,
-        value: point.add_to_cart + point.whatsapp_checkout,
-        detail: `${formatCount(point.add_to_cart + point.whatsapp_checkout)} eventos; ${formatCount(point.add_to_cart)} clics en Agregar; ${formatCount(point.whatsapp_checkout)} intentos por WhatsApp`,
+        value: (point.product_view ?? 0) + point.add_to_cart,
+        detail: `${formatCount((point.product_view ?? 0) + point.add_to_cart)} eventos; ${formatCount(point.product_view ?? 0)} vistas de producto; ${formatCount(point.add_to_cart)} clics en Agregar`,
       }));
   const chartDays = Math.max(chartPoints.length, 1);
   const maxValue = Math.max(1, ...chartPoints.map((point) => point.value));
@@ -162,10 +155,10 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           icon={<ShoppingCart size={18} />}
         />
         <AnalyticsMetric
-          label="Intentos por WhatsApp"
-          value={metricValue(analytics.commerce.whatsapp_intents)}
-          hint={formatUsdMinor(analytics.commerce.potential_value_usd_minor)}
-          icon={<MessageCircle size={18} />}
+          label="Vistas de producto"
+          value={metricValue(analytics.commerce.product_view_events ?? 0)}
+          hint="Detalle abierto desde el catálogo"
+          icon={<MousePointerClick size={18} />}
         />
       </section>
 
@@ -254,7 +247,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           <div className="page__panel-head">
             <div>
               <h2>Productos con interés</h2>
-              <p className="web-panel__hint">Eventos de añadido al carrito</p>
+              <p className="web-panel__hint">Vistas de producto y añadidos al carrito</p>
             </div>
             <MousePointerClick size={18} aria-hidden="true" className="web-analytics__accent" />
           </div>
@@ -268,7 +261,9 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                     <strong>{product.product_name}</strong>
                     <span>{product.product_slug}</span>
                   </div>
-                  <b>{product.units_added} uds.</b>
+                  <b>
+                    {product.product_views ?? 0} vistas · {product.units_added} uds.
+                  </b>
                 </li>
               ))}
             </ul>
@@ -291,9 +286,12 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                 <li key={source.source}>
                   <div>
                     <strong>{source.source}</strong>
-                    <span>{source.add_to_cart} carritos</span>
+                    <span>
+                      {source.product_view ?? 0} vistas · {source.add_to_cart} añadidos ·{" "}
+                      {source.whatsapp_checkout} WhatsApp
+                    </span>
                   </div>
-                  <b>{source.whatsapp_checkout} WhatsApp</b>
+                  <b>{(source.product_view ?? 0) + source.add_to_cart} eventos</b>
                 </li>
               ))}
             </ul>

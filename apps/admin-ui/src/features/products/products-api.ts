@@ -1,14 +1,17 @@
 import {
   PRODUCTS_ENDPOINT,
+  PRODUCT_KEYWORDS_ENDPOINT,
   productEndpoint,
   isProductListResponse,
   isProductResponse,
+  isProductKeywordSuggestionsResponse,
 } from "@publiex/api-contract";
 import type {
   CreateProductRequest,
   PatchProductRequest,
   Product,
   ProductListQuery,
+  ProductKeywordSuggestion,
   ProductSummary,
 } from "@publiex/api-contract";
 import { fetchMutation } from "../../app/mutation-guard";
@@ -44,6 +47,21 @@ export class ProductUpdateError extends Error {
 export interface ProductListResult {
   readonly products: ProductSummary[];
   readonly total: number;
+}
+
+export async function listProductKeywordSuggestions(
+  q: string,
+  limit = 8,
+): Promise<ProductKeywordSuggestion[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  const response = await fetch(`${PRODUCT_KEYWORDS_ENDPOINT}?${params.toString()}`, {
+    headers: { accept: "application/json" },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isProductKeywordSuggestionsResponse(body)) {
+    throw new Error("No se pudieron cargar las sugerencias de palabras clave.");
+  }
+  return [...body.keywords];
 }
 
 export async function listProducts(

@@ -17,6 +17,9 @@ export async function getReport(query: ReportQuery): Promise<ReportResponse> {
   const params = new URLSearchParams({ report: query.report, from: query.from, to: query.to });
   if (query.category_id) params.set("category_id", query.category_id);
   if (query.compare?.length) params.set("compare", query.compare.join(","));
+  if (query.payment_method_codes?.length) {
+    params.set("payment_method_codes", query.payment_method_codes.join(","));
+  }
 
   const response = await fetch(`${REPORTS_ENDPOINT}?${params.toString()}`, {
     headers: { accept: "application/json" },

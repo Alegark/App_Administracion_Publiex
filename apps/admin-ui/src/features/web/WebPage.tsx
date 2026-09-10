@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Badge, Button, Input, Modal, ServiceStatusIndicator, Switch, Tabs } from "@publiex/ui";
+import { Badge, Button, Input, Modal, ServiceStatusIndicator, Tabs } from "@publiex/ui";
 import type {
   CreateWebsiteBannerRequest,
   PatchWebsiteBannerRequest,
@@ -20,11 +20,9 @@ import {
   WebsiteApiError,
   createWebsiteBanner,
   deleteWebsiteBanner,
-  deleteWebsiteBannerMedia,
   loadWebsiteData,
   getWebsiteAnalytics,
   patchWebsiteBanner,
-  putWebsitePublication,
   putWebsiteRate,
   reorderWebsiteBanners,
   replaceWebsiteBannerMedia,
@@ -61,13 +59,11 @@ export interface WebPageViewProps {
   readonly status: WebPageStatus;
   readonly data?: WebPageData;
   readonly savingRate?: boolean;
-  readonly savingPublication?: boolean;
   readonly savingBanners?: boolean;
   readonly error?: string;
   readonly feedback?: string;
   readonly onRetry: () => void;
   readonly onSaveRate: (value: string, source: string) => void;
-  readonly onToggleAutomaticPublish: (checked: boolean) => void;
   readonly onCreateBanner?: (input: CreateWebsiteBannerRequest) => void;
   readonly onUpdateBanner?: (
     id: string,
@@ -78,7 +74,6 @@ export interface WebPageViewProps {
   readonly onReorderBanners?: (ids: readonly string[]) => void;
   readonly onUploadBanner?: (id: string, file: File) => void;
   readonly onReplaceBanner?: (id: string, file: File, revision: number) => void;
-  readonly onRemoveBannerMedia?: (id: string, mediaId: string, revision: number) => void;
   readonly onAnalyticsRangeChange?: (days: number) => void;
   readonly loadingAnalytics?: boolean;
 }
@@ -133,33 +128,28 @@ export function WebPageView({
   status,
   data,
   savingRate = false,
-  savingPublication = false,
   savingBanners = false,
   error,
   feedback,
   onRetry,
   onSaveRate,
-  onToggleAutomaticPublish,
   onCreateBanner = () => undefined,
   onUpdateBanner = () => undefined,
   onDeleteBanner = () => undefined,
   onReorderBanners = () => undefined,
   onUploadBanner = () => undefined,
   onReplaceBanner = () => undefined,
-  onRemoveBannerMedia = () => undefined,
   onAnalyticsRangeChange = () => undefined,
   loadingAnalytics = false,
 }: WebPageViewProps) {
   const [tab, setTab] = useState<WebTab>("summary");
   const [rateValue, setRateValue] = useState("");
-  const [rateSource, setRateSource] = useState("manual");
 
   const currentRate = data?.rate.current ?? data?.overview.rate ?? null;
   const publication = data?.publication.publication ?? data?.overview.publication;
 
   useEffect(() => {
     setRateValue(rateInputValue(currentRate));
-    setRateSource(currentRate?.source ?? "manual");
   }, [currentRate]);
 
   if (status === "loading") {
@@ -215,7 +205,7 @@ export function WebPageView({
           <p>Catálogo público, tasa y publicación</p>
         </div>
         <div className="page__actions">
-          <Button variant="secondary" onClick={onRetry} disabled={savingRate || savingPublication}>
+          <Button variant="secondary" onClick={onRetry} disabled={savingRate}>
             <RefreshCw size={16} aria-hidden="true" />
             Actualizar
           </Button>
@@ -324,7 +314,7 @@ export function WebPageView({
                 const normalized = rateValue.replace(",", ".");
                 const numeric = Number(normalized);
                 if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10_000_000_000) return;
-                onSaveRate(numeric.toFixed(2), rateSource.trim() || "manual");
+                onSaveRate(numeric.toFixed(2), "manual");
               }}
             >
               <Input
@@ -335,13 +325,6 @@ export function WebPageView({
                 inputMode="decimal"
                 value={rateValue}
                 onChange={(event) => setRateValue(event.target.value)}
-                required
-              />
-              <Input
-                label="Fuente"
-                value={rateSource}
-                onChange={(event) => setRateSource(event.target.value)}
-                maxLength={120}
                 required
               />
               <div className="web-rate-form__actions">
@@ -370,7 +353,7 @@ export function WebPageView({
                   <li key={entry.id}>
                     <div>
                       <strong>1 USD = {formatRate(entry.ves_minor_per_usd)} BsF</strong>
-                      <span>{entry.source}</span>
+                      <span>Actualización manual</span>
                     </div>
                     <time dateTime={entry.effective_at}>{formatDate(entry.effective_at)}</time>
                   </li>
@@ -415,15 +398,13 @@ export function WebPageView({
               </div>
             </div>
             <div className="web-publication-card__setting">
-              <Switch
-                checked={publication.automatic_publish}
-                label="Publicación automática"
-                disabled={savingPublication}
-                onCheckedChange={onToggleAutomaticPublish}
-              />
+              <div className="web-publication-card__status-line">
+                <Badge tone="neutral">Preparación pendiente</Badge>
+                <strong>Publicación automática aún no conectada</strong>
+              </div>
               <p>
-                El interruptor solo guarda la preferencia. La ejecución automática se conectará en
-                un corte posterior.
+                El catálogo se publica mediante el proceso de despliegue configurado. Esta pantalla
+                solo muestra el estado; no activa procesos inexistentes ni modifica datos.
               </p>
             </div>
             <div className="web-publication-card__meta">
@@ -452,7 +433,6 @@ export function WebPageView({
           onReorder={onReorderBanners}
           onUpload={onUploadBanner}
           onReplace={onReplaceBanner}
-          onRemoveMedia={onRemoveBannerMedia}
         />
       ) : null}
     </div>
@@ -465,7 +445,6 @@ export function WebPage() {
   const [error, setError] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [savingRate, setSavingRate] = useState(false);
-  const [savingPublication, setSavingPublication] = useState(false);
   const [savingBanners, setSavingBanners] = useState(false);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingWebConfirmation | null>(
@@ -563,39 +542,6 @@ export function WebPage() {
       }
     },
     [],
-  );
-
-  const toggleAutomaticPublish = useCallback(
-    async (checked: boolean) => {
-      if (!data) return;
-      setSavingPublication(true);
-      setFeedback(undefined);
-      try {
-        const next = await putWebsitePublication({
-          automatic_publish: checked,
-          revision: data.publication.publication.revision,
-        });
-        setData((previous) =>
-          previous
-            ? {
-                ...previous,
-                publication: next,
-                overview: { ...previous.overview, publication: next.publication },
-              }
-            : previous,
-        );
-        setFeedback("Preferencia de publicación guardada.");
-      } catch (cause) {
-        setError(
-          cause instanceof WebsiteApiError && cause.status === 409
-            ? "La configuración cambió antes de guardar. Actualiza y vuelve a intentarlo."
-            : mutationErrorMessage(cause, "No se pudo guardar la preferencia de publicación."),
-        );
-      } finally {
-        setSavingPublication(false);
-      }
-    },
-    [data],
   );
 
   const createBanner = useCallback(async (input: CreateWebsiteBannerRequest) => {
@@ -779,43 +725,12 @@ export function WebPage() {
     }
   }, []);
 
-  const removeBannerMedia = useCallback(async (id: string, mediaId: string, revision: number) => {
-    setSavingBanners(true);
-    setFeedback(undefined);
-    try {
-      const next = await deleteWebsiteBannerMedia(id, mediaId, revision);
-      setData((previous) =>
-        previous
-          ? {
-              ...previous,
-              banners: {
-                ...previous.banners,
-                banners: previous.banners.banners.map((banner) =>
-                  banner.id === id ? next.banner : banner,
-                ),
-              },
-            }
-          : previous,
-      );
-      setFeedback("Imagen del banner retirada correctamente.");
-    } catch (cause) {
-      setError(
-        cause instanceof WebsiteApiError && cause.status === 409
-          ? "El banner cambió antes de retirar la imagen. Actualiza y vuelve a intentarlo."
-          : mutationErrorMessage(cause, "No se pudo retirar la imagen del banner."),
-      );
-    } finally {
-      setSavingBanners(false);
-    }
-  }, []);
-
   return (
     <>
       <WebPageView
         status={status}
         data={data}
         savingRate={savingRate}
-        savingPublication={savingPublication}
         savingBanners={savingBanners}
         error={error}
         feedback={feedback}
@@ -823,16 +738,12 @@ export function WebPage() {
         loadingAnalytics={loadingAnalytics}
         onAnalyticsRangeChange={(days) => void loadAnalytics(days)}
         onSaveRate={requestSaveRate}
-        onToggleAutomaticPublish={(checked) => void toggleAutomaticPublish(checked)}
         onCreateBanner={(input) => void createBanner(input)}
         onUpdateBanner={(id, input, revision) => void updateBanner(id, input, revision)}
         onDeleteBanner={requestDeleteBanner}
         onReorderBanners={(ids) => void reorderBanners(ids)}
         onUploadBanner={(id, file) => void uploadBanner(id, file)}
         onReplaceBanner={(id, file, revision) => void replaceBanner(id, file, revision)}
-        onRemoveBannerMedia={(id, mediaId, revision) =>
-          void removeBannerMedia(id, mediaId, revision)
-        }
       />
       <Modal
         open={pendingConfirmation !== null}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductSummary } from "@publiex/api-contract";
 import type { Customer, CustomerSummary, Quote } from "@publiex/api-contract";
-import { Button, Input, Textarea, useToast } from "@publiex/ui";
+import { Button, Input, Select, Textarea, useToast } from "@publiex/ui";
 import { ArrowLeft, Plus, Save, Search, Trash2 } from "lucide-react";
 
 import { listCustomers, getCustomer } from "../customers/customers-api";
@@ -72,6 +72,7 @@ export function QuoteEditorPage({
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
   const [customerQuery, setCustomerQuery] = useState("");
   const [productQuery, setProductQuery] = useState("");
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -80,6 +81,7 @@ export function QuoteEditorPage({
   const [conflictPending, setConflictPending] = useState(false);
   const [reloadingConflict, setReloadingConflict] = useState(false);
   const customerRequestSequence = useRef(0);
+  const productRequestSequence = useRef(0);
   const [customOpen, setCustomOpen] = useState(false);
   const [customLine, setCustomLine] = useState(emptyLine(0));
 
@@ -90,14 +92,8 @@ export function QuoteEditorPage({
     setHydrating(!canUseInitialDraft);
     const load = async () => {
       try {
-        const [customerResult, productResult, quote] = await Promise.all([
-          listCustomers(),
-          listProducts({ is_active: true, limit: 50 }),
-          mode === "edit" && quoteId ? getQuote(quoteId) : Promise.resolve(null),
-        ]);
+        const quote = mode === "edit" && quoteId ? await getQuote(quoteId) : null;
         if (!active) return;
-        setCustomers(customerResult);
-        setProducts(productResult.products);
         if (quote) {
           setDraft(draftFromQuote(quote));
           setRevision(quote.revision);
@@ -140,21 +136,60 @@ export function QuoteEditorPage({
     };
   }, [mode, quoteId, resourceRetry, initialDraft, toast]);
 
+  useEffect(() => {
+    const query = customerQuery.trim();
+    const requestId = customerRequestSequence.current + 1;
+    customerRequestSequence.current = requestId;
+    if (query.length < 2) {
+      setCustomers([]);
+      return;
+    }
+    let active = true;
+    setSearchError(null);
+    void listCustomers({ q: query, limit: 8, offset: 0 })
+      .then((result) => {
+        if (active && requestId === customerRequestSequence.current) setCustomers(result);
+      })
+      .catch(() => {
+        if (active && requestId === customerRequestSequence.current) {
+          setCustomers([]);
+          setSearchError("No se pudieron buscar clientes.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [customerQuery]);
+
+  useEffect(() => {
+    const query = productQuery.trim();
+    const requestId = productRequestSequence.current + 1;
+    productRequestSequence.current = requestId;
+    if (query.length < 2) {
+      setProducts([]);
+      return;
+    }
+    let active = true;
+    setSearchError(null);
+    void listProducts({ q: query, is_active: true, limit: 8, offset: 0 })
+      .then((result) => {
+        if (active && requestId === productRequestSequence.current) setProducts(result.products);
+      })
+      .catch(() => {
+        if (active && requestId === productRequestSequence.current) {
+          setProducts([]);
+          setSearchError("No se pudieron buscar productos.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [productQuery]);
+
   const customerResults = useMemo(() => {
-    const query = customerQuery.trim().toLowerCase();
-    return customers
-      .filter(
-        (customer) =>
-          !query || `${customer.name ?? ""} ${customer.phone ?? ""}`.toLowerCase().includes(query),
-      )
-      .slice(0, 8);
-  }, [customerQuery, customers]);
-  const productResults = useMemo(() => {
-    const query = productQuery.trim().toLowerCase();
-    return products
-      .filter((product) => !query || product.name.toLowerCase().includes(query))
-      .slice(0, 8);
-  }, [productQuery, products]);
+    return customers.slice(0, 8);
+  }, [customers]);
+  const productResults = useMemo(() => products.slice(0, 8), [products]);
 
   const estimate = estimateQuoteTotals(draft);
   const subtotal = estimate.subtotal;
@@ -171,6 +206,8 @@ export function QuoteEditorPage({
       customerName: summary.name ?? "",
       phone: summary.phone ?? "",
     }));
+    setCustomerQuery("");
+    setCustomers([]);
     try {
       const customer: Customer = await getCustomer(summary.id);
       if (!isLatestRequest(requestId, customerRequestSequence.current)) return;
@@ -220,6 +257,7 @@ export function QuoteEditorPage({
         ],
       }));
       setProductQuery("");
+      setProducts([]);
     } catch {
       toast("No se pudo cargar el producto.", "warning");
     }
@@ -344,6 +382,11 @@ export function QuoteEditorPage({
           </ul>
         </section>
       ) : null}
+      {searchError ? (
+        <p className="quote-editor__search-error" role="status">
+          {searchError}
+        </p>
+      ) : null}
 
       <fieldset className="quote-editor__form" disabled={hydrating || saving}>
         <div className="quote-editor__layout">
@@ -359,18 +402,34 @@ export function QuoteEditorPage({
                 onChange={(event) => setCustomerQuery(event.target.value)}
                 placeholder="Nombre o teléfono"
               />
-              <div className="quote-editor__picker" aria-label="Resultados de clientes">
-                {customerResults.map((customer) => (
-                  <Button
-                    key={customer.id}
-                    size="sm"
-                    variant={draft.customerId === customer.id ? "primary" : "secondary"}
-                    onClick={() => void chooseCustomer(customer)}
-                  >
-                    {customer.name ?? customer.legal_name ?? customer.id}
-                  </Button>
-                ))}
-              </div>
+              {customerQuery.trim() ? (
+                <div
+                  className="quote-editor__picker"
+                  role="listbox"
+                  aria-label="Sugerencias de clientes"
+                >
+                  {customerQuery.trim().length < 2 ? (
+                    <p className="quote-editor__search-hint">Escribe al menos 2 caracteres.</p>
+                  ) : customerResults.length > 0 ? (
+                    customerResults.map((customer) => (
+                      <Button
+                        key={customer.id}
+                        className="quote-editor__suggestion"
+                        size="sm"
+                        variant={draft.customerId === customer.id ? "primary" : "secondary"}
+                        role="option"
+                        aria-selected={draft.customerId === customer.id}
+                        onClick={() => void chooseCustomer(customer)}
+                      >
+                        <span>{customer.name ?? customer.legal_name ?? customer.id}</span>
+                        {customer.phone ? <small>{customer.phone}</small> : null}
+                      </Button>
+                    ))
+                  ) : (
+                    <p className="quote-editor__search-hint">No hay clientes que coincidan.</p>
+                  )}
+                </div>
+              ) : null}
               <div className="quote-editor__selected">
                 <strong>{draft.customerName || "Contacto personalizado"}</strong>
                 {draft.customerId ? (
@@ -443,18 +502,32 @@ export function QuoteEditorPage({
                 onChange={(event) => setProductQuery(event.target.value)}
                 placeholder="Nombre de producto"
               />
-              <div className="quote-editor__picker" aria-label="Resultados de productos">
-                {productResults.map((product) => (
-                  <Button
-                    key={product.id}
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void addProduct(product)}
-                  >
-                    <Search size={13} aria-hidden="true" /> {product.name}
-                  </Button>
-                ))}
-              </div>
+              {productQuery.trim() ? (
+                <div
+                  className="quote-editor__picker"
+                  role="listbox"
+                  aria-label="Sugerencias de productos"
+                >
+                  {productQuery.trim().length < 2 ? (
+                    <p className="quote-editor__search-hint">Escribe al menos 2 caracteres.</p>
+                  ) : productResults.length > 0 ? (
+                    productResults.map((product) => (
+                      <Button
+                        key={product.id}
+                        className="quote-editor__suggestion"
+                        size="sm"
+                        variant="secondary"
+                        role="option"
+                        onClick={() => void addProduct(product)}
+                      >
+                        <Search size={13} aria-hidden="true" /> {product.name}
+                      </Button>
+                    ))
+                  ) : (
+                    <p className="quote-editor__search-hint">No hay productos que coincidan.</p>
+                  )}
+                </div>
+              ) : null}
               {customOpen ? (
                 <div className="quote-editor__custom">
                   <div className="quote-editor__fields quote-editor__fields--two">
@@ -539,30 +612,31 @@ export function QuoteEditorPage({
                         </Button>
                       </div>
                       {variants.length > 0 ? (
-                        <div
-                          className="quote-editor__variants"
-                          aria-label={`Variantes de ${item.productName}`}
+                        <Select
+                          label="Tipo o tamaño"
+                          value={item.variantId ?? ""}
+                          onChange={(event) => {
+                            const variant = variants.find(
+                              (candidate) => candidate.id === event.target.value,
+                            );
+                            if (!variant) return;
+                            setDraft((current) =>
+                              updateLine(current, index, {
+                                variantId: variant.id,
+                                variantName: variant.name,
+                                listedPrice: (variant.price_minor_usd / 100).toFixed(2),
+                                appliedPrice: (variant.price_minor_usd / 100).toFixed(2),
+                              }),
+                            );
+                          }}
                         >
+                          <option value="">Selecciona una opción</option>
                           {variants.map((variant) => (
-                            <Button
-                              key={variant.id}
-                              size="sm"
-                              variant={item.variantId === variant.id ? "primary" : "secondary"}
-                              onClick={() =>
-                                setDraft((current) =>
-                                  updateLine(current, index, {
-                                    variantId: variant.id,
-                                    variantName: variant.name,
-                                    listedPrice: (variant.price_minor_usd / 100).toFixed(2),
-                                    appliedPrice: (variant.price_minor_usd / 100).toFixed(2),
-                                  }),
-                                )
-                              }
-                            >
+                            <option key={variant.id} value={variant.id}>
                               {variant.name} · {formatPriceMinor(variant.price_minor_usd)}
-                            </Button>
+                            </option>
                           ))}
-                        </div>
+                        </Select>
                       ) : null}
                       <div className="quote-editor__fields quote-editor__fields--line">
                         <Input

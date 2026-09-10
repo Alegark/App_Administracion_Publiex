@@ -113,6 +113,17 @@ function validateQuery(query: ReportQuery): void {
   if (query.category_id !== undefined && !/^[A-Za-z0-9_-]{1,120}$/.test(query.category_id)) {
     throw new ReportValidationError("La categoria del informe no es valida.");
   }
+  if (query.payment_method_codes !== undefined) {
+    if (
+      query.report !== "payments" ||
+      query.payment_method_codes.length === 0 ||
+      query.payment_method_codes.length > 20 ||
+      query.payment_method_codes.some((code) => !/^[A-Za-z0-9_-]{1,80}$/.test(code)) ||
+      new Set(query.payment_method_codes).size !== query.payment_method_codes.length
+    ) {
+      throw new ReportValidationError("Los metodos de pago del informe no son validos.");
+    }
+  }
   if (
     query.compare &&
     (query.compare.length > 3 || query.compare.some((month) => !isMonth(month)))
@@ -387,6 +398,9 @@ export class ReportsRepository {
   }
 
   private async payments(query: ReportQuery): Promise<Omit<PaymentsReportResponse, "request_id">> {
+    const methodFilter = query.payment_method_codes?.length
+      ? ` AND p.payment_method_code IN (${query.payment_method_codes.map(() => "?").join(", ")})`
+      : "";
     const result = await this.executor.execute(
       `SELECT p.payment_method_code AS method_code,
               p.method_label_snapshot AS method_label,
@@ -395,10 +409,11 @@ export class ReportsRepository {
               COUNT(*) AS payment_count
        FROM payments p
        WHERE p.received_at >= ? AND p.received_at < ?
+       ${methodFilter}
        GROUP BY p.payment_method_code, p.method_label_snapshot, p.currency
        ORDER BY amount_minor DESC, method_label ASC
        LIMIT 100`,
-      [dateStart(query.from), dateStart(nextDate(query.to))],
+      [dateStart(query.from), dateStart(nextDate(query.to)), ...(query.payment_method_codes ?? [])],
     );
     const rows = result.rows.map((row) => {
       const currencyValue = rowText(row, "currency");
@@ -416,7 +431,12 @@ export class ReportsRepository {
     return {
       report: "payments",
       period: { from: query.from, to: query.to, label: periodLabel(query.from, query.to) },
-      filters: { category_id: query.category_id ?? null },
+      filters: {
+        category_id: query.category_id ?? null,
+        ...(query.payment_method_codes
+          ? { payment_method_codes: [...query.payment_method_codes] }
+          : {}),
+      },
       kpis: {
         payment_count: rows.reduce((sum, row) => sum + row.payment_count, 0),
         usd_minor: rows

@@ -31,11 +31,15 @@ function money(minor: number, formatMoney: ReportMoneyFormatter, currency?: "USD
 }
 
 function metadata(report: ReportResponse): ReportRow[] {
+  const paymentMethods = report.filters.payment_method_codes;
   return [
     ["Informe", REPORT_LABELS[report.report]],
     ["Desde", report.period.from],
     ["Hasta", report.period.to],
     ["Filtro de categoría", report.filters.category_id ?? "Todas"],
+    ...(paymentMethods
+      ? [["Filtro de métodos de pago", paymentMethods.length ? paymentMethods.join(", ") : "Todos"]]
+      : []),
     [],
   ];
 }

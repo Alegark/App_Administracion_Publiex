@@ -257,6 +257,72 @@ describe("SET-A3 persistencia y API", () => {
     expect(audit.rows.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("crea métodos nuevos con revisión cero y conserva su código para pagos futuros", async () => {
+    const { executor, clock } = await setup();
+    const repository = new PaymentMethodSettingsRepository(executor, clock);
+    const current = await repository.get();
+    const code = "CUSTOM_ZELLE";
+
+    const created = await repository.put(
+      {
+        methods: [
+          ...current.methods.map(
+            ({ code, label, currency, is_active, display_order, revision }) => ({
+              code,
+              label,
+              currency,
+              is_active,
+              display_order,
+              revision,
+            }),
+          ),
+          {
+            code,
+            label: "Zelle",
+            currency: "USD",
+            is_active: true,
+            display_order: 6,
+            revision: 0,
+          },
+        ],
+        accounts: [],
+      },
+      "user-1",
+      "request-new-method",
+    );
+    const added = created.methods.find((method) => method.code === code);
+    expect(added).toMatchObject({
+      label: "Zelle",
+      currency: "USD",
+      is_active: true,
+      display_order: 6,
+      revision: 1,
+    });
+
+    const renamed = await repository.put(
+      {
+        methods: created.methods.map(
+          ({ code, label, currency, is_active, display_order, revision }) =>
+            code === "CUSTOM_ZELLE"
+              ? { code, label: "Pago Zelle", currency, is_active, display_order, revision }
+              : { code, label, currency, is_active, display_order, revision },
+        ),
+        accounts: [],
+      },
+      "user-1",
+      "request-rename-method",
+    );
+    expect(renamed.methods.find((method) => method.code === code)).toMatchObject({
+      label: "Pago Zelle",
+      revision: 2,
+    });
+    const settings = await executor.execute(
+      "SELECT code, revision FROM payment_method_settings WHERE code = ?",
+      [code],
+    );
+    expect(settings.rows).toEqual([{ code, revision: 2 }]);
+  });
+
   it("expone ambos endpoints protegidos con Access", async () => {
     const denied = await createWorkerRequestHandler()(
       new Request(`https://publiex.test${REMINDER_SETTINGS_ENDPOINT}`),
