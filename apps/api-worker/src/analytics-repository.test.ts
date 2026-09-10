@@ -101,7 +101,7 @@ describe("AnalyticsRepository", () => {
       date: "2026-09-04",
       add_to_cart: 1,
       whatsapp_checkout: 1,
-      amount_usd_minor: 6000,
+      amount_usd_minor: 3000,
     });
     expect(response.commerce.top_products).toEqual([
       { product_slug: "hablador", product_name: "Hablador", add_to_cart: 1, units_added: 2 },

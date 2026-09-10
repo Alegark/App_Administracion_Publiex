@@ -410,7 +410,7 @@
 
 .web-analytics__metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
@@ -454,6 +454,104 @@
   margin-top: 4px;
   color: var(--text-secondary);
   font-size: 0.76rem;
+}
+
+.web-analytics__commerce-summary,
+.web-analytics__daily-card {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.web-analytics__commerce-summary .page__panel-head,
+.web-analytics__daily-card .page__panel-head {
+  margin-bottom: 0;
+}
+
+.web-analytics__commerce-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.web-analytics__commerce-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.web-analytics__commerce-grid span {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.web-analytics__commerce-grid strong {
+  overflow-wrap: anywhere;
+  font-size: 1.45rem;
+  line-height: 1.1;
+}
+
+.web-analytics__commerce-grid small,
+.web-analytics__privacy-note {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.web-analytics__privacy-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--brand-subtle);
+}
+
+.web-analytics__table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.web-analytics__daily-table {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.web-analytics__daily-table th,
+.web-analytics__daily-table td {
+  padding: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.web-analytics__daily-table thead th {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.web-analytics__daily-table tbody th {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.web-analytics__daily-table tbody td:last-child {
+  color: var(--brand-blue);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.web-analytics__daily-table thead th:last-child {
+  text-align: right;
 }
 
 .web-analytics__chart-card,
@@ -1105,6 +1203,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .web-analytics__commerce-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .web-analytics__lower-grid {
     grid-template-columns: 1fr;
   }
@@ -1177,6 +1279,10 @@
   }
 
   .web-analytics__metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .web-analytics__commerce-grid {
     grid-template-columns: 1fr;
   }
 
