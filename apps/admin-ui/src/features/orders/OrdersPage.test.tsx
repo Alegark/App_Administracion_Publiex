@@ -40,6 +40,7 @@ const summary: OrderSummary = {
   created_at: "2026-08-22T00:00:00.000Z",
   updated_at: "2026-08-22T00:00:00.000Z",
   item_count: 2,
+  customer_name_snapshot: "Cliente Original",
 };
 
 const summaries: OrderSummary[] = [
@@ -90,7 +91,7 @@ describe("OrdersPage real list", () => {
     expect(isValidOrderQuantity("9007199254740992")).toBe(false);
   });
 
-  it("renderiza summary real sin PII ni acciones no disponibles", () => {
+  it("renderiza summary real con cliente y acciones de estado", () => {
     const html = renderToStaticMarkup(
       <OrderListContent
         orders={summaries}
@@ -110,8 +111,8 @@ describe("OrdersPage real list", () => {
     expect(html).toContain("2");
     expect(html).toContain("$24.00");
     expect(html).toContain("Pendiente");
+    expect(html).toContain("Cliente Original");
     expect(html).toContain("Ver");
-    expect(html).not.toContain("Cliente");
     expect(html).not.toContain("Registrar pago");
     expect(html).not.toContain("Recibo");
     expect(html).not.toContain("demo");

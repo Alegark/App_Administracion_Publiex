@@ -96,6 +96,7 @@ export interface QuoteSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  readonly customer_name_snapshot?: string | null;
 }
 
 export interface Quote extends QuoteSummary {
@@ -358,6 +359,7 @@ export class QuoteRepository {
     const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(
       `SELECT q.id, q.document_number, q.status, q.currency, q.business_date,
+              q.customer_name_snapshot,
               q.items_subtotal_minor, q.general_discount_minor, q.tax_minor, q.total_minor,
               q.revision, q.created_by, q.updated_by, q.created_at, q.updated_at,
               COUNT(i.id) AS item_count
@@ -382,6 +384,7 @@ export class QuoteRepository {
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
+      customer_name_snapshot: String(row.customer_name_snapshot),
     }));
   }
 

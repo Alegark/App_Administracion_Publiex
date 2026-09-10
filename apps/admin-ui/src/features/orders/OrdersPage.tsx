@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Tabs, useToast } from "@publiex/ui";
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Order, OrderStatus, OrderSummary } from "@publiex/api-contract";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
-import { listOrders, OrderMutationError, setOrderCutRequested, setOrderStatus } from "./orders-api";
+import {
+  deleteOrder,
+  listOrders,
+  OrderMutationError,
+  setOrderCutRequested,
+  setOrderStatus,
+} from "./orders-api";
 import {
   filterOrderSummaries,
   formatOrderDate,
@@ -30,6 +36,7 @@ interface OrderListContentProps {
   readonly onEdit: (id: string) => void;
   readonly onStatus: (order: OrderSummary, status: OrderStatus) => void;
   readonly onCut: (order: OrderSummary) => void;
+  readonly onDelete?: (order: OrderSummary) => void;
 }
 
 export function OrderListContent({
@@ -43,6 +50,7 @@ export function OrderListContent({
   onEdit,
   onStatus,
   onCut,
+  onDelete,
 }: OrderListContentProps) {
   if (loading) {
     return (
@@ -80,6 +88,7 @@ export function OrderListContent({
       <div className="data-list__head orders-list__row" aria-hidden="true">
         <span>Pedido</span>
         <span>Fecha</span>
+        <span>Cliente</span>
         <span>Productos</span>
         <span>Total</span>
         <span>Estado</span>
@@ -94,6 +103,9 @@ export function OrderListContent({
             </div>
             <div className="data-row__main" data-label="Fecha">
               <span>{formatOrderDate(order.business_date)}</span>
+            </div>
+            <div className="data-row__main orders-list__customer" data-label="Cliente">
+              <strong>{order.customer_name_snapshot?.trim() || "Pendiente por escoger"}</strong>
             </div>
             <div className="data-row__main orders-list__products" data-label="Productos">
               <span className="orders-list__products-values">
@@ -130,6 +142,28 @@ export function OrderListContent({
               {order.status === "pending" ? (
                 <Button size="sm" variant="secondary" onClick={() => onCut(order)}>
                   {order.cut_requested ? "Quitar corte" : "Solicitar corte"}
+                </Button>
+              ) : null}
+              <label className="orders-list__status-control">
+                <span>Cambiar estado</span>
+                <select
+                  value={order.status}
+                  aria-label={`Cambiar estado de ${order.document_number}`}
+                  onChange={(event) => onStatus(order, event.target.value as OrderStatus)}
+                >
+                  <option value="pending">Pendiente</option>
+                  <option value="done">Hecho</option>
+                  <option value="delivered">Entregado</option>
+                </select>
+              </label>
+              {onDelete ? (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => onDelete(order)}
+                  aria-label={`Eliminar pedido ${order.document_number}`}
+                >
+                  <Trash2 size={14} aria-hidden="true" /> Eliminar
                 </Button>
               ) : null}
             </div>
@@ -206,7 +240,9 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
       toast(
         status === "done"
           ? "Pedido marcado como hecho. Puedes revisar el recordatorio después del plazo configurado."
-          : "Pedido entregado.",
+          : status === "pending"
+            ? "Pedido devuelto a pendiente."
+            : "Pedido entregado.",
         "success",
       );
       return true;
@@ -250,6 +286,29 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
           ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
           : mutationErrorMessage(value, "No se pudo actualizar el corte."),
+        "warning",
+      );
+      await load();
+    }
+  };
+
+  const handleDelete = async (order: OrderSummary) => {
+    if (
+      !window.confirm(
+        `¿Eliminar el pedido ${order.document_number}? Esta acción solo está disponible si no tiene pagos, recibos ni una cotización de origen.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteOrder(order.id, order.revision);
+      setOrders((current) => current.filter((item) => item.id !== order.id));
+      toast("Pedido eliminado.", "success");
+    } catch (value) {
+      toast(
+        value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
+          ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
+          : mutationErrorMessage(value, "No se pudo eliminar el pedido."),
         "warning",
       );
       await load();
@@ -314,6 +373,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
           onEdit={setEditingOrder}
           onStatus={requestStatus}
           onCut={(order) => void handleCut(order)}
+          onDelete={(order) => void handleDelete(order)}
         />
       </div>
       <OrderDoneReminderDialog

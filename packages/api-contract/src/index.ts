@@ -1172,6 +1172,8 @@ export interface QuoteSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  /** Snapshot visible only to authenticated administrative list consumers. */
+  readonly customer_name_snapshot?: string | null;
 }
 
 export interface Quote extends QuoteSummary {
@@ -1247,6 +1249,8 @@ export interface OrderSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  /** Snapshot visible only to authenticated administrative list consumers. */
+  readonly customer_name_snapshot?: string | null;
 }
 
 export interface Order extends OrderSummary {
@@ -2008,6 +2012,7 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
       "created_at",
       "updated_at",
       "item_count",
+      "customer_name_snapshot",
     ]) &&
     isQuoteText(candidate.id, 120) &&
     isQuoteText(candidate.document_number, 120) &&
@@ -2023,7 +2028,10 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
     isQuoteText(candidate.updated_by, 120) &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
-    isNonNegativeInteger(candidate.item_count)
+    isNonNegativeInteger(candidate.item_count) &&
+    (candidate.customer_name_snapshot === undefined ||
+      candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot))
   );
 }
 
@@ -2046,13 +2054,13 @@ export function isQuote(value: unknown): value is Quote {
     "created_at",
     "updated_at",
     "item_count",
+    "customer_name_snapshot",
   ];
   if (
     !hasOnlyKeys(candidate, [
       ...summaryKeys,
       "expires_at",
       "customer_id",
-      "customer_name_snapshot",
       "contact_phone_snapshot",
       "contact_email_snapshot",
       "document_snapshot",
@@ -2288,6 +2296,7 @@ function isOrderSummaryValue(value: unknown): value is OrderSummary {
       "created_at",
       "updated_at",
       "item_count",
+      "customer_name_snapshot",
     ]) &&
     isQuoteText(candidate.id, 120) &&
     isQuoteText(candidate.document_number, 120) &&
@@ -2308,7 +2317,10 @@ function isOrderSummaryValue(value: unknown): value is OrderSummary {
     isQuoteText(candidate.updated_by, 120) &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
-    isNonNegativeInteger(candidate.item_count)
+    isNonNegativeInteger(candidate.item_count) &&
+    (candidate.customer_name_snapshot === undefined ||
+      candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot))
   );
 }
 
@@ -2339,13 +2351,13 @@ export function isOrder(value: unknown): value is Order {
     "created_at",
     "updated_at",
     "item_count",
+    "customer_name_snapshot",
   ];
   if (
     !hasOnlyKeys(candidate, [
       ...summaryKeys,
       "expires_at",
       "customer_id",
-      "customer_name_snapshot",
       "contact_phone_snapshot",
       "contact_email_snapshot",
       "document_snapshot",

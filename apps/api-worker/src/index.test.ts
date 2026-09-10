@@ -3564,7 +3564,7 @@ describe("quote routes (Turso)", () => {
     const list = await handler(authorizedRequest("/api/v1/quotes", token), authorizedEnv());
     expect(list.status).toBe(200);
     const listBody = (await list.json()) as { quotes: Array<Record<string, unknown>> };
-    expect(listBody.quotes[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(listBody.quotes[0]).toMatchObject({ customer_name_snapshot: "Cliente" });
 
     const invalidFilter = await handler(
       authorizedRequest("/api/v1/quotes?customer_id=customer-1&limit=10", token),
@@ -3814,7 +3814,7 @@ describe("order routes (Turso)", () => {
     const list = await handler(authorizedRequest("/api/v1/orders", token), authorizedEnv());
     expect(list.status).toBe(200);
     const listBody = (await list.json()) as { orders: Array<Record<string, unknown>> };
-    expect(listBody.orders[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(listBody.orders[0]).toMatchObject({ customer_name_snapshot: "Cliente" });
 
     const invalidFilter = await handler(
       authorizedRequest("/api/v1/orders?customer_id=customer-1&offset=10", token),
@@ -3948,6 +3948,47 @@ describe("order routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(missingIfMatch.status).toBe(428);
+  });
+
+  it("elimina un pedido sin dependencias con If-Match e idempotencia", async () => {
+    const { handler, token } = await setup();
+    const created = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    const id = ((await created.json()) as { order: { id: string } }).order.id;
+    const requestInit = {
+      method: "DELETE",
+      headers: {
+        "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "If-Match": '"1"',
+      },
+    } satisfies RequestInit;
+    const deleted = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, requestInit),
+      authorizedEnv(),
+    );
+    expect(deleted.status).toBe(204);
+    expect(deleted.headers.get("cache-control")).toBe("no-store");
+
+    const replay = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, requestInit),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(204);
+
+    const missing = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token),
+      authorizedEnv(),
+    );
+    expect(missing.status).toBe(404);
   });
 });
 

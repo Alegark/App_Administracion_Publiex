@@ -280,7 +280,45 @@ describe("OrderRepository", () => {
     expect(await repository.list({ customer_id: "customer-missing" })).toEqual([]);
   });
 
-  it("busca pedidos por documento, cliente y contacto sin exponer snapshots", async () => {
+  it("elimina pedidos sin dependencias y conserva la auditoría", async () => {
+    const { executor, repository } = await seed();
+    const order = await repository.create(orderBase, "owner", "order-delete");
+
+    await repository.remove(order.id, order.revision, "owner", "order-delete-request");
+
+    expect(await repository.get(order.id)).toBeUndefined();
+    expect(await repository.list()).toEqual([]);
+    expect(
+      await executor.execute(
+        "SELECT action, meta FROM audit_log WHERE entity_type = 'orders' AND entity_id = ? ORDER BY occurred_at ASC, id ASC",
+        [order.id],
+      ),
+    ).toMatchObject({ rows: [{ action: "create" }, { action: "delete" }] });
+  });
+
+  it("protege pedidos convertidos o con pagos antes de eliminar", async () => {
+    const seeded = await seed();
+    const quote = await seeded.quoteRepository.create(quoteBase, "owner", "quote-delete-guard");
+    const converted = await seeded.repository.convertQuote(quote.id, "owner", "order-converted");
+    await expect(
+      seeded.repository.remove(converted.id, converted.revision, "owner", "delete-converted"),
+    ).rejects.toThrow(/convertido/);
+
+    const paid = await seeded.repository.create(orderBase, "owner", "order-paid");
+    await seeded.executor.execute(
+      `INSERT INTO payments (
+         id, order_id, currency, amount_minor, exchange_rate_minor_per_usd,
+         payment_method_code, method_label_snapshot, reference, note, received_at,
+         received_by, revision, idempotency_key, created_at, updated_at
+       ) VALUES ('payment-1', ?, 'USD', 100, NULL, 'CASH_USD', 'Efectivo USD', NULL, NULL, ?, 'owner', 1, NULL, ?, ?)`,
+      [paid.id, "2026-08-22T00:00:00.000Z", "2026-08-22T00:00:00.000Z", "2026-08-22T00:00:00.000Z"],
+    );
+    await expect(
+      seeded.repository.remove(paid.id, paid.revision, "owner", "delete-paid"),
+    ).rejects.toThrow(/pagos o recibos/);
+  });
+
+  it("busca pedidos por documento, cliente y contacto y devuelve el nombre snapshot", async () => {
     const { repository } = await seed();
     const order = await repository.create(
       {
@@ -301,9 +339,9 @@ describe("OrderRepository", () => {
     expect(await repository.list({ q: "example.com" })).toHaveLength(1);
     expect(await repository.list({ q: "V-1234" })).toHaveLength(1);
     expect(await repository.list({ q: "missing" })).toEqual([]);
-    expect((await repository.list({ q: "carlos" }))[0]).not.toHaveProperty(
-      "customer_name_snapshot",
-    );
+    expect((await repository.list({ q: "carlos" }))[0]).toMatchObject({
+      customer_name_snapshot: "Carlos Martínez",
+    });
   });
 
   it("convierte quote a pedido atómicamente, sin reescribir snapshots e idempotente", async () => {

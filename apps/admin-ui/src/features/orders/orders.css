@@ -1,7 +1,8 @@
 .orders-list__row {
   grid-template-columns:
-    minmax(120px, 1fr) minmax(110px, 0.9fr) minmax(86px, 0.65fr)
-    minmax(120px, 0.95fr) minmax(130px, 1fr) minmax(220px, 1.35fr);
+    minmax(100px, 0.8fr) minmax(96px, 0.7fr) minmax(120px, 1fr)
+    minmax(72px, 0.5fr) minmax(104px, 0.8fr) minmax(112px, 0.8fr)
+    minmax(240px, 1.7fr);
   gap: var(--space-3);
 }
 
@@ -27,15 +28,15 @@
   flex-wrap: wrap;
 }
 
-.data-list__head.orders-list__row > span:last-child {
-  text-align: right;
-}
-
-.data-list__head.orders-list__row > span:nth-child(3) {
+.data-list__head.orders-list__row > span:nth-child(7) {
   text-align: right;
 }
 
 .data-list__head.orders-list__row > span:nth-child(4) {
+  text-align: right;
+}
+
+.data-list__head.orders-list__row > span:nth-child(5) {
   text-align: right;
 }
 
@@ -59,11 +60,49 @@
   text-align: right;
 }
 
+.orders-list__customer {
+  min-width: 0;
+}
+
+.orders-list__customer strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .orders-list__row > .data-row__actions {
   justify-content: flex-end;
   flex-wrap: wrap;
   min-width: 0;
   justify-self: end;
+}
+
+.orders-list__status-control {
+  display: inline-grid;
+  gap: 4px;
+  min-width: 132px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orders-list__status-control select {
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  background: var(--surface);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.orders-list__status-control select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  outline-offset: 2px;
+  border-color: var(--brand-blue);
 }
 
 .order-done-reminder {
@@ -154,6 +193,15 @@
   }
 
   .orders-list__row > .data-row__actions .publiex-button {
+    min-height: 44px;
+  }
+
+  .orders-list__status-control {
+    width: 100%;
+  }
+
+  .orders-list__status-control select {
+    width: 100%;
     min-height: 44px;
   }
 }

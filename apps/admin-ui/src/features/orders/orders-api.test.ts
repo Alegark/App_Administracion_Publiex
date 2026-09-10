@@ -5,6 +5,7 @@ import type { CreateOrderRequest, Order, OrderSummary } from "@publiex/api-contr
 import {
   convertQuoteToOrder,
   createOrder,
+  deleteOrder,
   getOrder,
   listOrders,
   OrderMutationError,
@@ -196,5 +197,18 @@ describe("orders API client", () => {
     const error = await updateOrder(order.id, 1, input).catch((value: unknown) => value);
     expect(error).toBeInstanceOf(OrderMutationError);
     expect(error).toMatchObject({ status: 409, code: "REVISION_CONFLICT" });
+  });
+
+  it("elimina con precondicion e idempotencia sin interpretar un cuerpo 204", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(deleteOrder(order.id, 1)).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe("/api/v1/orders/order-1");
+    expect((init as RequestInit).method).toBe("DELETE");
+    const headers = new Headers((init as RequestInit).headers);
+    expect(headers.get("if-match")).toBe('"1"');
+    expect(headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/i);
   });
 });

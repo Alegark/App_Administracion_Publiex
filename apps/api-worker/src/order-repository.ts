@@ -68,6 +68,7 @@ export interface OrderSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  readonly customer_name_snapshot?: string | null;
 }
 
 export interface Order extends OrderSummary {
@@ -322,6 +323,7 @@ export class OrderRepository {
     const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(
       `SELECT o.id, o.document_number, o.source_quote_id, o.status, o.cut_requested,
+              o.customer_name_snapshot,
               o.currency, o.business_date, o.items_subtotal_minor, o.general_discount_minor,
               o.tax_minor, o.total_minor, o.paid_minor, o.balance_minor, o.revision,
               o.created_by, o.updated_by, o.created_at, o.updated_at, COUNT(i.id) AS item_count
@@ -481,6 +483,67 @@ export class OrderRepository {
       const updated = await this.getWithin(transaction, id);
       if (!updated) throw new TursoUnavailableError();
       return updated;
+    });
+  }
+
+  /**
+   * Removes an unconverted, unpaid order while preserving an audit record.
+   * Orders that already participate in financial or quote history are kept
+   * immutable so a convenience action cannot erase the commercial trail.
+   */
+  async remove(
+    id: string,
+    expectedRevision: number,
+    actor: string,
+    requestId: string,
+  ): Promise<void> {
+    await inTransaction(this.executor, async (transaction) => {
+      const current = await this.getWithin(transaction, id);
+      if (!current) throw new RecordNotFoundError();
+      if (current.revision !== expectedRevision) throw new RevisionConflictError();
+      if (current.source_quote_id) {
+        throw new OrderTransitionError(
+          "No se puede eliminar un pedido convertido desde una cotizacion.",
+        );
+      }
+
+      const payments = await transaction.execute(
+        "SELECT COUNT(*) AS count FROM payments WHERE order_id = ?",
+        [id],
+      );
+      const receipts = await transaction.execute(
+        "SELECT COUNT(*) AS count FROM receipts WHERE order_id = ?",
+        [id],
+      );
+      if (
+        current.paid_minor > 0 ||
+        Number(payments.rows[0]?.count ?? 0) > 0 ||
+        Number(receipts.rows[0]?.count ?? 0) > 0
+      ) {
+        throw new OrderTransitionError(
+          "No se puede eliminar un pedido con pagos o recibos registrados.",
+        );
+      }
+
+      const now = this.clock.nowIso();
+      await transaction.execute(
+        `INSERT INTO audit_log
+         (id, actor_subject, entity_type, entity_id, action, occurred_at, request_id, meta)
+         VALUES (?, ?, 'orders', ?, 'delete', ?, ?, ?)`,
+        [
+          this.clock.uuid(),
+          actor,
+          id,
+          now,
+          requestId,
+          JSON.stringify({ document_number: current.document_number }),
+        ],
+      );
+      const result = await transaction.execute("DELETE FROM orders WHERE id = ? AND revision = ?", [
+        id,
+        expectedRevision,
+      ]);
+      if (result.rowsAffected !== 1) throw new RevisionConflictError();
     });
   }
 
@@ -1010,6 +1073,7 @@ export class OrderRepository {
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
+      customer_name_snapshot: String(row.customer_name_snapshot),
     };
   }
 

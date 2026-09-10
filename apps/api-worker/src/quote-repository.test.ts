@@ -453,14 +453,14 @@ describe("QuoteRepository", () => {
     ).rejects.toThrow("pedido ya esta vinculado");
   });
 
-  it("get ausente y list resumen no exponen snapshots de contacto", async () => {
+  it("get ausente y list resumen exponen el nombre snapshot, no los contactos", async () => {
     const { repository } = await createRepository();
     expect(await repository.get("missing")).toBeUndefined();
     expect(await repository.list()).toEqual([]);
     const created = await repository.create(base, "owner", "quote-list");
     const list = await repository.list();
     expect(list[0]).toMatchObject({ id: created.id, document_number: "00001", status: "open" });
-    expect(list[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(list[0]).toMatchObject({ customer_name_snapshot: "Cliente Original" });
   });
 
   it("busca cotizaciones por documento, cliente y contacto", async () => {
