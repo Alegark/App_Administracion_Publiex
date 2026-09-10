@@ -171,6 +171,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `0034_analytics_product_views.sql` permanece solo local; no se modificaron
   staging, producción ni servicios remotos. Evidencia:
   `docs/verification/2026-09-09-admin-feedback-local.md`.
+- [x] Staging actualizado el 2026-09-09 al `main` integrado (`1eb6b5b`) en el
+  Worker `publiex-admin`, versión
+  `edd7e682-25e4-47ea-9fd7-eb1099e3a4bf`, con `--keep-vars`. El smoke autenticado
+  confirmó Productos, Cotizaciones, Configuración, Informes y Página web; la
+  web pública staging continuó operativa. `0034_analytics_product_views.sql`
+  no se aplicó y queda pendiente de autorización remota antes de validar
+  analíticas `product_view`. Evidencia:
+  `docs/verification/2026-09-09-admin-feedback-staging.md`.
 - [x] Gate de sesión Auth0 verificado el 2026-09-09: staging publicó el commit
   `56f4c76` en la versión Worker
   `3f9bb6fa-6faf-461a-ab18-3abb551928b4`; el administrativo ya no monta el
