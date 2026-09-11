@@ -60,3 +60,22 @@ El cambio está limitado a presentación, accesibilidad del menú y pruebas de
 consumidores. No cambia contratos, API, esquema ni persistencia. El rollback
 es revertir el commit del corte; el servidor Vite y el preview ignorado son
 artefactos locales y no forman parte de la entrega.
+
+## Addendum — UI-LIST-ACTIONS — 2026-09-10
+
+Este microcorte conserva el patrón y cambia únicamente la jerarquía de acciones:
+
+- las cotizaciones abiertas muestran `Pasar a pedido` y colocan `Ver` como
+  primer ítem de `Más acciones`; `Editar` y `Cerrar` permanecen después;
+- las cotizaciones convertidas o cerradas conservan solo el botón visible `Ver`
+  y no montan un menú vacío;
+- los pedidos pendientes muestran `Hecho`, con el callback `done`, la
+  confirmación y el recordatorio existentes sin cambios.
+
+Los focales de OrdersPage y QuotesPage pasaron 12 tests, y el primitive Menu
+pasó 2 tests. El `pnpm check` final del microcorte pasó con 825 tests y 8
+comprobaciones de inventario. El preview local siguió sirviendo en la URL
+anterior; la inspección de escritorio mostró la cotización abierta con
+`Pasar a pedido` y `Más acciones`, y el menú abierto en el orden `Ver`,
+`Editar`, `Cerrar`. La revisión responsive compacta y móvil permanece cubierta
+por la evidencia visual del corte UI-LISTS anterior.

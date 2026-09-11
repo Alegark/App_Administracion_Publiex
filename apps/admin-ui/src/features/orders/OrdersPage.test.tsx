@@ -160,7 +160,7 @@ describe("OrdersPage real list", () => {
     await act(async () => undefined);
 
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     );
     expect(done).not.toBeNull();
     await act(async () => (done as HTMLButtonElement).click());
@@ -202,7 +202,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     );
     await act(async () => (done as HTMLButtonElement).click());
     const cancel = [...container.querySelectorAll('[role="dialog"] button')].find(
@@ -212,7 +212,7 @@ describe("OrdersPage real list", () => {
 
     expect(setOrderStatus).not.toHaveBeenCalled();
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.textContent).toContain("Marcar hecho");
+    expect(container.textContent).toContain("Hecho");
     root.unmount();
   });
 
@@ -236,7 +236,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     ) as HTMLButtonElement;
     await act(async () => done.click());
     const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
@@ -290,7 +290,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     ) as HTMLButtonElement;
     await act(async () => done.click());
     const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
