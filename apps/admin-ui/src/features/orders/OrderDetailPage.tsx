@@ -94,7 +94,7 @@ export function OrderDetailContent({
         <div className="page__heading">
           <h1>{order.document_number}</h1>
           <p>
-            {order.business_date} · {order.customer_name_snapshot}
+            {order.business_date} · {order.customer_name_snapshot ?? "Sin cliente asignado"}
           </p>
         </div>
         <div className="page__actions order-detail__actions">
@@ -246,7 +246,7 @@ export function OrderDetailContent({
             <dl className="order-detail__list">
               <div>
                 <dt>Nombre</dt>
-                <dd>{order.customer_name_snapshot}</dd>
+                <dd>{order.customer_name_snapshot ?? "Sin cliente asignado"}</dd>
               </div>
               {order.contact_phone_snapshot ? (
                 <div>

@@ -141,7 +141,7 @@ export function OrderListContent({
                   <span className="data-row__hint">Pedido</span>
                 </div>
                 <span className="operational-list__document-customer">
-                  {order.customer_name_snapshot?.trim() || "Pendiente por escoger"}
+                  {order.customer_name_snapshot?.trim() || "Sin cliente asignado"}
                 </span>
                 <span className="operational-list__document-meta">
                   {formatOrderDate(order.business_date)} · {order.item_count}{" "}

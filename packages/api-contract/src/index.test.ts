@@ -494,9 +494,25 @@ describe("API contract", () => {
       isCreateQuoteRequest({
         ...create,
         customer_id: null,
-        customer_name_snapshot: "Cliente",
+        customer_name_snapshot: null,
         contact_email_snapshot: null,
         contact_phone_snapshot: null,
+      }),
+    ).toBe(true);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: null,
+        contact_phone_snapshot: "+584121234567",
+      }),
+    ).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: "Contacto temporal",
+        contact_email_snapshot: "correo-invalido",
       }),
     ).toBe(false);
     expect(

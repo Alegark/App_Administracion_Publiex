@@ -260,6 +260,38 @@ describe("OrderRepository", () => {
     expect(await repository.get("missing")).toBeUndefined();
   });
 
+  it("crea y convierte un pedido sin identidad comercial conservando null", async () => {
+    const seeded = await seed();
+    const quote = await seeded.quoteRepository.create(
+      {
+        ...quoteBase,
+        customer_id: null,
+        customer_name_snapshot: null,
+        contact_phone_snapshot: null,
+        contact_email_snapshot: null,
+        document_snapshot: null,
+        address_snapshot: null,
+      },
+      "owner",
+      "quote-no-identity-conversion",
+    );
+    const order = await seeded.repository.convertQuote(
+      quote.id,
+      "owner",
+      "order-no-identity-conversion",
+    );
+
+    expect(order).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+      source_quote_id: quote.id,
+      status: "pending",
+    });
+    expect(order.items).toHaveLength(1);
+  });
+
   it("filtra pedidos por cliente sin exponer pedidos sin cliente", async () => {
     const { repository } = await seed();
     const customerOrder = await repository.create(orderBase, "owner", "order-customer-filter");

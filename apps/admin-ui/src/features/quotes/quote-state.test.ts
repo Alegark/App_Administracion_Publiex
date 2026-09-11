@@ -40,6 +40,7 @@ const draft: QuoteEditorDraft = {
   currency: "USD",
   businessDate: "2026-08-22",
   expiresAt: "",
+  customerMode: "temporary",
   customerId: null,
   customerName: "Cliente",
   phone: "+584121234567",
@@ -122,6 +123,10 @@ describe("quote state helpers", () => {
     expect(
       validateQuoteDraft({ ...empty, taxEnabled: true, taxRateBasisPoints: "10001" }),
     ).toContain("La tasa de IVA debe estar entre 0% y 100%.");
+    expect(validateQuoteDraft({ ...empty, items: [draft.items[0]!] })).toEqual([]);
+    expect(
+      validateQuoteDraft({ ...empty, customerMode: "temporary", items: [draft.items[0]!] }),
+    ).toContain("El nombre del contacto temporal es obligatorio.");
   });
 
   it("convierte decimales USD a enteros menores sin floats", () => {
@@ -175,6 +180,28 @@ describe("quote state helpers", () => {
           is_custom: true,
         },
       ],
+    });
+  });
+
+  it("limpia toda identidad al construir payload sin cliente", () => {
+    expect(
+      buildQuoteRequest({
+        ...draft,
+        customerMode: "none",
+        customerId: null,
+        customerName: "No debe persistir",
+        phone: "+584121234567",
+        email: "cliente@example.com",
+        document: "V-1",
+        address: "Calle 1",
+      }),
+    ).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+      document_snapshot: null,
+      address_snapshot: null,
     });
   });
 

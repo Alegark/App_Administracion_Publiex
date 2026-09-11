@@ -102,7 +102,7 @@ export interface QuoteSummary {
 export interface Quote extends QuoteSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -255,7 +255,7 @@ function rowQuote(row: SqlRow, items: readonly QuoteItem[]): Quote {
     item_count: items.length,
     expires_at: rowString(row, "expires_at"),
     customer_id: rowString(row, "customer_id"),
-    customer_name_snapshot: String(row.customer_name_snapshot),
+    customer_name_snapshot: rowString(row, "customer_name_snapshot"),
     contact_phone_snapshot: rowString(row, "contact_phone_snapshot"),
     contact_email_snapshot: rowString(row, "contact_email_snapshot"),
     document_snapshot: rowString(row, "document_snapshot"),
@@ -275,7 +275,7 @@ function rowQuote(row: SqlRow, items: readonly QuoteItem[]): Quote {
 
 interface ResolvedCustomer {
   readonly id: string | null;
-  readonly name: string;
+  readonly name: string | null;
   readonly phone: string | null;
   readonly email: string | null;
   readonly document: string | null;
@@ -384,7 +384,7 @@ export class QuoteRepository {
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
-      customer_name_snapshot: String(row.customer_name_snapshot),
+      customer_name_snapshot: rowString(row, "customer_name_snapshot"),
     }));
   }
 
@@ -671,8 +671,8 @@ export class QuoteRepository {
       const name = text(row.name) ?? text(row.legal_name) ?? text(row.trade_name);
       const phone = text(row.phone);
       const email = text(row.email);
-      if (!name || (!phone && !email))
-        throw new QuoteValidationError("El cliente no tiene contacto valido.");
+      if (!name || !validEmail(email))
+        throw new QuoteValidationError("El cliente no tiene datos identificables validos.");
       customer = {
         id: String(row.id),
         name,
@@ -685,16 +685,23 @@ export class QuoteRepository {
       const name = text(input.customer_name_snapshot);
       const phone = text(input.contact_phone_snapshot);
       const email = text(input.contact_email_snapshot);
-      if (!name || (!phone && !email) || !validEmail(email)) {
-        throw new QuoteValidationError("La cotizacion exige nombre y telefono o email valido.");
+      const document = nullableText(input.document_snapshot);
+      const address = nullableText(input.address_snapshot);
+      if (!name && (phone || email || document || address)) {
+        throw new QuoteValidationError(
+          "Un registro sin cliente no debe incluir datos de identidad.",
+        );
+      }
+      if (!validEmail(email)) {
+        throw new QuoteValidationError("El email del contacto temporal no es valido.");
       }
       customer = {
         id: null,
         name,
         phone,
         email,
-        document: nullableText(input.document_snapshot),
-        address: nullableText(input.address_snapshot),
+        document,
+        address,
       };
     }
 

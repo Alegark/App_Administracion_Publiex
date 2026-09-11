@@ -1179,7 +1179,7 @@ export interface QuoteSummary {
 export interface Quote extends QuoteSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -1256,7 +1256,7 @@ export interface OrderSummary {
 export interface Order extends OrderSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -1908,16 +1908,23 @@ function isQuoteRequestLike(value: unknown): value is CreateQuoteRequest {
   const items = candidate.items as readonly QuoteItemInput[];
   if (new Set(items.map((item) => item.sort_order)).size !== items.length) return false;
   if (candidate.customer_id === undefined || candidate.customer_id === null) {
-    const name = candidate.customer_name_snapshot;
-    const phone = candidate.contact_phone_snapshot;
-    const email = candidate.contact_email_snapshot;
     if (
-      !isQuoteText(name, QUOTE_STRING_LIMITS.customer_name_snapshot) ||
-      (email !== undefined && email !== null && !isEmail(String(email))) ||
-      (!isQuoteText(phone, QUOTE_STRING_LIMITS.contact_phone_snapshot) &&
-        !isEmail(String(email ?? "")))
+      candidate.contact_email_snapshot !== undefined &&
+      candidate.contact_email_snapshot !== null &&
+      !isEmail(String(candidate.contact_email_snapshot))
     ) {
       return false;
+    }
+    const name = candidate.customer_name_snapshot;
+    if (name === undefined || name === null) {
+      return (
+        (candidate.contact_phone_snapshot === undefined ||
+          candidate.contact_phone_snapshot === null) &&
+        (candidate.contact_email_snapshot === undefined ||
+          candidate.contact_email_snapshot === null) &&
+        (candidate.document_snapshot === undefined || candidate.document_snapshot === null) &&
+        (candidate.address_snapshot === undefined || candidate.address_snapshot === null)
+      );
     }
   }
   return true;
@@ -2083,12 +2090,18 @@ export function isQuote(value: unknown): value is Quote {
     isQuoteSummary(summary) &&
     (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
     (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
-    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot)) &&
     (candidate.contact_phone_snapshot === null ||
       isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
     (candidate.contact_email_snapshot === null ||
       isEmail(String(candidate.contact_email_snapshot))) &&
-    (candidate.contact_phone_snapshot !== null || candidate.contact_email_snapshot !== null) &&
+    (candidate.customer_id !== null ||
+      candidate.customer_name_snapshot !== null ||
+      (candidate.contact_phone_snapshot === null &&
+        candidate.contact_email_snapshot === null &&
+        candidate.document_snapshot === null &&
+        candidate.address_snapshot === null)) &&
     (candidate.document_snapshot === null ||
       isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
     (candidate.address_snapshot === null ||
@@ -2183,13 +2196,6 @@ function isOrderRequestLike(value: unknown): value is CreateOrderRequest {
   }
   const quoteLike = { ...candidate };
   delete quoteLike.cut_requested;
-  if (
-    (quoteLike.customer_id === undefined || quoteLike.customer_id === null) &&
-    (quoteLike.contact_phone_snapshot === undefined || quoteLike.contact_phone_snapshot === null) &&
-    (quoteLike.contact_email_snapshot === undefined || quoteLike.contact_email_snapshot === null)
-  ) {
-    quoteLike.contact_phone_snapshot = "order-contact-optional";
-  }
   return isQuoteRequestLike(quoteLike);
 }
 
@@ -2377,7 +2383,8 @@ export function isOrder(value: unknown): value is Order {
     isOrderSummaryValue(summary) &&
     (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
     (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
-    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot)) &&
     (candidate.contact_phone_snapshot === null ||
       isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
     (candidate.contact_email_snapshot === null ||
@@ -2386,6 +2393,12 @@ export function isOrder(value: unknown): value is Order {
       isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
     (candidate.address_snapshot === null ||
       isQuoteText(candidate.address_snapshot, QUOTE_STRING_LIMITS.address_snapshot)) &&
+    (candidate.customer_id !== null ||
+      candidate.customer_name_snapshot !== null ||
+      (candidate.contact_phone_snapshot === null &&
+        candidate.contact_email_snapshot === null &&
+        candidate.document_snapshot === null &&
+        candidate.address_snapshot === null)) &&
     typeof candidate.tax_enabled === "boolean" &&
     isNonNegativeInteger(candidate.tax_rate_basis_points) &&
     candidate.tax_rate_basis_points <= 10_000 &&

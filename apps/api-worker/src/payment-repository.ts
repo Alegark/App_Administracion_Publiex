@@ -247,13 +247,19 @@ function rowPaymentListItem(row: SqlRow): PaymentListItem {
   return {
     ...rowPayment(row),
     order_document_number: boundedRowText(row, "order_document_number", 200),
-    customer_name_snapshot: boundedRowText(row, "customer_name_snapshot", 300),
+    customer_name_snapshot: nullableBoundedRowText(row, "customer_name_snapshot", 300),
   };
 }
 
 function boundedRowText(row: SqlRow, key: string, maxLength: number): string {
   const value = rowRequiredText(row, key);
   if (value.length > maxLength) throw new TursoUnavailableError();
+  return value;
+}
+
+function nullableBoundedRowText(row: SqlRow, key: string, maxLength: number): string | null {
+  const value = rowText(row, key);
+  if (value !== null && value.length > maxLength) throw new TursoUnavailableError();
   return value;
 }
 

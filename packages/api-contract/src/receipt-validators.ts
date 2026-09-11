@@ -21,7 +21,7 @@ export interface Receipt {
   readonly order_document_number: string;
   readonly order_status: "pending" | "done" | "delivered";
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -154,7 +154,7 @@ export function isReceipt(value: unknown): value is Receipt {
     isString(candidate.order_document_number, 100) &&
     isReceiptStatus(candidate.order_status) &&
     isNullableString(candidate.customer_id) &&
-    isString(candidate.customer_name_snapshot, 300) &&
+    isNullableString(candidate.customer_name_snapshot, 300) &&
     isNullableString(candidate.contact_phone_snapshot, 100) &&
     isNullableString(candidate.contact_email_snapshot, 320) &&
     isNullableString(candidate.document_snapshot, 100) &&

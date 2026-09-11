@@ -148,7 +148,7 @@ function PaymentListRow({ payment }: { readonly payment: PaymentListItem }) {
         <Badge tone="neutral">{payment.order_document_number}</Badge>
       </div>
       <div className="data-row__main" data-label="Cliente">
-        <strong>{payment.customer_name_snapshot}</strong>
+        <strong>{payment.customer_name_snapshot ?? "Sin cliente asignado"}</strong>
       </div>
       <div className="data-row__cell payments-list__money" data-label="Monto">
         <strong>{formatPaymentAmount(payment)}</strong>

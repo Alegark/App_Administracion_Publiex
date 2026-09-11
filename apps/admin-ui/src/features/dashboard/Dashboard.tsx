@@ -237,7 +237,8 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
                 <li key={order.document_number} className="order-list__row">
                   <div className="order-list__main">
                     <strong>
-                      {documentLabel(order.document_number)} · {order.customer_name}
+                      {documentLabel(order.document_number)} ·{" "}
+                      {order.customer_name ?? "Sin cliente asignado"}
                     </strong>
                     <span>
                       {order.item_count} {order.item_count === 1 ? "producto" : "productos"} ·{" "}

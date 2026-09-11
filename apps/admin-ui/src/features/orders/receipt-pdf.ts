@@ -267,7 +267,7 @@ function drawMeta(page: PageModel, receipt: Receipt, options: ReceiptPdfOptions)
   const secondaryLabel = options.secondaryMetaLabel ?? "Pedido";
   const secondaryValue = options.secondaryMetaValue ?? receipt.order_document_number;
   const entries: readonly [string, string][] = [
-    ["Cliente", receipt.customer_name_snapshot],
+    ["Cliente", receipt.customer_name_snapshot ?? "Sin cliente asignado"],
     [secondaryLabel, secondaryValue],
     ["Fecha", receipt.business_date],
     ["Estado", options.statusLabel ?? orderStatusLabel[receipt.order_status]],

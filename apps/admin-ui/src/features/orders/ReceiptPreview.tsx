@@ -147,7 +147,7 @@ export function ReceiptPreview({ open, onClose, receipt }: ReceiptPreviewProps) 
         <section className="receipt-sheet__meta" aria-label="Datos del recibo">
           <div>
             <span>Cliente</span>
-            <strong>{receipt.customer_name_snapshot}</strong>
+            <strong>{receipt.customer_name_snapshot ?? "Sin cliente asignado"}</strong>
           </div>
           <div>
             <span>Pedido</span>
