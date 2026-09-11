@@ -1372,12 +1372,11 @@ Gate:
   `Publiex Admin`; se conserva únicamente como rollback mientras se cierran los
   gates de Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers
   ni secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
-- [ ] Gate restante de staging Auth0: completar las pruebas de contraseña
-  incorrecta, callback con state o nonce alterado, expiración/inactividad,
-  caída de Auth0/Turso, auditoría operativa y límites gratuitos. La configuración
-  básica, el owner y el smoke del Universal Login ya tienen evidencia en
-  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; producción no
-  entra en este gate.
+- [x] Gate restante de staging Auth0: cerrado por confirmación explícita del
+  dueño el 2026-09-10. La configuración básica, el owner y el smoke del
+  Universal Login tienen evidencia en
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; los controles
+  de hardening y producción permanecen en sus gates separados.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
