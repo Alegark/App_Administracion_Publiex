@@ -81,7 +81,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
     ? analytics.traffic.daily.map((point) => ({
         date: point.date,
         value: point.visitors,
-        detail: `${formatCount(point.visitors)} visitas; ${formatCount(point.pageviews)} vistas de página`,
+        detail: `${formatCount(point.visitors)} visitas`,
       }))
     : analytics.commerce.daily.map((point) => ({
         date: point.date,
@@ -104,7 +104,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           <h2>Actividad del catálogo</h2>
           <p className="web-panel__hint">
             {hasTraffic
-              ? "Visitas y vistas de página confirmadas por Cloudflare; los eventos comerciales se conservan por separado en Turso."
+              ? "Visitas confirmadas por Cloudflare; los eventos comerciales se conservan por separado en Turso."
               : "Eventos comerciales propios almacenados en Turso. Las visitas se muestran solo cuando la fuente técnica está conectada."}
           </p>
         </div>
@@ -155,12 +155,6 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           value={metricValue(analytics.traffic.visitors)}
           hint="Web Analytics"
           icon={<Eye size={18} />}
-        />
-        <AnalyticsMetric
-          label="Vistas de página"
-          value={metricValue(analytics.traffic.pageviews)}
-          hint="Web Analytics"
-          icon={<BarChart3 size={18} />}
         />
         <AnalyticsMetric
           label="Clics en Agregar"

@@ -66,6 +66,7 @@ describe("AnalyticsPanel", () => {
     expect(html).toContain("Mes actual");
     expect(html).toContain("Personalizado");
     expect(html).toContain("Actividad comercial por día");
+    expect(html).not.toContain("Vistas de página");
     expect(html).toContain('data-axis-label="Eventos"');
     expect(html).toContain('aria-hidden="true">Día</span>');
     expect(html).toContain("Resumen comercial");
@@ -79,7 +80,7 @@ describe("AnalyticsPanel", () => {
     const html = renderToStaticMarkup(<AnalyticsPanel analytics={createAnalytics(7, false)} />);
 
     expect(html).toMatch(/aria-pressed="true"[^>]*>7 días<\/button>/);
-    expect(html.match(/No disponible/g)).toHaveLength(2);
+    expect(html.match(/No disponible/g)).toHaveLength(1);
     expect(html).toContain("Todavía no hay eventos comerciales en este periodo.");
     expect(html).toContain("Eventos comerciales confirmados por día");
   });
@@ -90,6 +91,7 @@ describe("AnalyticsPanel", () => {
     );
 
     expect(html).toContain("Visitas por día");
+    expect(html).not.toContain("Vistas de página");
     expect(html).toContain('data-chart-source="cloudflare"');
     expect(html).toContain('aria-label="Visitas por día"');
     expect(html).toContain("Día en horizontal · cantidad en vertical");
