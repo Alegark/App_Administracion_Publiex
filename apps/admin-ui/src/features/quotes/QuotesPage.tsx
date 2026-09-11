@@ -145,6 +145,11 @@ export function QuoteListContent({
                     quote.status === "open"
                       ? ([
                           {
+                            label: "Ver",
+                            icon: <Eye size={16} aria-hidden="true" />,
+                            onSelect: () => onSelect(quote.id),
+                          },
+                          {
                             label: "Editar",
                             icon: <Pencil size={16} aria-hidden="true" />,
                             onSelect: () => onEdit(quote.id),
@@ -165,14 +170,16 @@ export function QuoteListContent({
                   }
                   primary={
                     <>
-                      <Button
-                        className="operational-list__view"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => onSelect(quote.id)}
-                      >
-                        <Eye size={14} aria-hidden="true" /> Ver
-                      </Button>
+                      {quote.status !== "open" ? (
+                        <Button
+                          className="operational-list__view"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onSelect(quote.id)}
+                        >
+                          <Eye size={14} aria-hidden="true" /> Ver
+                        </Button>
+                      ) : null}
                       {quote.status === "open" && onConvert ? (
                         <Button
                           className="operational-list__next"

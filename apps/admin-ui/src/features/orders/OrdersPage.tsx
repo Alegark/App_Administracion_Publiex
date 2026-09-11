@@ -187,7 +187,7 @@ export function OrderListContent({
                           variant="secondary"
                           onClick={() => onStatus(order, "done")}
                         >
-                          Marcar hecho
+                          Hecho
                         </Button>
                       ) : order.status === "done" ? (
                         <Button

@@ -1,5 +1,9 @@
+// @vitest-environment happy-dom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { QuoteSummary } from "@publiex/api-contract";
 
 import { QuoteListContent } from "./QuotesPage";
@@ -34,8 +38,18 @@ const props = {
   onEdit: vi.fn(),
 };
 
+const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+beforeAll(() => {
+  reactGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
 describe("QuotesPage rendered states", () => {
-  it("renderiza la lista real con cliente sin acciones no configuradas", () => {
+  it("renderiza la lista real con cliente y el menú de abiertas", () => {
     const html = renderToStaticMarkup(<QuoteListContent {...props} />);
     expect(html).toContain("00042");
     expect(html).toContain("2026-08-22");
@@ -43,11 +57,53 @@ describe("QuotesPage rendered states", () => {
     expect(html).toContain("$27.84");
     expect(html).toContain("Abierta");
     expect(html).toContain("Cliente Original");
-    expect(html).toContain("Ver");
     expect(html).toContain("Más acciones");
+    expect(html).not.toContain("operational-list__view");
     expect(html).not.toContain("Convertir");
     expect(html).not.toContain("PDF");
     expect(html).not.toContain("demo");
+  });
+
+  it("muestra Pasar a pedido y deja Ver como primera acción secundaria en abiertas", async () => {
+    const onSelect = vi.fn();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QuoteListContent {...props} onSelect={onSelect} onConvert={vi.fn()} onClose={vi.fn()} />,
+      );
+    });
+
+    expect(container.querySelector(".operational-list__view")).toBeNull();
+    expect(container.textContent).toContain("Pasar a pedido");
+
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+    expect(trigger).not.toBeNull();
+    await act(async () => trigger?.click());
+
+    const menuItems = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(menuItems.map((item) => item.textContent?.trim())).toEqual(["Ver", "Editar", "Cerrar"]);
+    await act(async () => menuItems[0]?.click());
+    expect(onSelect).toHaveBeenCalledWith("quote-1");
+
+    root.unmount();
+  });
+
+  it("mantiene Ver visible y elimina el menú en cotizaciones cerradas o convertidas", () => {
+    for (const status of ["converted", "closed"] as const) {
+      const html = renderToStaticMarkup(
+        <QuoteListContent
+          {...props}
+          quotes={[{ ...quote, status }]}
+          onConvert={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(html).toContain("operational-list__view");
+      expect(html).not.toContain("Más acciones");
+    }
   });
 
   it("renderiza loading, error con retry y empty con crear", () => {
