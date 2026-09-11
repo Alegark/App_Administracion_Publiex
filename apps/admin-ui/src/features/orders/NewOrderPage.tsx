@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Button, Checkbox, Input, SearchInput, useToast } from "@publiex/ui";
+import { Button, Input, SearchInput, useToast } from "@publiex/ui";
 import { ArrowLeft, Minus, PackagePlus, Plus, RefreshCw, Trash2 } from "lucide-react";
-import type { Customer, CustomerSummary, Product, ProductSummary } from "@publiex/api-contract";
+import type { Product, ProductSummary } from "@publiex/api-contract";
 
-import { getCustomer, listCustomers } from "../customers/customers-api";
+import { CommercialIdentitySelector } from "../customers/CommercialIdentitySelector";
+import {
+  commercialIdentityFromSnapshot,
+  emptyCommercialIdentity,
+  type CommercialIdentityValue,
+} from "../customers/commercial-identity";
 import { getProduct, listProducts } from "../products/products-api";
 import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
 import { formatOrderMoney, formatOrderPrice, isValidOrderQuantity } from "./orders-data";
@@ -46,10 +51,6 @@ function minorToDecimal(value: number): string {
   return (value / 100).toFixed(2);
 }
 
-function customerName(customer: CustomerSummary | Customer): string {
-  return customer.name?.trim() || customer.legal_name?.trim() || customer.trade_name?.trim() || "";
-}
-
 function productLine(product: ProductSummary, detail?: Product): OrderLineDraft {
   const activeVariant = detail?.variants.find((variant) => variant.is_active) ?? null;
   return {
@@ -73,19 +74,12 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [hydrating, setHydrating] = useState(editMode);
   const [loading, setLoading] = useState(true);
   const [resourceError, setResourceError] = useState<string | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [hydrationError, setHydrationError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [allowNoCustomer, setAllowNoCustomer] = useState(false);
-  const [customerNameSnapshot, setCustomerNameSnapshot] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [identity, setIdentity] = useState<CommercialIdentityValue>(emptyCommercialIdentity);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
   const [productQuery, setProductQuery] = useState("");
@@ -97,8 +91,6 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [customQuantity, setCustomQuantity] = useState("1");
   const [generalDiscount, setGeneralDiscount] = useState("0.00");
   const [businessDate, setBusinessDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const searchSequence = useRef(0);
-  const customerSelectionSequence = useRef(0);
   const hydrationSequence = useRef(0);
 
   const loadResources = useCallback(async () => {
@@ -118,29 +110,6 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
     void loadResources();
   }, [loadResources]);
 
-  useEffect(() => {
-    const query = customerQuery.trim();
-    if (!query) {
-      setCustomers([]);
-      return;
-    }
-    const requestId = ++searchSequence.current;
-    const timer = window.setTimeout(() => {
-      void listCustomers({ q: query })
-        .then((result) => {
-          if (requestId === searchSequence.current) {
-            setCustomers(result);
-            setSearchError(null);
-          }
-        })
-        .catch(() => {
-          if (requestId === searchSequence.current)
-            setSearchError("No se pudieron buscar clientes.");
-        });
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [customerQuery]);
-
   const loadOrderForEdit = useCallback(async () => {
     if (!orderId) return;
     const requestId = ++hydrationSequence.current;
@@ -148,7 +117,6 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
     setHydrationError(null);
     try {
       const order = await getOrder(orderId);
-      const selected = order.customer_id ? await getCustomer(order.customer_id) : null;
       const ids = [
         ...new Set(order.items.map((item) => item.product_id).filter(Boolean)),
       ] as string[];
@@ -157,11 +125,16 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       setRevision(order.revision);
       setBusinessDate(order.business_date);
       setGeneralDiscount(minorToDecimal(order.general_discount_minor));
-      setCustomerNameSnapshot(order.customer_name_snapshot);
-      setPhone(order.contact_phone_snapshot ?? "");
-      setEmail(order.contact_email_snapshot ?? "");
-      setAllowNoCustomer(order.customer_id === null);
-      setSelectedCustomer(selected);
+      setIdentity(
+        commercialIdentityFromSnapshot({
+          customerId: order.customer_id,
+          customerName: order.customer_name_snapshot,
+          phone: order.contact_phone_snapshot,
+          email: order.contact_email_snapshot,
+          document: order.document_snapshot,
+          address: order.address_snapshot,
+        }),
+      );
       setLines(
         order.items.map((item) => ({
           id: item.id,
@@ -264,8 +237,12 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   };
 
   const save = async () => {
-    if (!customerNameSnapshot.trim() && !selectedCustomer) {
-      toast("Indica el nombre del cliente o marca pedido sin cliente.", "warning");
+    if (identity.mode === "existing" && !identity.customerId) {
+      toast("Selecciona un cliente existente o elige otra forma de identificación.", "warning");
+      return;
+    }
+    if (identity.mode === "temporary" && !identity.customerName.trim()) {
+      toast("El contacto temporal necesita un nombre identificable.", "warning");
       return;
     }
     if (lines.length === 0) {
@@ -285,14 +262,13 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
         currency: "USD" as const,
         business_date: businessDate,
         expires_at: null,
-        customer_id: selectedCustomer?.id ?? null,
-        customer_name_snapshot: selectedCustomer
-          ? customerName(selectedCustomer)
-          : customerNameSnapshot.trim(),
-        contact_phone_snapshot: selectedCustomer?.phone ?? (phone.trim() || null),
-        contact_email_snapshot: selectedCustomer?.email ?? (email.trim() || null),
-        document_snapshot: null,
-        address_snapshot: selectedCustomer?.address ?? null,
+        customer_id: identity.mode === "none" ? null : identity.customerId,
+        customer_name_snapshot:
+          identity.mode === "none" ? null : identity.customerName.trim() || null,
+        contact_phone_snapshot: identity.mode === "none" ? null : identity.phone.trim() || null,
+        contact_email_snapshot: identity.mode === "none" ? null : identity.email.trim() || null,
+        document_snapshot: identity.mode === "none" ? null : identity.document.trim() || null,
+        address_snapshot: identity.mode === "none" ? null : identity.address.trim() || null,
         payment_terms_snapshot: null,
         delivery_terms_snapshot: null,
         conditions_snapshot: null,
@@ -428,80 +404,11 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
             <div className="page__panel-head">
               <h2>Cliente</h2>
             </div>
-            {selectedCustomer ? (
-              <div className="order-client__selected">
-                <div className="data-row__main">
-                  <strong>{customerName(selectedCustomer)}</strong>
-                  <span>{selectedCustomer.phone ?? selectedCustomer.email ?? "Sin contacto"}</span>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => setSelectedCustomer(null)}>
-                  Desvincular
-                </Button>
-              </div>
-            ) : (
-              <>
-                <SearchInput
-                  aria-label="Buscar cliente"
-                  placeholder="Buscar cliente…"
-                  value={customerQuery}
-                  onChange={(event) => setCustomerQuery(event.target.value)}
-                />
-                {searchError ? (
-                  <p className="orders-inline-status" role="alert">
-                    {searchError}
-                  </p>
-                ) : null}
-                {customers.length > 0 ? (
-                  <ul className="order-picker__results">
-                    {customers.map((customer) => (
-                      <li key={customer.id}>
-                        <button
-                          type="button"
-                          className="order-picker__result"
-                          onClick={async () => {
-                            const requestId = ++customerSelectionSequence.current;
-                            try {
-                              const selected = await getCustomer(customer.id);
-                              if (requestId !== customerSelectionSequence.current) return;
-                              setSelectedCustomer(selected);
-                              setCustomerQuery("");
-                              setCustomers([]);
-                            } catch {
-                              toast("No se pudo cargar el cliente.", "warning");
-                            }
-                          }}
-                        >
-                          <span className="data-row__main">
-                            <strong>{customerName(customer)}</strong>
-                            <span>{customer.phone ?? "Sin teléfono"}</span>
-                          </span>
-                          <Plus size={16} aria-hidden="true" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <Checkbox
-                  label="Pedido sin cliente registrado"
-                  checked={allowNoCustomer}
-                  onChange={(event) => setAllowNoCustomer(event.target.checked)}
-                />
-                {allowNoCustomer ? (
-                  <div className="order-custom__row">
-                    <Input
-                      label="Nombre identificable"
-                      value={customerNameSnapshot}
-                      onChange={(event) => setCustomerNameSnapshot(event.target.value)}
-                    />
-                    <Input
-                      label="Teléfono o email (opcional)"
-                      value={phone || email}
-                      onChange={(event) => setPhone(event.target.value)}
-                    />
-                  </div>
-                ) : null}
-              </>
-            )}
+            <CommercialIdentitySelector
+              value={identity}
+              onChange={setIdentity}
+              disabled={hydrating || saving}
+            />
           </section>
 
           <section className="page__panel order-section" aria-label="Productos">

@@ -294,6 +294,51 @@ describe("QuoteRepository", () => {
     ).rejects.toThrow(/variante/);
   });
 
+  it("crea una cotizacion sin identidad comercial y conserva null al reabrir", async () => {
+    const { repository } = await createRepository();
+    const quote = await repository.create(
+      {
+        ...base,
+        customer_id: null,
+        customer_name_snapshot: null,
+        contact_phone_snapshot: null,
+        contact_email_snapshot: null,
+        document_snapshot: null,
+        address_snapshot: null,
+      },
+      "owner",
+      "quote-no-identity",
+    );
+
+    expect(quote).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+      status: "open",
+    });
+    await expect(repository.get(quote.id)).resolves.toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+    });
+  });
+
+  it("acepta un cliente existente aunque su ficha no tenga telefono ni email", async () => {
+    const { executor, repository } = await createRepository();
+    await executor.execute("UPDATE customers SET phone = NULL, email = NULL WHERE id = ?", [
+      "customer-1",
+    ]);
+
+    const quote = await repository.create({ ...base }, "owner", "quote-customer-without-contact");
+
+    expect(quote).toMatchObject({
+      customer_id: "customer-1",
+      customer_name_snapshot: "Cliente Original",
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+    });
+  });
+
   it("filtra cotizaciones por cliente sin exponer cotizaciones sin cliente", async () => {
     const { repository } = await createRepository();
     const customerQuote = await repository.create(base, "owner", "quote-customer-filter");

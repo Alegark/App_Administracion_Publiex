@@ -323,7 +323,8 @@ export function OrderPaymentModal({
           <span className="register-payment__label">Pedido</span>
           <strong>{order.document_number}</strong>
           <span>
-            {order.customer_name_snapshot} · Saldo {formatMinor(balance.balance_minor, "USD")}
+            {order.customer_name_snapshot ?? "Sin cliente asignado"} · Saldo{" "}
+            {formatMinor(balance.balance_minor, "USD")}
           </span>
         </div>
 

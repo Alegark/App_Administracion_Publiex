@@ -552,9 +552,23 @@ alcance.
 
 Permitido.
 
-`customer_id` puede ser null. Si hay datos puntuales, guardar snapshot de contacto sin obligar a crear ficha CRM.
+`customer_id` puede ser null tanto en cotizaciones como en pedidos. La identidad
+comercial puede ser una de estas cuatro opciones:
 
-Cotización sí debe tener al menos un contacto/datos identificables.
+- cliente existente, resolviendo en el servidor el snapshot vigente aunque no
+  tenga teléfono o correo;
+- contacto temporal, guardando nombre obligatorio y datos opcionales solo en el
+  snapshot de la cotización o pedido;
+- sin cliente/contacto, con todos los campos de identidad en null;
+- crear cliente nuevo desde el editor y continuar como cliente existente.
+
+Un registro sin cliente no puede mezclar datos parciales de identidad. Si se
+elige esa opción, nombre, teléfono, correo, documento y dirección se persisten
+como null. El contacto temporal nunca crea una ficha CRM por sí solo.
+
+Los listados, recibos, pagos, dashboard, vistas previas y PDFs presentan
+`Sin cliente asignado` cuando el snapshot es null. Convertir una cotización sin
+cliente a pedido conserva null y no fabrica un nombre.
 
 ---
 

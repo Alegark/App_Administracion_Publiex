@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductSummary } from "@publiex/api-contract";
-import type { Customer, CustomerSummary, Quote } from "@publiex/api-contract";
+import type { Quote } from "@publiex/api-contract";
 import { Button, Input, Select, Textarea, useToast } from "@publiex/ui";
 import { ArrowLeft, Plus, Save, Search, Trash2 } from "lucide-react";
 
-import { listCustomers, getCustomer } from "../customers/customers-api";
+import { CommercialIdentitySelector } from "../customers/CommercialIdentitySelector";
+import type { CommercialIdentityValue } from "../customers/commercial-identity";
 import { listProducts, getProduct } from "../products/products-api";
 import { createQuote, getQuote, QuoteMutationError, updateQuote } from "./quotes-api";
 import {
@@ -14,7 +15,6 @@ import {
   estimateQuoteTotals,
   formatMinor,
   formatPriceMinor,
-  isLatestRequest,
   validateQuoteDraft,
   type QuoteEditorDraft,
   type QuoteEditorLineDraft,
@@ -67,10 +67,8 @@ export function QuoteEditorPage({
   const { toast } = useToast();
   const [draft, setDraft] = useState<QuoteEditorDraft>(initialDraft ?? createEmptyDraft);
   const [revision, setRevision] = useState<number | null>(null);
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
-  const [customerQuery, setCustomerQuery] = useState("");
   const [productQuery, setProductQuery] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
   const [resourceError, setResourceError] = useState<string | null>(null);
@@ -80,7 +78,6 @@ export function QuoteEditorPage({
   const [resourceRetry, setResourceRetry] = useState(0);
   const [conflictPending, setConflictPending] = useState(false);
   const [reloadingConflict, setReloadingConflict] = useState(false);
-  const customerRequestSequence = useRef(0);
   const productRequestSequence = useRef(0);
   const [customOpen, setCustomOpen] = useState(false);
   const [customLine, setCustomLine] = useState(emptyLine(0));
@@ -137,31 +134,6 @@ export function QuoteEditorPage({
   }, [mode, quoteId, resourceRetry, initialDraft, toast]);
 
   useEffect(() => {
-    const query = customerQuery.trim();
-    const requestId = customerRequestSequence.current + 1;
-    customerRequestSequence.current = requestId;
-    if (query.length < 2) {
-      setCustomers([]);
-      return;
-    }
-    let active = true;
-    setSearchError(null);
-    void listCustomers({ q: query, limit: 8, offset: 0 })
-      .then((result) => {
-        if (active && requestId === customerRequestSequence.current) setCustomers(result);
-      })
-      .catch(() => {
-        if (active && requestId === customerRequestSequence.current) {
-          setCustomers([]);
-          setSearchError("No se pudieron buscar clientes.");
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [customerQuery]);
-
-  useEffect(() => {
     const query = productQuery.trim();
     const requestId = productRequestSequence.current + 1;
     productRequestSequence.current = requestId;
@@ -186,9 +158,6 @@ export function QuoteEditorPage({
     };
   }, [productQuery]);
 
-  const customerResults = useMemo(() => {
-    return customers.slice(0, 8);
-  }, [customers]);
   const productResults = useMemo(() => products.slice(0, 8), [products]);
 
   const estimate = estimateQuoteTotals(draft);
@@ -197,33 +166,27 @@ export function QuoteEditorPage({
   const estimatedTax = estimate.tax;
   const estimatedTotal = estimate.total;
 
-  const chooseCustomer = async (summary: CustomerSummary) => {
-    const requestId = customerRequestSequence.current + 1;
-    customerRequestSequence.current = requestId;
+  const identityValue: CommercialIdentityValue = {
+    mode: draft.customerMode,
+    customerId: draft.customerId,
+    customerName: draft.customerName,
+    phone: draft.phone,
+    email: draft.email,
+    document: draft.document,
+    address: draft.address,
+  };
+
+  const handleIdentityChange = (identity: CommercialIdentityValue) => {
     setDraft((current) => ({
       ...current,
-      customerId: summary.id,
-      customerName: summary.name ?? "",
-      phone: summary.phone ?? "",
+      customerMode: identity.mode,
+      customerId: identity.customerId,
+      customerName: identity.customerName,
+      phone: identity.phone,
+      email: identity.email,
+      document: identity.document,
+      address: identity.address,
     }));
-    setCustomerQuery("");
-    setCustomers([]);
-    try {
-      const customer: Customer = await getCustomer(summary.id);
-      if (!isLatestRequest(requestId, customerRequestSequence.current)) return;
-      setDraft((current) => ({
-        ...current,
-        customerId: customer.id,
-        customerName: customer.name ?? customer.legal_name ?? customer.trade_name ?? "",
-        phone: customer.phone ?? "",
-        email: customer.email ?? "",
-        document: customer.document_number ?? "",
-        address: customer.address ?? "",
-      }));
-    } catch {
-      if (isLatestRequest(requestId, customerRequestSequence.current))
-        toast("No se pudo completar el snapshot del cliente.", "warning");
-    }
   };
 
   const addProduct = async (summary: ProductSummary) => {
@@ -396,90 +359,11 @@ export function QuoteEditorPage({
               aria-labelledby="quote-customer-title"
             >
               <h2 id="quote-customer-title">Cliente</h2>
-              <Input
-                label="Buscar cliente"
-                value={customerQuery}
-                onChange={(event) => setCustomerQuery(event.target.value)}
-                placeholder="Nombre o teléfono"
+              <CommercialIdentitySelector
+                value={identityValue}
+                onChange={handleIdentityChange}
+                disabled={hydrating || saving}
               />
-              {customerQuery.trim() ? (
-                <div
-                  className="quote-editor__picker"
-                  role="listbox"
-                  aria-label="Sugerencias de clientes"
-                >
-                  {customerQuery.trim().length < 2 ? (
-                    <p className="quote-editor__search-hint">Escribe al menos 2 caracteres.</p>
-                  ) : customerResults.length > 0 ? (
-                    customerResults.map((customer) => (
-                      <Button
-                        key={customer.id}
-                        className="quote-editor__suggestion"
-                        size="sm"
-                        variant={draft.customerId === customer.id ? "primary" : "secondary"}
-                        role="option"
-                        aria-selected={draft.customerId === customer.id}
-                        onClick={() => void chooseCustomer(customer)}
-                      >
-                        <span>{customer.name ?? customer.legal_name ?? customer.id}</span>
-                        {customer.phone ? <small>{customer.phone}</small> : null}
-                      </Button>
-                    ))
-                  ) : (
-                    <p className="quote-editor__search-hint">No hay clientes que coincidan.</p>
-                  )}
-                </div>
-              ) : null}
-              <div className="quote-editor__selected">
-                <strong>{draft.customerName || "Contacto personalizado"}</strong>
-                {draft.customerId ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setDraft((current) => ({ ...current, customerId: null }))}
-                  >
-                    Usar contacto personalizado
-                  </Button>
-                ) : null}
-              </div>
-              <div className="quote-editor__fields quote-editor__fields--two">
-                <Input
-                  label="Nombre identificable"
-                  value={draft.customerName}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, customerName: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Teléfono"
-                  value={draft.phone}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, phone: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Email"
-                  type="email"
-                  value={draft.email}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, email: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Documento"
-                  value={draft.document}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, document: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Dirección"
-                  value={draft.address}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, address: event.target.value }))
-                  }
-                />
-              </div>
             </section>
 
             <section

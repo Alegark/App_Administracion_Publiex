@@ -44,7 +44,7 @@ export interface PaymentListResponse {
 
 export type PaymentListItem = Payment & {
   readonly order_document_number: string;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
 };
 
 export interface PaymentListQuery {
@@ -290,7 +290,7 @@ export function isPaymentListItem(value: unknown): value is PaymentListItem {
       "updated_at",
     ]) ||
     !isBoundedNonEmptyString(candidate.order_document_number, 200) ||
-    !isBoundedNonEmptyString(candidate.customer_name_snapshot, 300)
+    !isNullableBoundedString(candidate.customer_name_snapshot, 300)
   ) {
     return false;
   }
@@ -298,6 +298,10 @@ export function isPaymentListItem(value: unknown): value is PaymentListItem {
   delete payment.order_document_number;
   delete payment.customer_name_snapshot;
   return isPayment(payment);
+}
+
+function isNullableBoundedString(value: unknown, max: number): value is string | null {
+  return value === null || isBoundedNonEmptyString(value, max);
 }
 
 export function isPaymentPageResponse(value: unknown): value is PaymentPageResponse {

@@ -25,7 +25,7 @@ export interface DashboardDailySale {
 
 export interface DashboardPendingOrder {
   readonly document_number: string;
-  readonly customer_name: string;
+  readonly customer_name: string | null;
   readonly item_count: number;
   readonly total_minor: number;
   readonly paid_minor: number;
@@ -153,7 +153,7 @@ function isDashboardPendingOrder(value: unknown): value is DashboardPendingOrder
       "status",
     ]) &&
     boundedString(candidate.document_number, 120) &&
-    boundedString(candidate.customer_name, 300) &&
+    (candidate.customer_name === null || boundedString(candidate.customer_name, 300)) &&
     safeNonNegativeInteger(candidate.item_count) &&
     candidate.item_count > 0 &&
     safeNonNegativeInteger(candidate.total_minor) &&

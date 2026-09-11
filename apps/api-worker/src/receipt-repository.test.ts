@@ -253,4 +253,22 @@ describe("ReceiptRepository", () => {
       ),
     ).rejects.toThrow("no pertenece al pedido");
   });
+
+  it("emite recibos sin identidad comercial sin fabricar un nombre", async () => {
+    const { executor, repository } = await setup();
+    await executor.execute(
+      `UPDATE orders SET customer_id = NULL, customer_name_snapshot = NULL,
+         contact_phone_snapshot = NULL, contact_email_snapshot = NULL,
+         document_snapshot = NULL, address_snapshot = NULL WHERE id = ?`,
+      ["order-1"],
+    );
+
+    const receipt = await repository.create("order-1", {}, "owner", "receipt-no-identity");
+    expect(receipt).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+    });
+  });
 });

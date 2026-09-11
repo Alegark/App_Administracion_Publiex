@@ -188,7 +188,7 @@ export function QuotePreview({ open, onClose, quote }: QuotePreviewProps) {
         <section className="receipt-sheet__meta" aria-label="Datos del presupuesto">
           <div>
             <span>Cliente</span>
-            <strong>{quote.customer_name_snapshot}</strong>
+            <strong>{quote.customer_name_snapshot ?? "Sin cliente asignado"}</strong>
           </div>
           <div>
             <span>Válida hasta</span>

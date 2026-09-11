@@ -240,7 +240,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             {quote.document_number}
           </h1>
           <p>
-            {quote.business_date} · {quote.customer_name_snapshot}
+            {quote.business_date} · {quote.customer_name_snapshot ?? "Sin cliente asignado"}
           </p>
         </div>
         <div className="page__actions quote-detail__actions">
@@ -352,7 +352,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             <dl className="quote-detail__list">
               <div>
                 <dt>Nombre</dt>
-                <dd>{quote.customer_name_snapshot}</dd>
+                <dd>{quote.customer_name_snapshot ?? "Sin cliente asignado"}</dd>
               </div>
               {quote.contact_phone_snapshot ? (
                 <div>

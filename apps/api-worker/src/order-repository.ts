@@ -74,7 +74,7 @@ export interface OrderSummary {
 export interface Order extends OrderSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -111,7 +111,7 @@ export class OrderConversionConflictError extends Error {
 
 interface ResolvedCustomer {
   readonly id: string | null;
-  readonly name: string;
+  readonly name: string | null;
   readonly phone: string | null;
   readonly email: string | null;
   readonly document: string | null;
@@ -249,7 +249,7 @@ function rowOrder(row: SqlRow, items: readonly OrderItem[]): Order {
     item_count: items.length,
     expires_at: rowString(row, "expires_at"),
     customer_id: rowString(row, "customer_id"),
-    customer_name_snapshot: String(row.customer_name_snapshot),
+    customer_name_snapshot: rowString(row, "customer_name_snapshot"),
     contact_phone_snapshot: rowString(row, "contact_phone_snapshot"),
     contact_email_snapshot: rowString(row, "contact_email_snapshot"),
     document_snapshot: rowString(row, "document_snapshot"),
@@ -728,7 +728,7 @@ export class OrderRepository {
         documentNumber,
         quoteId,
         rowString(quote, "customer_id"),
-        String(quote.customer_name_snapshot),
+        rowString(quote, "customer_name_snapshot"),
         rowString(quote, "contact_phone_snapshot"),
         rowString(quote, "contact_email_snapshot"),
         rowString(quote, "document_snapshot"),
@@ -872,16 +872,23 @@ export class OrderRepository {
       const name = text(input.customer_name_snapshot);
       const phone = text(input.contact_phone_snapshot);
       const email = text(input.contact_email_snapshot);
-      if (!name || !validEmail(email)) {
-        throw new OrderValidationError("El pedido exige un nombre identificable y email valido.");
+      const document = nullableText(input.document_snapshot);
+      const address = nullableText(input.address_snapshot);
+      if (!name && (phone || email || document || address)) {
+        throw new OrderValidationError(
+          "Un registro sin cliente no debe incluir datos de identidad.",
+        );
+      }
+      if (!validEmail(email)) {
+        throw new OrderValidationError("El email del contacto temporal no es valido.");
       }
       customer = {
         id: null,
         name,
         phone,
         email,
-        document: nullableText(input.document_snapshot),
-        address: nullableText(input.address_snapshot),
+        document,
+        address,
       };
     }
     const items: ResolvedItem[] = [];
@@ -1073,7 +1080,7 @@ export class OrderRepository {
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
-      customer_name_snapshot: String(row.customer_name_snapshot),
+      customer_name_snapshot: rowString(row, "customer_name_snapshot"),
     };
   }
 

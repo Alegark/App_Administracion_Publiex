@@ -19,6 +19,9 @@ describe("QuoteEditorPage rendered contract", () => {
     );
     expect(html).toContain("Nueva cotización");
     expect(html).toContain("Cliente");
+    expect(html).toContain("Cliente existente");
+    expect(html).toContain("Contacto temporal");
+    expect(html).toContain("Sin cliente");
     expect(html).toContain("Productos");
     expect(html).toContain("Fecha de negocio");
     expect(html).toContain("Descuento general");

@@ -1,5 +1,10 @@
 import type { CreateQuoteRequest, Quote, QuoteStatus, QuoteSummary } from "@publiex/api-contract";
 
+import {
+  commercialIdentityFromSnapshot,
+  type CommercialIdentityMode,
+} from "../customers/commercial-identity";
+
 export type QuoteFilter = QuoteStatus | "all";
 
 export function isLatestRequest(requestId: number, latestRequestId: number): boolean {
@@ -25,6 +30,7 @@ export interface QuoteEditorDraft {
   currency: "USD";
   businessDate: string;
   expiresAt: string;
+  customerMode: CommercialIdentityMode;
   customerId: string | null;
   customerName: string;
   phone: string;
@@ -56,6 +62,7 @@ export function createEmptyDraft(): QuoteEditorDraft {
     currency: "USD",
     businessDate: today(),
     expiresAt: "",
+    customerMode: "none",
     customerId: null,
     customerName: "",
     phone: "",
@@ -78,8 +85,16 @@ export function draftFromQuote(quote: Quote): QuoteEditorDraft {
     currency: "USD",
     businessDate: quote.business_date,
     expiresAt: quote.expires_at ?? "",
+    customerMode: commercialIdentityFromSnapshot({
+      customerId: quote.customer_id,
+      customerName: quote.customer_name_snapshot,
+      phone: quote.contact_phone_snapshot,
+      email: quote.contact_email_snapshot,
+      document: quote.document_snapshot,
+      address: quote.address_snapshot,
+    }).mode,
     customerId: quote.customer_id,
-    customerName: quote.customer_name_snapshot,
+    customerName: quote.customer_name_snapshot ?? "",
     phone: quote.contact_phone_snapshot ?? "",
     email: quote.contact_email_snapshot ?? "",
     document: quote.document_snapshot ?? "",
@@ -177,16 +192,29 @@ function optionalText(value: string): string | null {
 }
 
 export function buildQuoteRequest(draft: QuoteEditorDraft): CreateQuoteRequest {
+  const identity =
+    draft.customerMode === "none"
+      ? {
+          customer_id: null,
+          customer_name_snapshot: null,
+          contact_phone_snapshot: null,
+          contact_email_snapshot: null,
+          document_snapshot: null,
+          address_snapshot: null,
+        }
+      : {
+          customer_id: draft.customerId,
+          customer_name_snapshot: optionalText(draft.customerName),
+          contact_phone_snapshot: optionalText(draft.phone),
+          contact_email_snapshot: optionalText(draft.email),
+          document_snapshot: optionalText(draft.document),
+          address_snapshot: optionalText(draft.address),
+        };
   return {
     currency: "USD",
     business_date: draft.businessDate,
     expires_at: draft.expiresAt.trim() === "" ? null : draft.expiresAt,
-    customer_id: draft.customerId,
-    customer_name_snapshot: optionalText(draft.customerName),
-    contact_phone_snapshot: optionalText(draft.phone),
-    contact_email_snapshot: optionalText(draft.email),
-    document_snapshot: optionalText(draft.document),
-    address_snapshot: optionalText(draft.address),
+    ...identity,
     payment_terms_snapshot: optionalText(draft.paymentTerms),
     delivery_terms_snapshot: optionalText(draft.deliveryTerms),
     conditions_snapshot: optionalText(draft.conditions),
@@ -218,9 +246,15 @@ export function buildQuoteRequest(draft: QuoteEditorDraft): CreateQuoteRequest {
 export function validateQuoteDraft(draft: QuoteEditorDraft): string[] {
   const errors: string[] = [];
   if (!draft.businessDate) errors.push("La fecha de negocio es obligatoria.");
-  if (!draft.customerName.trim()) errors.push("El nombre del cliente es obligatorio.");
-  if (!draft.phone.trim() && !draft.email.trim())
-    errors.push("Indica teléfono o email de contacto.");
+  if (draft.customerMode === "existing" && !draft.customerId) {
+    errors.push("Selecciona un cliente existente o elige otra forma de identificación.");
+  }
+  if (draft.customerMode === "temporary") {
+    if (!draft.customerName.trim()) errors.push("El nombre del contacto temporal es obligatorio.");
+    if (draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim())) {
+      errors.push("El email del contacto temporal no es válido.");
+    }
+  }
   if (draft.items.length === 0) errors.push("Agrega al menos un producto.");
   if (
     draft.items.some((item) => !/^\d+$/.test(item.quantity.trim()) || Number(item.quantity) < 1)

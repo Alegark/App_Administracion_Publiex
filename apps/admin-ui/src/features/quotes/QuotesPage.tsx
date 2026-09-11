@@ -122,7 +122,7 @@ export function QuoteListContent({
                   <span className="data-row__hint">Cotización</span>
                 </div>
                 <span className="operational-list__document-customer">
-                  {quote.customer_name_snapshot?.trim() || "Pendiente por escoger"}
+                  {quote.customer_name_snapshot?.trim() || "Sin cliente asignado"}
                 </span>
                 <span className="operational-list__document-meta">
                   {quote.business_date} · {quote.item_count}{" "}
