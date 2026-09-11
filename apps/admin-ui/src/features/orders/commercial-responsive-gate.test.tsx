@@ -22,6 +22,7 @@ import type { Quote } from "@publiex/api-contract";
 
 const orderDetailStyles = readFileSync("src/features/orders/order-detail.css", "utf8");
 const ordersStyles = readFileSync("src/features/orders/orders.css", "utf8");
+const operationalListStyles = readFileSync("src/components/operational-list-actions.css", "utf8");
 const receiptStyles = readFileSync("src/features/orders/receipt-preview.css", "utf8");
 const quoteDetailStyles = readFileSync("src/features/quotes/quote-detail.css", "utf8");
 
@@ -448,8 +449,8 @@ describe("F5-G2 gate responsive del flujo comercial", () => {
   });
 
   it("declara contratos CSS para cards móviles, foco táctil y tablas contenidas", () => {
-    expect(ordersStyles).toContain("@media (max-width: 1100px)");
-    expect(ordersStyles).toContain("min-height: 44px");
+    expect(ordersStyles).toContain("@container operational-list");
+    expect(operationalListStyles).toContain("min-height: 44px");
     expect(orderDetailStyles).toContain("@media (max-width: 900px)");
     expect(orderDetailStyles).toContain("overflow: visible");
     expect(orderDetailStyles).toContain("data-label");

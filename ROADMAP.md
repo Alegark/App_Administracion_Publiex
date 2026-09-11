@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-09, después de verificar localmente WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-10, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -180,6 +180,17 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   con 821 pruebas y 8 comprobaciones de inventario. No se desplegaron cambios
   ni se modificaron staging, producción, secretos o datos remotos. Evidencia:
   `docs/verification/2026-09-10-orders-quotes-local.md`.
+- [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
+  Cotizaciones y Clientes comparten una distribución reutilizable: filas
+  compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
+  tarjetas desde 600 px hacia abajo. La lista elimina el selector de estado,
+  conserva Ver y la siguiente acción visibles, mueve acciones secundarias a un
+  Menu accesible y agrupa la actividad de Clientes. La revisión visual real
+  cubrió 1440, 1024, 393 y 320 px; `pnpm check` pasó con 823 tests y 8
+  comprobaciones de inventario. El preview usa fixtures sintéticos bajo
+  `.review-shots` ignorado; no se desplegaron cambios ni se modificaron
+  staging, producción, secretos o servicios remotos. Evidencia:
+  `docs/verification/2026-09-10-operational-lists-local.md`.
 - [x] Staging actualizado el 2026-09-09 al `main` integrado (`1eb6b5b`) en el
   Worker `publiex-admin`, versión
   `edd7e682-25e4-47ea-9fd7-eb1099e3a4bf`, con `--keep-vars`. El smoke autenticado

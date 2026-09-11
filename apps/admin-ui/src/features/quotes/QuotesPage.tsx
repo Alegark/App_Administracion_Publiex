@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Badge, Button, EmptyState, Tabs, useToast } from "@publiex/ui";
+import type { MenuItem } from "@publiex/ui";
 import { ArrowRightLeft, Eye, FileText, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import type { QuoteSummary } from "@publiex/api-contract";
 
@@ -9,6 +10,7 @@ import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { QuoteDetailPage } from "./QuoteDetailPage";
 import { QuoteEditorPage } from "./QuoteEditorPage";
+import { OperationalListActions } from "../../components/OperationalListActions";
 import { filterQuoteSummaries, isQuoteStale, type QuoteFilter } from "./quote-state";
 import { formatMinor } from "./quote-state";
 import "./quotes.css";
@@ -100,73 +102,98 @@ export function QuoteListContent({
     );
   }
   return (
-    <section className="page__panel quotes-list-panel" aria-label="Lista de cotizaciones">
-      <div className="data-list__head quotes-list__row" aria-hidden="true">
-        <span>Documento</span>
-        <span>Fecha</span>
-        <span>Cliente</span>
-        <span>Productos</span>
-        <span>Total</span>
-        <span>Estado</span>
-        <span>Acciones</span>
-      </div>
-      <ul className="data-list">
-        {visible.map((quote) => (
-          <li key={quote.id} className="data-list__row quotes-list__row">
-            <div className="data-row__main" data-label="Documento">
-              <strong>{quote.document_number}</strong>
-              <span className="data-row__hint">Rev. {quote.revision}</span>
-            </div>
-            <div className="data-row__cell" data-label="Fecha">
-              {quote.business_date}
-            </div>
-            <div className="data-row__cell quotes-list__customer" data-label="Cliente">
-              {quote.customer_name_snapshot?.trim() || "Pendiente por escoger"}
-            </div>
-            <div className="data-row__cell" data-label="Productos">
-              {quote.item_count}
-            </div>
-            <div className="data-row__cell quotes-list__money" data-label="Total">
-              {formatMinor(quote.total_minor)}
-            </div>
-            <div className="data-row__cell" data-label="Estado">
-              <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
-            </div>
-            <div className="data-row__actions" data-label="Acciones">
-              <Button size="sm" variant="secondary" onClick={() => onSelect(quote.id)}>
-                <Eye size={14} aria-hidden="true" /> Ver
-              </Button>
-              {quote.status === "open" ? (
-                <Button size="sm" variant="secondary" onClick={() => onEdit(quote.id)}>
-                  <Pencil size={14} aria-hidden="true" /> Editar
-                </Button>
-              ) : null}
-              {quote.status === "open" && onConvert ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onConvert(quote)}
-                  disabled={mutatingId === quote.id}
-                >
-                  <ArrowRightLeft size={14} aria-hidden="true" />
-                  {mutatingId === quote.id ? "Pasando…" : "Pasar a pedido"}
-                </Button>
-              ) : null}
-              {quote.status === "open" && onClose ? (
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() => onClose(quote)}
-                  disabled={mutatingId === quote.id}
-                >
-                  <X size={14} aria-hidden="true" /> Cerrar
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="operational-list-container">
+      <section className="page__panel quotes-list-panel" aria-label="Lista de cotizaciones">
+        <div className="data-list__head quotes-list__row" aria-hidden="true">
+          <span>Documento y cliente</span>
+          <span>Estado</span>
+          <span>Importe</span>
+          <span>Acciones</span>
+        </div>
+        <ul className="data-list">
+          {visible.map((quote) => (
+            <li key={quote.id} className="data-list__row quotes-list__row">
+              <div
+                className="data-row__main operational-list__document"
+                data-label="Documento y cliente"
+              >
+                <div className="operational-list__document-heading">
+                  <strong>{quote.document_number}</strong>
+                  <span className="data-row__hint">Cotización</span>
+                </div>
+                <span className="operational-list__document-customer">
+                  {quote.customer_name_snapshot?.trim() || "Pendiente por escoger"}
+                </span>
+                <span className="operational-list__document-meta">
+                  {quote.business_date} · {quote.item_count}{" "}
+                  {quote.item_count === 1 ? "línea" : "líneas"} · Rev. {quote.revision}
+                </span>
+              </div>
+              <div className="data-row__cell quotes-list__status" data-label="Estado">
+                <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+              </div>
+              <div className="data-row__main quotes-list__money" data-label="Importe">
+                <span className="operational-list__money-total">
+                  <span>Total</span>
+                  <strong>{formatMinor(quote.total_minor)}</strong>
+                </span>
+              </div>
+              <div className="data-row__actions" data-label="Acciones">
+                <OperationalListActions
+                  menuLabel={`Más acciones de la cotización ${quote.document_number}`}
+                  menuItems={
+                    quote.status === "open"
+                      ? ([
+                          {
+                            label: "Editar",
+                            icon: <Pencil size={16} aria-hidden="true" />,
+                            onSelect: () => onEdit(quote.id),
+                          },
+                          ...(onClose
+                            ? [
+                                {
+                                  label: "Cerrar",
+                                  icon: <X size={16} aria-hidden="true" />,
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => onClose(quote),
+                                },
+                              ]
+                            : []),
+                        ] satisfies MenuItem[])
+                      : []
+                  }
+                  primary={
+                    <>
+                      <Button
+                        className="operational-list__view"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onSelect(quote.id)}
+                      >
+                        <Eye size={14} aria-hidden="true" /> Ver
+                      </Button>
+                      {quote.status === "open" && onConvert ? (
+                        <Button
+                          className="operational-list__next"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onConvert(quote)}
+                          disabled={mutatingId === quote.id}
+                        >
+                          <ArrowRightLeft size={14} aria-hidden="true" />
+                          {mutatingId === quote.id ? "Pasando…" : "Pasar a pedido"}
+                        </Button>
+                      ) : null}
+                    </>
+                  }
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
