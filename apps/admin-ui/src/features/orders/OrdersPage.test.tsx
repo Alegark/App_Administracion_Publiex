@@ -113,6 +113,7 @@ describe("OrdersPage real list", () => {
     expect(html).toContain("Pendiente");
     expect(html).toContain("Cliente Original");
     expect(html).toContain("Ver");
+    expect(html).not.toContain("Cambiar estado");
     expect(html).not.toContain("Registrar pago");
     expect(html).not.toContain("Recibo");
     expect(html).not.toContain("demo");

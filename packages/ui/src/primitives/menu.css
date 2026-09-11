@@ -35,7 +35,8 @@
   position: absolute;
   top: calc(100% + 6px);
   z-index: 60;
-  min-width: 230px;
+  min-width: 220px;
+  max-width: min(280px, calc(100vw - 32px));
   padding: var(--space-2, 8px);
   border: 1px solid var(--border, #e7e5ec);
   border-radius: var(--radius-md, 10px);
@@ -66,7 +67,7 @@
   text-align: left;
   font-size: 0.88rem;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
   cursor: pointer;
 }
 
@@ -85,6 +86,22 @@
 
 .publiex-menu__item--danger:hover {
   background: var(--danger-subtle, #fdeceb);
+}
+
+.publiex-menu__item:disabled {
+  color: var(--text-muted, #8b8795);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.publiex-menu__item:disabled:hover {
+  background: transparent;
+}
+
+.publiex-menu__separator {
+  height: 1px;
+  margin: var(--space-2, 8px) var(--space-1, 4px);
+  background: var(--border, #e7e5ec);
 }
 
 .publiex-menu__icon {

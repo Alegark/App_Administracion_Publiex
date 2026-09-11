@@ -44,7 +44,7 @@ describe("QuotesPage rendered states", () => {
     expect(html).toContain("Abierta");
     expect(html).toContain("Cliente Original");
     expect(html).toContain("Ver");
-    expect(html).toContain("Editar");
+    expect(html).toContain("Más acciones");
     expect(html).not.toContain("Convertir");
     expect(html).not.toContain("PDF");
     expect(html).not.toContain("demo");

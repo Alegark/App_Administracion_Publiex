@@ -837,6 +837,12 @@ Reglas visuales:
 - el estado vacío explica cuándo no hay coincidencias por filtros y conserva
   un reintento visible para errores.
 
+En la lista operativa, Clientes conserva cinco grupos: Cliente, Actividad,
+Comprado, Saldo y Ficha. Actividad junta el número de pedidos y la última
+compra; Comprado y Saldo forman una pareja comparable y Ver queda en un pie
+compacto. En ventanas estrechas se mantiene la identidad arriba, la actividad
+debajo y las métricas con sus etiquetas.
+
 ---
 
 # 30. Ficha del cliente
@@ -1315,6 +1321,14 @@ Pendiente · Pago parcial
 [Marcar hecho]
 ```
 
+Los listados operativos adaptan su composición al ancho útil del contenedor:
+usan una fila horizontal desde aproximadamente 960 px, una fila rica de dos
+niveles entre 600 y 959 px y tarjetas por debajo de 600 px. En Pedidos y
+Cotizaciones la tarjeta ordena número/estado, cliente, fecha/cantidad/revisión,
+importes etiquetados y banda de acciones. Cliente y metadatos ocupan todo el
+ancho; el siguiente paso puede ocupar una línea completa. Mantener 16 px de
+padding de tarjeta, 12 px entre tarjetas y targets de al menos 44 px.
+
 ## Drawers móvil
 
 Un drawer desktop puede convertirse en:
@@ -1338,6 +1352,11 @@ No mantener un panel lateral estrecho en móvil.
 - iconos con texto/tooltip si no son obvios;
 - respetar zoom.
 
+Los menús de acciones deben enfocar la primera opción al abrir, saltar opciones
+deshabilitadas, recorrer con flechas, cerrar con Escape y restaurar el foco al
+disparador; los separadores y acciones destructivas conservan semántica
+visible.
+
 ---
 
 # 41. Espaciado
@@ -1357,6 +1376,9 @@ Usar escala consistente:
 No valores aleatorios por componente.
 
 Desktop: densidad moderada, no excesivamente aireada.
+
+Las bandas de acciones usan al menos 8 px entre controles; las tarjetas usan
+12–16 px entre elementos y 16 px de padding.
 
 ---
 
@@ -1409,6 +1431,12 @@ derecho, mientras que cantidades conservan un eje estable entre filas. En la
 lista de Pedidos, la cantidad y `línea(s)` se presentan juntas en una sola fila
 en escritorio; en móvil la etiqueta queda a la izquierda y el grupo de valor
 se mantiene unido a la derecha sin desbordamiento.
+
+Pedidos y Cotizaciones usan cuatro grupos: Documento y cliente, Estado,
+Importe y Acciones. En el ancho intermedio los tres primeros permanecen
+alineados y Acciones ocupa un segundo nivel; en móvil se usa la tarjeta rica
+indicada en esta sección, sin selector de estado en el listado. Clientes usa
+cinco grupos y concentra Actividad.
 
 ---
 
