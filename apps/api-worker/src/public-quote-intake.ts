@@ -18,6 +18,7 @@ import {
 } from "./quote-repository";
 
 export const PUBLIC_QUOTE_ACTOR = "system:public-web" as const;
+export const PUBLIC_QUOTE_DAILY_LIMIT = 100 as const;
 
 export class PublicQuoteIntakeError extends Error {
   readonly code: PublicQuoteCheckoutErrorCode;
@@ -214,6 +215,28 @@ async function currentExchangeRate(transaction: TursoExecutor): Promise<number |
   return safeInteger(row.ves_minor_per_usd, "ves_minor_per_usd", 1);
 }
 
+async function reserveDailyQuoteSlot(
+  transaction: TursoExecutor,
+  businessDate: string,
+  now: string,
+): Promise<void> {
+  const result = await transaction.execute(
+    `INSERT INTO public_quote_daily_usage (business_date, creation_count, updated_at)
+     VALUES (?, 1, ?)
+     ON CONFLICT (business_date) DO UPDATE SET
+       creation_count = public_quote_daily_usage.creation_count + 1,
+       updated_at = excluded.updated_at
+     WHERE public_quote_daily_usage.creation_count < ?`,
+    [businessDate, now, PUBLIC_QUOTE_DAILY_LIMIT],
+  );
+  if (result.rowsAffected !== 1) {
+    throw new PublicQuoteIntakeError(
+      "PUBLIC_QUOTE_RATE_LIMITED",
+      "La cuota diaria de cotizaciones públicas fue alcanzada.",
+    );
+  }
+}
+
 function toDomainError(error: unknown): PublicQuoteIntakeError | unknown {
   if (error instanceof PublicQuoteIntakeError) return error;
   if (error instanceof IdempotencyConflictError) {
@@ -285,6 +308,7 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
                 },
               );
             }
+            await reserveDailyQuoteSlot(transaction, input.business_date, clock.nowIso());
             const quote = await repository.createPreparedWithin(
               transaction,
               input,

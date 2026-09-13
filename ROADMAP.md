@@ -207,8 +207,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `#00042`, navegación y regreso desde WhatsApp, reapertura, Nueva cotización,
   dimensiones y ausencia de overflow. Se probaron límites, campos privados,
   producto oculto, conflicto de clave, replay, degradación 503 y GET por
-  referencia. Los dos pipelines completos pasan. Binding, limiter, migración y
-  flag remotos siguen pendientes de autorización separada. Evidencia:
+  referencia. Los dos pipelines completos pasan. El corte adicional
+  `codex/cot-a2-staging-limiter` añade la cuota transaccional diaria
+  `public_quote_daily_usage` (100 creaciones por fecha UTC) y el adaptador para
+  el binding nativo `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5 intentos/60 s, clave
+  SHA-256 derivada de `cf-connecting-ip`). El binding, las migraciones remotas
+  `0034`–`0037`, el despliegue y la activación del flag siguen pendientes del
+  gate operativo de staging; el entorno local no tiene `TURSO_AUTH_TOKEN`
+  inyectado. Evidencia:
   `docs/verification/2026-09-11-cot-a2-admin.md` y
   `docs/verification/2026-09-11-cot-a2-public.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,

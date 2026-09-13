@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyMigrations } from "./migrate";
 import { createPublicQuoteIntake } from "./public-quote-intake";
-import type { TursoExecutor } from "./turso";
+import { TursoUnavailableError, type TursoExecutor } from "./turso";
 
 function sqliteExecutor(): TursoExecutor {
   const db = new DatabaseSync(":memory:");
@@ -115,6 +115,10 @@ describe("public quote intake", () => {
     expect(quotes.rows).toEqual([
       { source: "web", customer_id: null, created_by: "system:public-web" },
     ]);
+    const usage = await executor.execute(
+      "SELECT business_date, creation_count FROM public_quote_daily_usage",
+    );
+    expect(usage.rows).toEqual([{ business_date: "2026-09-11", creation_count: 1 }]);
     const sequence = await executor.execute(
       "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
     );
@@ -135,6 +139,39 @@ describe("public quote intake", () => {
       "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
     );
     expect(sequence.rows[0]?.next_value).toBe(1);
+    const usage = await executor.execute("SELECT COUNT(*) AS count FROM public_quote_daily_usage");
+    expect(usage.rows[0]?.count).toBe(0);
+  });
+
+  it("rejects a new creation at the daily limit without writing a quote", async () => {
+    const { executor, intake } = await fixture();
+    await executor.execute(
+      `INSERT INTO public_quote_daily_usage (business_date, creation_count, updated_at)
+       VALUES ('2026-09-11', 100, '2026-09-11T11:59:00.000Z')`,
+    );
+
+    await expect(
+      intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440006"),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_RATE_LIMITED" });
+    const quotes = await executor.execute("SELECT COUNT(*) AS count FROM quotes");
+    expect(quotes.rows[0]?.count).toBe(0);
+    const usage = await executor.execute(
+      "SELECT creation_count FROM public_quote_daily_usage WHERE business_date = '2026-09-11'",
+    );
+    expect(usage.rows[0]?.creation_count).toBe(100);
+  });
+
+  it("rolls back the daily slot when persistence fails after reservation", async () => {
+    const { executor, intake } = await fixture();
+    await executor.execute("DELETE FROM document_sequences WHERE document_type = 'quote'");
+
+    await expect(
+      intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440007"),
+    ).rejects.toBeInstanceOf(TursoUnavailableError);
+    const usage = await executor.execute("SELECT COUNT(*) AS count FROM public_quote_daily_usage");
+    expect(usage.rows[0]?.count).toBe(0);
+    const idempotency = await executor.execute("SELECT COUNT(*) AS count FROM idempotency_keys");
+    expect(idempotency.rows[0]?.count).toBe(0);
   });
 
   it("rejects identity injection and keeps the request scope strict", async () => {
