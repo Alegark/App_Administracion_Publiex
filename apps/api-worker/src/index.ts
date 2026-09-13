@@ -6543,6 +6543,13 @@ export async function runScheduledDocumentFileReconciliation(
   }
 }
 
+export {
+  createPublicQuoteIntake,
+  isPublicQuoteIntakeError,
+  PublicQuoteIntakeError,
+  PUBLIC_QUOTE_ACTOR,
+} from "./public-quote-intake";
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env);

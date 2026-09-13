@@ -50,7 +50,13 @@ export interface QuoteInput {
   readonly tax_enabled: boolean;
   readonly tax_rate_basis_points: number;
   readonly items: readonly QuoteItemInput[];
+  /** Admin-created quotes default to admin; public intake persists web. */
+  readonly source?: QuoteSource;
+  /** Restrict linked items to the currently published, available web catalog. */
+  readonly public_catalog_only?: boolean;
 }
+
+export type QuoteSource = "admin" | "web";
 
 export interface QuoteItem {
   readonly id: string;
@@ -97,6 +103,7 @@ export interface QuoteSummary {
   readonly updated_at: string;
   readonly item_count: number;
   readonly customer_name_snapshot?: string | null;
+  readonly source: QuoteSource;
 }
 
 export interface Quote extends QuoteSummary {
@@ -183,6 +190,12 @@ function validateBaseInput(input: QuoteInput): void {
   const taxRate = safeNonNegative(input.tax_rate_basis_points, "tax_rate_basis_points");
   if (taxRate > 10_000)
     throw new QuoteValidationError("tax_rate_basis_points debe estar entre 0 y 10000.");
+  if (input.source !== undefined && input.source !== "admin" && input.source !== "web") {
+    throw new QuoteValidationError("source no es valido.");
+  }
+  if (input.public_catalog_only !== undefined && typeof input.public_catalog_only !== "boolean") {
+    throw new QuoteValidationError("public_catalog_only no es valido.");
+  }
   const seen = new Set<number>();
   for (const item of input.items) {
     safeNonNegative(item.sort_order, "sort_order");
@@ -253,6 +266,7 @@ function rowQuote(row: SqlRow, items: readonly QuoteItem[]): Quote {
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     item_count: items.length,
+    source: row.source === "web" ? "web" : "admin",
     expires_at: rowString(row, "expires_at"),
     customer_id: rowString(row, "customer_id"),
     customer_name_snapshot: rowString(row, "customer_name_snapshot"),
@@ -294,6 +308,14 @@ interface ResolvedItem {
   readonly applied_unit_price_minor: number;
   readonly quantity_discount_per_unit_minor: number;
   readonly is_custom: boolean;
+}
+
+export interface PreparedQuote {
+  readonly resolved: {
+    readonly customer: ResolvedCustomer;
+    readonly items: readonly ResolvedItem[];
+  };
+  readonly calculation: QuoteCalculation;
 }
 
 function isConvertedOrderUniqueViolation(error: unknown): boolean {
@@ -362,6 +384,7 @@ export class QuoteRepository {
               q.customer_name_snapshot,
               q.items_subtotal_minor, q.general_discount_minor, q.tax_minor, q.total_minor,
               q.revision, q.created_by, q.updated_by, q.created_at, q.updated_at,
+              q.source,
               COUNT(i.id) AS item_count
        FROM quotes q LEFT JOIN quote_items i ON i.quote_id = q.id
        ${where}
@@ -385,6 +408,7 @@ export class QuoteRepository {
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
       customer_name_snapshot: rowString(row, "customer_name_snapshot"),
+      source: row.source === "web" ? "web" : "admin",
     }));
   }
 
@@ -568,8 +592,27 @@ export class QuoteRepository {
     actor: string,
     requestId: string,
   ): Promise<Quote> {
+    const prepared = await this.prepareForCreate(transaction, input);
+    return this.createPreparedWithin(transaction, input, actor, requestId, prepared);
+  }
+
+  /** Resolve published catalog data and calculate money without consuming a sequence. */
+  async prepareForCreate(transaction: TursoExecutor, input: QuoteInput): Promise<PreparedQuote> {
+    validateBaseInput(input);
     const resolved = await this.resolveInput(transaction, input);
     const calculation = calculateQuote(this.calculationInput(resolved, input));
+    return { resolved, calculation };
+  }
+
+  /** Persist a previously prepared quote in the caller's transaction. */
+  async createPreparedWithin(
+    transaction: TursoExecutor,
+    input: QuoteInput,
+    actor: string,
+    requestId: string,
+    prepared: PreparedQuote,
+  ): Promise<Quote> {
+    const { resolved, calculation } = prepared;
     const now = this.clock.nowIso();
     const sequence = await transaction.execute(
       "SELECT prefix, next_value, padding FROM document_sequences WHERE document_type = 'quote'",
@@ -595,8 +638,8 @@ export class QuoteRepository {
          currency, business_date, expires_at, items_subtotal_minor, general_discount_minor,
          tax_enabled, tax_rate_basis_points, tax_minor, total_minor, payment_terms_snapshot,
          delivery_terms_snapshot, conditions_snapshot, notes, revision, created_by, updated_by,
-         created_at, updated_at
-       ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+         created_at, updated_at, source
+       ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
       [
         id,
         documentNumber,
@@ -622,6 +665,7 @@ export class QuoteRepository {
         actor,
         now,
         now,
+        input.source ?? "admin",
       ],
     );
     if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
@@ -743,8 +787,11 @@ export class QuoteRepository {
                 v.id AS variant_id, v.name AS variant_name, v.price_minor_usd AS variant_price
          FROM products p JOIN categories c ON c.id = p.category_id
          LEFT JOIN product_variants v ON v.product_id = p.id AND v.id = ? AND v.is_active = 1
-         WHERE p.id = ? AND p.is_active = 1`,
-        [item.product_variant_id ?? null, productId],
+         WHERE p.id = ? AND p.is_active = 1
+           ${input.public_catalog_only ? "AND p.is_web_visible = 1 AND (p.web_available_quantity IS NULL OR p.web_available_quantity >= ?)" : ""}`,
+        input.public_catalog_only
+          ? [item.product_variant_id ?? null, productId, item.quantity]
+          : [item.product_variant_id ?? null, productId],
       );
       const row = product.rows[0];
       if (!row) throw new RecordNotFoundError();

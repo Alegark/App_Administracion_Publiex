@@ -1,0 +1,185 @@
+import path from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+import { applyMigrations } from "./migrate";
+import { createPublicQuoteIntake } from "./public-quote-intake";
+import type { TursoExecutor } from "./turso";
+
+function sqliteExecutor(): TursoExecutor {
+  const db = new DatabaseSync(":memory:");
+  const execute = async (sql: string, args: readonly unknown[] = []) => {
+    if (sql.trimStart().toUpperCase().startsWith("SELECT")) {
+      const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
+        string,
+        unknown
+      >[];
+      return { rows, rowsAffected: rows.length };
+    }
+    const result = db.prepare(sql).run(...(args as SQLInputValue[]));
+    return { rows: [], rowsAffected: Number(result.changes) };
+  };
+  const transactionExecutor: TursoExecutor = {
+    execute,
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+      return callback(transactionExecutor);
+    },
+  };
+  return {
+    execute,
+    async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
+      db.exec("BEGIN");
+      try {
+        const result = await callback(transactionExecutor);
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+function loadMigrations() {
+  const directory = fileURLToPath(new URL("../turso/migrations", import.meta.url));
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => ({
+      version: name.split("_")[0] ?? "",
+      sql: readFileSync(path.join(directory, name), "utf8"),
+    }));
+}
+
+async function fixture() {
+  const executor = sqliteExecutor();
+  await applyMigrations(executor, loadMigrations());
+  await executor.execute(
+    `INSERT INTO categories (id, name, slug, is_active, revision, created_at, updated_at)
+     VALUES ('category-1', 'Carteleras', 'carteleras', 1, 1, ?, ?)`,
+    ["2026-09-11T00:00:00.000Z", "2026-09-11T00:00:00.000Z"],
+  );
+  await executor.execute(
+    `INSERT INTO products (
+       id, category_id, name, slug, description, base_price_minor_usd,
+       lead_time_basis, is_active, is_web_visible, revision, created_at, updated_at
+     ) VALUES ('product-1', 'category-1', 'Producto público', 'producto-publico',
+       'Descripción', 1000, 'unspecified', 1, 1, 1, ?, ?)`,
+    ["2026-09-11T00:00:00.000Z", "2026-09-11T00:00:00.000Z"],
+  );
+  await executor.execute(
+    `INSERT INTO product_variants (
+       id, product_id, sort_order, name, price_minor_usd, is_active
+     ) VALUES ('variant-1', 'product-1', 0, 'Estándar', 1200, 1)`,
+  );
+  await executor.execute(
+    `INSERT INTO quantity_discounts (
+       id, product_id, sort_order, minimum_quantity, amount_off_minor_usd, is_active
+     ) VALUES ('discount-1', 'product-1', 0, 2, 50, 1)`,
+  );
+  let sequence = 0;
+  const clock = {
+    nowIso: () => "2026-09-11T12:00:00.000Z",
+    uuid: () => `public-${++sequence}`,
+  };
+  return { executor, clock, intake: createPublicQuoteIntake({ executor, clock }) };
+}
+
+const request = (expectedTotalMinor = 2300) => ({
+  version: 1 as const,
+  items: [{ productId: "product-1", variantId: "variant-1", quantity: 2 }],
+  needsInvoice: false,
+  displayCurrency: "USD" as const,
+  expectedTotalMinor,
+});
+
+describe("public quote intake", () => {
+  it("creates a web quote without customer data and replays the public snapshot", async () => {
+    const { executor, intake } = await fixture();
+    const key = "550e8400-e29b-41d4-a716-446655440000";
+
+    const first = await intake.createFromCart(request(), key);
+    const replay = await intake.createFromCart(request(), key);
+
+    expect(first).toMatchObject({
+      reference: "00001",
+      totalMinor: 2300,
+      displayCurrency: "USD",
+      replayed: false,
+    });
+    expect(replay).toEqual({ ...first, replayed: true });
+    const quotes = await executor.execute("SELECT source, customer_id, created_by FROM quotes");
+    expect(quotes.rows).toEqual([
+      { source: "web", customer_id: null, created_by: "system:public-web" },
+    ]);
+    const sequence = await executor.execute(
+      "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+    );
+    expect(sequence.rows[0]?.next_value).toBe(2);
+  });
+
+  it("rejects a changed price before consuming the quote sequence", async () => {
+    const { executor, intake } = await fixture();
+
+    await expect(
+      intake.createFromCart(request(9999), "550e8400-e29b-41d4-a716-446655440001"),
+    ).rejects.toMatchObject({
+      code: "PUBLIC_QUOTE_PRICE_CHANGED",
+    });
+    const quotes = await executor.execute("SELECT COUNT(*) AS count FROM quotes");
+    expect(quotes.rows[0]?.count).toBe(0);
+    const sequence = await executor.execute(
+      "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+    );
+    expect(sequence.rows[0]?.next_value).toBe(1);
+  });
+
+  it("rejects identity injection and keeps the request scope strict", async () => {
+    const { intake } = await fixture();
+    await expect(
+      intake.createFromCart(
+        { ...request(), customer_id: "customer-1" },
+        "550e8400-e29b-41d4-a716-446655440002",
+      ),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_INVALID_REQUEST" });
+  });
+
+  it("rejects hidden catalog items without consuming a sequence", async () => {
+    const { executor, intake } = await fixture();
+    await executor.execute("UPDATE products SET is_web_visible = 0 WHERE id = 'product-1'");
+    await expect(
+      intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440004"),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_PRODUCT_UNAVAILABLE" });
+    const sequence = await executor.execute(
+      "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+    );
+    expect(sequence.rows[0]?.next_value).toBe(1);
+  });
+
+  it("maps a reused key with a different cart to a public conflict", async () => {
+    const { intake } = await fixture();
+    const key = "550e8400-e29b-41d4-a716-446655440005";
+    await intake.createFromCart(request(), key);
+    await expect(
+      intake.createFromCart({ ...request(), expectedTotalMinor: 2400 }, key),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_IDEMPOTENCY_CONFLICT" });
+  });
+
+  it("returns the original snapshot on replay after an administrative price edit", async () => {
+    const { executor, intake } = await fixture();
+    const key = "550e8400-e29b-41d4-a716-446655440003";
+    const first = await intake.createFromCart(request(), key);
+    await executor.execute(
+      "UPDATE product_variants SET price_minor_usd = 9900 WHERE id = 'variant-1'",
+    );
+    const replay = await intake.createFromCart(request(), key);
+    expect(replay).toMatchObject({
+      reference: first.reference,
+      totalMinor: first.totalMinor,
+      replayed: true,
+    });
+  });
+});

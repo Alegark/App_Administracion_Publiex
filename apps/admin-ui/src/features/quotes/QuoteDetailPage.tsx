@@ -26,6 +26,10 @@ function statusTone(status: Quote["status"]): "warning" | "success" | "neutral" 
   return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
 }
 
+function sourceLabel(source: Quote["source"]): string {
+  return source === "web" ? "Web" : "Administrativo";
+}
+
 export interface QuoteCloseDialogProps {
   readonly open: boolean;
   readonly reason: string;
@@ -230,6 +234,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         </Button>
         <div className="quote-detail__badges">
           <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+          <span className="page__muted">Origen: {sourceLabel(quote.source)}</span>
           <span className="page__muted">Rev. {quote.revision}</span>
         </div>
       </div>

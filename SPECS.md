@@ -129,7 +129,8 @@ y pipeline de despliegue:
 bundle, origen o política de acceso entre ambas. El administrativo exige el
 login Auth0 del Worker/BFF; Cloudflare Access queda como rollback durante el
 cutover y no se combina con Auth0. La web pública permanece anónima y consume
-únicamente la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden
+únicamente la allowlist de `GET /api/v1/catalog/*` y el POST versionado de
+captura de cotización descrito en COT-A2. Los dos Workers pueden
 coordinar Turso y R2 dentro del mismo entorno, pero mantienen secretos,
 bindings, telemetría y deploys separados. La decisión y su plan de cutover están en
 `docs/decisions/0011-separated-public-admin-deployments.md`.
@@ -803,6 +804,39 @@ Copiar sin reescritura:
 - descuentos;
 - observaciones relevantes.
 
+## Captura pública desde el carrito (COT-A2)
+
+El clic de llevar a WhatsApp puede crear una cotización `open` numerada con
+origen `web`, actor `system:public-web`, sin cliente, contacto ni datos de
+identidad. La cotización conserva los productos, descuentos, IVA y precios
+calculados por el servidor. Después el administrativo puede asignar un cliente
+existente, crear uno en contexto, guardar un contacto temporal, mantenerla sin
+cliente/contacto, cerrarla o convertirla a pedido usando los flujos existentes.
+
+La web pública envía `POST /api/v1/catalog/quote-checkouts` con contrato v1
+estricto e `Idempotency-Key` UUID v4. La solicitud solo contiene líneas por ID,
+cantidad, factura, moneda visible y el total USD mostrado como detector de
+cambio; el servidor nunca acepta precios, descuentos, actor o cliente desde el
+navegador. La validación exige producto publicado/disponible y pertenencia de
+la variante. La respuesta es una allowlist pública con referencia, importes,
+tasa visible cuando aplique y líneas confirmadas; nunca incluye snapshots,
+auditoría, usuario, cliente, correo o teléfono.
+
+El alcance usa el scope de idempotencia `public-quote-checkout:v1`, normaliza
+líneas repetidas y conserva el resultado público mínimo para replay. Un replay
+devuelve la misma referencia aunque después cambie el catálogo o se edite la
+cotización. El límite inicial es 16 KiB, 1–50 líneas y 1–1000 unidades por
+línea. La interfaz de rate limit distribuido queda preparada, pero su recurso
+remoto requiere un gate separado; si falta, la captura responde 503.
+
+`PUBLIC_QUOTE_CAPTURE_ENABLED=false` es el valor inicial y conserva el envío
+manual previo. Con la captura habilitada, el navegador espera la persistencia,
+guarda clave, huella y respuesta pública en el carrito, conserva el carrito
+ante errores y abre WhatsApp en la misma pestaña con la referencia y el
+resumen confirmado. Un 409 de precio muestra el nuevo total para aceptación
+explícita; no se crea la cotización hasta que el usuario reintenta con ese
+importe. No existe GET público por referencia.
+
 ---
 
 # 12. Plantilla de presupuesto
@@ -1112,13 +1146,18 @@ No enviar automáticamente sin confirmación V1.
 
 # 20. WhatsApp V1
 
-No integrar WhatsApp API.
+No integrar WhatsApp API ni webhooks en este corte. COT-A2 agrega una captura
+server-side de la cotización antes de abrir el enlace manual; no envía el
+mensaje por cuenta propia ni considera el clic una venta.
 
 Funciones:
 
 - abrir chat del cliente;
 - prellenar texto cuando sea posible;
 - facilitar envío manual de presupuesto/recibo.
+- crear una cotización abierta desde el carrito público cuando la captura esté
+  habilitada, conservando el carrito y permitiendo reabrir el enlace después;
+- mantener el flujo manual existente cuando la captura esté deshabilitada.
 
 Desktop:
 - abrir WhatsApp Web/app;
@@ -1588,6 +1627,8 @@ La web:
 - muestra productos con `is_web_visible=true`;
 - carrito;
 - envío a WhatsApp;
+- captura opcional de cotización desde el carrito mediante
+  `POST /api/v1/catalog/quote-checkouts`;
 - tasa pública;
 - analíticas actuales.
 
