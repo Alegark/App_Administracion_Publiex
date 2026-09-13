@@ -25,6 +25,20 @@ export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
 export { normalizeProductSlug };
 export {
+  PUBLIC_QUOTE_CHECKOUT_ENDPOINT,
+  PUBLIC_QUOTE_CHECKOUT_SCOPE,
+  PUBLIC_QUOTE_CHECKOUT_LIMITS,
+  isPublicQuoteCheckoutRequest,
+  isPublicQuoteCheckoutLine,
+  isPublicQuoteCheckoutResult,
+  type PublicQuoteCheckoutDisplayCurrency,
+  type PublicQuoteCheckoutErrorCode,
+  type PublicQuoteCheckoutItem,
+  type PublicQuoteCheckoutLine,
+  type PublicQuoteCheckoutRequest,
+  type PublicQuoteCheckoutResult,
+} from "./public-quote-checkout";
+export {
   isMillimeters,
   micrometersToMillimeters,
   millimetersToMicrometers,
@@ -1174,6 +1188,8 @@ export interface QuoteSummary {
   readonly item_count: number;
   /** Snapshot visible only to authenticated administrative list consumers. */
   readonly customer_name_snapshot?: string | null;
+  /** Origin of the quote; absent only in legacy response fixtures. */
+  readonly source?: "admin" | "web";
 }
 
 export interface Quote extends QuoteSummary {
@@ -2020,6 +2036,7 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
       "updated_at",
       "item_count",
       "customer_name_snapshot",
+      "source",
     ]) &&
     isQuoteText(candidate.id, 120) &&
     isQuoteText(candidate.document_number, 120) &&
@@ -2036,6 +2053,9 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
     isNonNegativeInteger(candidate.item_count) &&
+    (candidate.source === undefined ||
+      candidate.source === "admin" ||
+      candidate.source === "web") &&
     (candidate.customer_name_snapshot === undefined ||
       candidate.customer_name_snapshot === null ||
       isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot))
@@ -2062,6 +2082,7 @@ export function isQuote(value: unknown): value is Quote {
     "updated_at",
     "item_count",
     "customer_name_snapshot",
+    "source",
   ];
   if (
     !hasOnlyKeys(candidate, [

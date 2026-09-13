@@ -41,6 +41,10 @@ function statusTone(status: QuoteSummary["status"]): "warning" | "success" | "ne
   return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
 }
 
+function sourceLabel(source: QuoteSummary["source"]): string {
+  return source === "web" ? "Web" : "Administrativo";
+}
+
 export interface QuoteListContentProps {
   readonly quotes: readonly QuoteSummary[];
   readonly filter: QuoteFilter;
@@ -126,7 +130,8 @@ export function QuoteListContent({
                 </span>
                 <span className="operational-list__document-meta">
                   {quote.business_date} · {quote.item_count}{" "}
-                  {quote.item_count === 1 ? "línea" : "líneas"} · Rev. {quote.revision}
+                  {quote.item_count === 1 ? "línea" : "líneas"} · Rev. {quote.revision} · Origen:{" "}
+                  {sourceLabel(quote.source)}
                 </span>
               </div>
               <div className="data-row__cell quotes-list__status" data-label="Estado">
