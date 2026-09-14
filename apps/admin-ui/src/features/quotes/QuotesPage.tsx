@@ -11,7 +11,12 @@ import { mutationErrorMessage } from "../../app/mutation-guard";
 import { QuoteDetailPage } from "./QuoteDetailPage";
 import { QuoteEditorPage } from "./QuoteEditorPage";
 import { OperationalListActions } from "../../components/OperationalListActions";
-import { filterQuoteSummaries, isQuoteStale, type QuoteFilter } from "./quote-state";
+import {
+  filterQuoteSummaries,
+  isQuoteStale,
+  isWebPendingReview,
+  type QuoteFilter,
+} from "./quote-state";
 import { formatMinor } from "./quote-state";
 import "./quotes.css";
 
@@ -22,6 +27,7 @@ interface QuotesPageProps {
 
 const FILTERS = [
   { id: "open", label: "Abiertas" },
+  { id: "web_pending", label: "Web pendientes" },
   { id: "converted", label: "Convertidas" },
   { id: "closed", label: "Cerradas" },
   { id: "all", label: "Todas" },
@@ -135,7 +141,12 @@ export function QuoteListContent({
                 </span>
               </div>
               <div className="data-row__cell quotes-list__status" data-label="Estado">
-                <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+                <div className="quotes-list__badges">
+                  <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+                  {isWebPendingReview(quote) ? (
+                    <Badge tone="info">Web · Pendiente de revisión</Badge>
+                  ) : null}
+                </div>
               </div>
               <div className="data-row__main quotes-list__money" data-label="Importe">
                 <span className="operational-list__money-total">

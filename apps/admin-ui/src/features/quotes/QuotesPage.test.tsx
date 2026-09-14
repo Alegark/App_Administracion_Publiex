@@ -106,6 +106,18 @@ describe("QuotesPage rendered states", () => {
     }
   });
 
+  it("marca las cotizaciones web abiertas sin cliente y ofrece el filtro operativo", () => {
+    const html = renderToStaticMarkup(
+      <QuoteListContent
+        {...props}
+        quotes={[{ ...quote, source: "web", customer_name_snapshot: null }]}
+        filter="web_pending"
+      />,
+    );
+    expect(html).toContain("Web · Pendiente de revisión");
+    expect(html).toContain("Sin cliente asignado");
+  });
+
   it("renderiza loading, error con retry y empty con crear", () => {
     expect(renderToStaticMarkup(<QuoteListContent {...props} loading />)).toContain(
       'role="status"',

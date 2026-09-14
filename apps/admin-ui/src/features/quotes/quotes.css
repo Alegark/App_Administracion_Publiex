@@ -54,6 +54,12 @@
   min-width: 0;
 }
 
+.quotes-list__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .quotes-list__money {
   justify-items: end;
   color: var(--text-primary);
@@ -193,6 +199,10 @@
     width: 160px;
     padding-top: 2px;
     max-width: 160px;
+  }
+
+  .quotes-list__badges {
+    justify-content: flex-end;
   }
 
   .quotes-list__row > .quotes-list__money {
