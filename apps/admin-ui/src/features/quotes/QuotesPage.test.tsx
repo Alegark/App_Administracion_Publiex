@@ -88,7 +88,7 @@ describe("QuotesPage rendered states", () => {
     await act(async () => menuItems[0]?.click());
     expect(onSelect).toHaveBeenCalledWith("quote-1");
 
-    root.unmount();
+    await act(async () => root.unmount());
   });
 
   it("mantiene Ver visible y elimina el menú en cotizaciones cerradas o convertidas", () => {
@@ -103,6 +103,31 @@ describe("QuotesPage rendered states", () => {
       );
       expect(html).toContain("operational-list__view");
       expect(html).not.toContain("Más acciones");
+    }
+  });
+
+  it("ofrece Cambiar número para cualquier estado de cotización", async () => {
+    const onRenumber = vi.fn();
+    for (const status of ["open", "converted", "closed"] as const) {
+      const container = document.createElement("div");
+      document.body.append(container);
+      const root = createRoot(container);
+      await act(async () => {
+        root.render(
+          <QuoteListContent
+            {...props}
+            quotes={[{ ...quote, status }]}
+            onConvert={vi.fn()}
+            onClose={vi.fn()}
+            onRenumber={onRenumber}
+          />,
+        );
+      });
+      const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+      expect(trigger).not.toBeNull();
+      await act(async () => trigger?.click());
+      expect(container.textContent).toContain("Cambiar número");
+      await act(async () => root.unmount());
     }
   });
 

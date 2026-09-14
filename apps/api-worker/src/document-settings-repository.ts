@@ -30,7 +30,7 @@ export class DocumentSettingsValidationError extends Error {
   }
 }
 
-function rowToSequence(row: SqlRow): DocumentSequence {
+function rowToSequence(row: SqlRow, hasIssuedDocuments: boolean): DocumentSequence {
   return {
     document_type: String(row.document_type) as DocumentType,
     prefix: String(row.prefix ?? ""),
@@ -38,6 +38,7 @@ function rowToSequence(row: SqlRow): DocumentSequence {
     padding: Number(row.padding),
     revision: Number(row.revision),
     updated_at: String(row.updated_at ?? ""),
+    has_issued_documents: hasIssuedDocuments,
   };
 }
 
@@ -156,10 +157,8 @@ export class DocumentSettingsRepository {
       throw new DocumentSettingsValidationError("El siguiente numero no puede retroceder.");
     }
 
-    const result = await executor.execute(
-      `SELECT document_number FROM ${DOCUMENT_TABLES[type]} ORDER BY document_number ASC`,
-    );
-    if (result.rows.length === 0) return;
+    const documentNumbers = await this.issuedDocumentNumbers(executor, type);
+    if (documentNumbers.length === 0) return;
 
     if (requested.prefix !== current.prefix || requested.padding !== current.padding) {
       throw new DocumentSettingsValidationError(
@@ -168,8 +167,7 @@ export class DocumentSettingsRepository {
     }
 
     let maximum = 0;
-    for (const row of result.rows) {
-      const documentNumber = String(row.document_number ?? "");
+    for (const documentNumber of documentNumbers) {
       if (!documentNumber.startsWith(requested.prefix)) continue;
       const suffix = documentNumber.slice(requested.prefix.length);
       if (!/^\d+$/u.test(suffix)) continue;
@@ -200,7 +198,29 @@ export class DocumentSettingsRepository {
           WHEN 'quote' THEN 1 WHEN 'order' THEN 2 WHEN 'receipt' THEN 3 END`,
     );
     if (sequenceResult.rows.length !== DOCUMENT_TYPES.length) throw new TursoUnavailableError();
-    return rowToSettings(row, sequenceResult.rows.map(rowToSequence));
+    const sequences: DocumentSequence[] = [];
+    for (const sequence of sequenceResult.rows) {
+      const type = String(sequence.document_type) as DocumentType;
+      const documentNumbers = await this.issuedDocumentNumbers(executor, type);
+      sequences.push(rowToSequence(sequence, documentNumbers.length > 0));
+    }
+    return rowToSettings(row, sequences);
+  }
+
+  private async issuedDocumentNumbers(
+    executor: TursoExecutor,
+    type: DocumentType,
+  ): Promise<string[]> {
+    const current = await executor.execute(
+      `SELECT document_number FROM ${DOCUMENT_TABLES[type]} ORDER BY document_number ASC`,
+    );
+    const numbers = current.rows.map((row) => String(row.document_number ?? ""));
+    if (type !== "quote") return numbers;
+    const history = await executor.execute(
+      "SELECT document_number FROM quote_number_history ORDER BY document_number ASC",
+    );
+    numbers.push(...history.rows.map((row) => String(row.document_number ?? "")));
+    return numbers;
   }
 
   private async audit(

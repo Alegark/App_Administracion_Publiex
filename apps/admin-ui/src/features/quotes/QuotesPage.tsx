@@ -2,14 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Badge, Button, EmptyState, Tabs, useToast } from "@publiex/ui";
 import type { MenuItem } from "@publiex/ui";
-import { ArrowRightLeft, Eye, FileText, Pencil, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowRightLeft, Eye, FileText, Hash, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import type { QuoteSummary } from "@publiex/api-contract";
 
-import { closeQuote, listQuotes, QuoteMutationError } from "./quotes-api";
+import { closeQuote, listQuotes, QuoteMutationError, renumberQuote } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { mutationErrorMessage } from "../../app/mutation-guard";
 import { QuoteDetailPage } from "./QuoteDetailPage";
 import { QuoteEditorPage } from "./QuoteEditorPage";
+import { QuoteNumberDialog } from "./QuoteNumberDialog";
 import { OperationalListActions } from "../../components/OperationalListActions";
 import {
   filterQuoteSummaries,
@@ -62,7 +63,50 @@ export interface QuoteListContentProps {
   readonly onEdit: (id: string) => void;
   readonly onConvert?: (quote: QuoteSummary) => void;
   readonly onClose?: (quote: QuoteSummary) => void;
+  readonly onRenumber?: (quote: QuoteSummary) => void;
   readonly mutatingId?: string | null;
+}
+
+function quoteMenuItems(
+  quote: QuoteSummary,
+  onSelect: (id: string) => void,
+  onEdit: (id: string) => void,
+  onClose?: (quote: QuoteSummary) => void,
+  onRenumber?: (quote: QuoteSummary) => void,
+): MenuItem[] {
+  const items: MenuItem[] = [];
+  if (quote.status === "open") {
+    items.push(
+      {
+        label: "Ver",
+        icon: <Eye size={16} aria-hidden="true" />,
+        onSelect: () => onSelect(quote.id),
+      },
+      {
+        label: "Editar",
+        icon: <Pencil size={16} aria-hidden="true" />,
+        onSelect: () => onEdit(quote.id),
+      },
+    );
+    if (onClose) {
+      items.push({
+        label: "Cerrar",
+        icon: <X size={16} aria-hidden="true" />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => onClose(quote),
+      });
+    }
+  }
+  if (onRenumber) {
+    items.push({
+      label: "Cambiar número",
+      icon: <Hash size={16} aria-hidden="true" />,
+      separatorBefore: items.length > 0,
+      onSelect: () => onRenumber(quote),
+    });
+  }
+  return items;
 }
 
 export function QuoteListContent({
@@ -76,6 +120,7 @@ export function QuoteListContent({
   onEdit,
   onConvert,
   onClose,
+  onRenumber,
   mutatingId = null,
 }: QuoteListContentProps) {
   const visible = filterQuoteSummaries(quotes, filter);
@@ -157,33 +202,7 @@ export function QuoteListContent({
               <div className="data-row__actions" data-label="Acciones">
                 <OperationalListActions
                   menuLabel={`Más acciones de la cotización ${quote.document_number}`}
-                  menuItems={
-                    quote.status === "open"
-                      ? ([
-                          {
-                            label: "Ver",
-                            icon: <Eye size={16} aria-hidden="true" />,
-                            onSelect: () => onSelect(quote.id),
-                          },
-                          {
-                            label: "Editar",
-                            icon: <Pencil size={16} aria-hidden="true" />,
-                            onSelect: () => onEdit(quote.id),
-                          },
-                          ...(onClose
-                            ? [
-                                {
-                                  label: "Cerrar",
-                                  icon: <X size={16} aria-hidden="true" />,
-                                  danger: true,
-                                  separatorBefore: true,
-                                  onSelect: () => onClose(quote),
-                                },
-                              ]
-                            : []),
-                        ] satisfies MenuItem[])
-                      : []
-                  }
+                  menuItems={quoteMenuItems(quote, onSelect, onEdit, onClose, onRenumber)}
                   primary={
                     <>
                       {quote.status !== "open" ? (
@@ -229,6 +248,11 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mutatingQuoteId, setMutatingQuoteId] = useState<string | null>(null);
+  const [renumberingQuote, setRenumberingQuote] = useState<QuoteSummary | null>(null);
+  const [renumberNumber, setRenumberNumber] = useState("");
+  const [renumberReason, setRenumberReason] = useState("");
+  const [renumberError, setRenumberError] = useState<string | null>(null);
+  const [renumberSaving, setRenumberSaving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -289,6 +313,52 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
       await load();
     } finally {
       setMutatingQuoteId(null);
+    }
+  };
+
+  const handleRenumberOpen = (quote: QuoteSummary) => {
+    if (renumberSaving) return;
+    setRenumberingQuote(quote);
+    setRenumberNumber("");
+    setRenumberReason("");
+    setRenumberError(null);
+  };
+
+  const handleRenumber = async () => {
+    if (!renumberingQuote || renumberSaving) return;
+    const parsed = /^\d+$/u.test(renumberNumber) ? Number(renumberNumber) : NaN;
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed >= Number.MAX_SAFE_INTEGER) {
+      setRenumberError("Escribe un número entero positivo.");
+      return;
+    }
+    if (!renumberReason.trim()) {
+      setRenumberError("La razón es obligatoria.");
+      return;
+    }
+    setRenumberSaving(true);
+    setRenumberError(null);
+    try {
+      const updated = await renumberQuote(renumberingQuote.id, renumberingQuote.revision, {
+        new_number: parsed,
+        reason: renumberReason.trim(),
+      });
+      toast(
+        `Número cambiado: ${renumberingQuote.document_number} → ${updated.document_number}.`,
+        "success",
+      );
+      setRenumberingQuote(null);
+      await load();
+    } catch (value) {
+      if (value instanceof QuoteMutationError && value.code === "DOCUMENT_NUMBER_CONFLICT") {
+        setRenumberError("Ese número ya está reservado. Elige otro.");
+      } else if (value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT") {
+        setRenumberError("La cotización cambió. Actualiza la vista e inténtalo de nuevo.");
+        await load();
+      } else {
+        setRenumberError(mutationErrorMessage(value, "No se pudo cambiar el número."));
+      }
+    } finally {
+      setRenumberSaving(false);
     }
   };
 
@@ -369,8 +439,27 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
         onEdit={setEditingId}
         onConvert={(quote) => void handleConvert(quote)}
         onClose={(quote) => void handleClose(quote)}
+        onRenumber={handleRenumberOpen}
         mutatingId={mutatingQuoteId}
       />
+      {renumberingQuote ? (
+        <QuoteNumberDialog
+          open
+          quote={renumberingQuote}
+          newNumber={renumberNumber}
+          reason={renumberReason}
+          saving={renumberSaving}
+          error={renumberError}
+          onNewNumberChange={setRenumberNumber}
+          onReasonChange={setRenumberReason}
+          onClose={() => {
+            if (renumberSaving) return;
+            setRenumberingQuote(null);
+            setRenumberError(null);
+          }}
+          onConfirm={() => void handleRenumber()}
+        />
+      ) : null}
     </div>
   );
 }

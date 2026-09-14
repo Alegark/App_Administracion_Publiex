@@ -353,6 +353,22 @@ describe("applyMigrations", () => {
     await expect(executor.execute("SELECT * FROM pragma_integrity_check")).resolves.toMatchObject({
       rows: [{ integrity_check: "ok" }],
     });
+    await expect(
+      executor.execute(
+        "SELECT quote_id, document_number, change_type, actor, request_id, reason FROM quote_number_history",
+      ),
+    ).resolves.toMatchObject({
+      rows: [
+        {
+          quote_id: "quote-historical",
+          document_number: "COT-00001",
+          change_type: "backfill",
+          actor: "owner",
+          request_id: "migration:0040",
+          reason: "Backfill del historial existente",
+        },
+      ],
+    });
   });
 });
 

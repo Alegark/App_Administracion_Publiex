@@ -56,6 +56,7 @@ import {
   isPatchProductRequest,
   QUOTES_ENDPOINT,
   isCloseQuoteRequest,
+  isRenumberQuoteRequest,
   isCreateQuoteRequest,
   isPatchQuoteRequest,
   ORDERS_ENDPOINT,
@@ -138,7 +139,12 @@ import {
   MarketingAudienceRepository,
   MarketingAudienceValidationError,
 } from "./marketing-audience-repository";
-import { QuoteRepository, QuoteTransitionError, QuoteValidationError } from "./quote-repository";
+import {
+  QuoteNumberConflictError,
+  QuoteRepository,
+  QuoteTransitionError,
+  QuoteValidationError,
+} from "./quote-repository";
 import {
   OrderConversionConflictError,
   OrderRepository,
@@ -258,6 +264,7 @@ function errorResponse(
     | "IDEMPOTENCY_CONFLICT"
     | "REVISION_CONFLICT"
     | "INVALID_TRANSITION"
+    | "DOCUMENT_NUMBER_CONFLICT"
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
     | "DOCUMENT_PERSISTENCE_DISABLED"
@@ -5359,6 +5366,8 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               requestId,
               409,
             );
+          if (error instanceof QuoteNumberConflictError)
+            return errorResponse("DOCUMENT_NUMBER_CONFLICT", error.message, requestId, 409);
           if (error instanceof QuoteValidationError)
             return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
           if (error instanceof QuoteCalculationError)
@@ -5388,7 +5397,12 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse("VALIDATION_ERROR", "El identificador no es valido.", requestId, 400);
 
       const action = segments.length === 2 ? segments[1] : undefined;
-      if (action !== undefined && action !== "close" && action !== "reopen") {
+      if (
+        action !== undefined &&
+        action !== "close" &&
+        action !== "reopen" &&
+        action !== "renumber"
+      ) {
         return errorResponse("NOT_FOUND", "La ruta solicitada no existe.", requestId, 404);
       }
 
@@ -5514,6 +5528,13 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         }
         if (action === "close" && !isCloseQuoteRequest(body))
           return errorResponse("VALIDATION_ERROR", "El cierre no es valido.", requestId, 400);
+        if (action === "renumber" && !isRenumberQuoteRequest(body))
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El cambio de numero no es valido.",
+            requestId,
+            400,
+          );
         if (
           action === "reopen" &&
           (!body || typeof body !== "object" || Object.keys(body).length !== 0)
@@ -5540,15 +5561,32 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
                 },
                 clock,
               );
-              return action === "close"
-                ? transactionalRepository.close(
-                    id,
-                    expectedRevision,
-                    (body as { reason?: string | null }).reason ?? undefined,
-                    identity.subject,
-                    requestId,
-                  )
-                : transactionalRepository.reopen(id, expectedRevision, identity.subject, requestId);
+              if (action === "close") {
+                return transactionalRepository.close(
+                  id,
+                  expectedRevision,
+                  (body as { reason?: string | null }).reason ?? undefined,
+                  identity.subject,
+                  requestId,
+                );
+              }
+              if (action === "reopen") {
+                return transactionalRepository.reopen(
+                  id,
+                  expectedRevision,
+                  identity.subject,
+                  requestId,
+                );
+              }
+              const renumber = body as { new_number: number; reason: string };
+              return transactionalRepository.renumber(
+                id,
+                expectedRevision,
+                renumber.new_number,
+                renumber.reason,
+                identity.subject,
+                requestId,
+              );
             },
           );
           return json(
@@ -5570,6 +5608,8 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               requestId,
               409,
             );
+          if (error instanceof QuoteNumberConflictError)
+            return errorResponse("DOCUMENT_NUMBER_CONFLICT", error.message, requestId, 409);
           if (error instanceof RecordNotFoundError)
             return errorResponse(
               "NOT_FOUND",

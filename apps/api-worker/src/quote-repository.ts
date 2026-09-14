@@ -154,6 +154,13 @@ export class ConvertedOrderConflictError extends Error {
   }
 }
 
+export class QuoteNumberConflictError extends Error {
+  constructor() {
+    super("El numero de cotizacion ya fue utilizado.");
+    this.name = "QuoteNumberConflictError";
+  }
+}
+
 function text(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim();
@@ -176,6 +183,40 @@ function safePositive(value: unknown, field: string): number {
     throw new QuoteValidationError(`${field} debe ser un entero seguro positivo.`);
   }
   return value;
+}
+
+function safeDocumentNumber(value: unknown): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value <= 0 ||
+    value >= Number.MAX_SAFE_INTEGER
+  ) {
+    throw new QuoteValidationError("El numero de cotizacion debe ser un entero seguro positivo.");
+  }
+  return value;
+}
+
+function documentNumber(prefix: unknown, value: number, padding: unknown): string {
+  const width = safePositive(Number(padding), "padding");
+  if (width > 12) throw new QuoteValidationError("padding no es valido.");
+  return `${String(prefix ?? "")}${String(value).padStart(width, "0")}`;
+}
+
+function renumberReason(value: unknown): string {
+  if (typeof value !== "string") throw new QuoteValidationError("La razon es obligatoria.");
+  const reason = value.trim();
+  if (
+    !reason ||
+    reason.length > 1000 ||
+    [...reason].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || codePoint === 0x7f;
+    })
+  ) {
+    throw new QuoteValidationError("La razon debe ser valida y no contener controles.");
+  }
+  return reason;
 }
 
 function validateBaseInput(input: QuoteInput): void {
@@ -321,6 +362,13 @@ export interface PreparedQuote {
 function isConvertedOrderUniqueViolation(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /unique constraint failed:\s*quotes\.converted_order_id/i.test(message);
+}
+
+function isQuoteNumberUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /unique constraint failed:\s*(?:quote_number_history\.document_number|quotes\.document_number)/i.test(
+    message,
+  );
 }
 
 export class QuoteRepository {
@@ -670,10 +718,123 @@ export class QuoteRepository {
     );
     if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
     await this.insertItems(transaction, id, resolved.items, calculation, now);
+    try {
+      const history = await transaction.execute(
+        `INSERT INTO quote_number_history
+           (id, quote_id, document_number, assigned_at, actor, request_id, reason, change_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'issued')`,
+        [
+          this.clock.uuid(),
+          id,
+          documentNumber,
+          now,
+          actor,
+          requestId,
+          "Emisión inicial de cotización",
+        ],
+      );
+      if (history.rowsAffected !== 1) throw new TursoUnavailableError();
+    } catch (error) {
+      if (isQuoteNumberUniqueViolation(error)) throw new QuoteNumberConflictError();
+      throw error;
+    }
     await this.eventAndAudit(transaction, id, "created", actor, requestId, now, calculation);
     const created = await this.getWithin(transaction, id);
     if (!created) throw new TursoUnavailableError();
     return created;
+  }
+
+  async renumber(
+    id: string,
+    expectedRevision: number,
+    newNumber: number,
+    reason: string,
+    actor: string,
+    requestId: string,
+  ): Promise<Quote> {
+    const numericNumber = safeDocumentNumber(newNumber);
+    const normalizedReason = renumberReason(reason);
+    return inTransaction(this.executor, async (transaction) => {
+      const current = await this.getWithin(transaction, id);
+      if (!current) throw new RecordNotFoundError();
+      if (current.revision !== expectedRevision) throw new RevisionConflictError();
+
+      const sequence = await transaction.execute(
+        "SELECT prefix, next_value, padding FROM document_sequences WHERE document_type = 'quote'",
+      );
+      const sequenceRow = sequence.rows[0];
+      if (!sequenceRow) throw new TursoUnavailableError();
+      const nextValue = safePositive(Number(sequenceRow.next_value), "next_value");
+      const formattedNumber = documentNumber(
+        sequenceRow.prefix,
+        numericNumber,
+        sequenceRow.padding,
+      );
+      if (formattedNumber === current.document_number) throw new QuoteNumberConflictError();
+
+      const existing = await transaction.execute(
+        "SELECT document_number FROM quote_number_history WHERE document_number = ? LIMIT 1",
+        [formattedNumber],
+      );
+      if (existing.rows.length > 0) throw new QuoteNumberConflictError();
+
+      const now = this.clock.nowIso();
+      try {
+        const history = await transaction.execute(
+          `INSERT INTO quote_number_history
+             (id, quote_id, document_number, assigned_at, actor, request_id, reason, change_type)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'renumbered')`,
+          [this.clock.uuid(), id, formattedNumber, now, actor, requestId, normalizedReason],
+        );
+        if (history.rowsAffected !== 1) throw new TursoUnavailableError();
+      } catch (error) {
+        if (isQuoteNumberUniqueViolation(error)) throw new QuoteNumberConflictError();
+        throw error;
+      }
+
+      const quoteUpdate = await transaction.execute(
+        `UPDATE quotes
+            SET document_number = ?, revision = revision + 1, updated_by = ?, updated_at = ?
+          WHERE id = ? AND revision = ?`,
+        [formattedNumber, actor, now, id, expectedRevision],
+      );
+      if (quoteUpdate.rowsAffected !== 1) throw new RevisionConflictError();
+
+      if (numericNumber >= nextValue) {
+        if (numericNumber >= Number.MAX_SAFE_INTEGER - 1)
+          throw new QuoteValidationError("La secuencia excede el rango seguro.");
+        const sequenceUpdate = await transaction.execute(
+          `UPDATE document_sequences
+              SET next_value = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+            WHERE document_type = 'quote' AND next_value = ?`,
+          [numericNumber + 1, now, actor, nextValue],
+        );
+        if (sequenceUpdate.rowsAffected !== 1) throw new RevisionConflictError();
+      }
+
+      await this.updatePublicQuoteReplayReference(transaction, id, formattedNumber);
+      await this.eventAndAudit(
+        transaction,
+        id,
+        "edited",
+        actor,
+        requestId,
+        now,
+        undefined,
+        {
+          event: "renumbered",
+          old_document_number: current.document_number,
+          new_document_number: formattedNumber,
+          old_number: current.document_number,
+          new_number: numericNumber,
+          reason: normalizedReason,
+        },
+        "renumber",
+      );
+      const updated = await this.getWithin(transaction, id);
+      if (!updated) throw new TursoUnavailableError();
+      return updated;
+    });
   }
 
   private calculationInput(
@@ -885,6 +1046,8 @@ export class QuoteRepository {
     requestId: string,
     now: string,
     calculation?: QuoteCalculation,
+    additionalMeta?: Readonly<Record<string, unknown>>,
+    actionOverride?: string,
   ): Promise<void> {
     const meta = JSON.stringify({
       event: eventType,
@@ -894,6 +1057,7 @@ export class QuoteRepository {
             revision: eventType === "created" ? 1 : undefined,
           }
         : {}),
+      ...additionalMeta,
     });
     await transaction.execute(
       "INSERT INTO quote_events (id, quote_id, event_type, actor, request_id, occurred_at, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -905,12 +1069,46 @@ export class QuoteRepository {
         this.clock.uuid(),
         actor,
         id,
-        eventType === "created" ? "create" : eventType,
+        actionOverride ?? (eventType === "created" ? "create" : eventType),
         now,
         requestId,
         meta,
       ],
     );
+  }
+
+  private async updatePublicQuoteReplayReference(
+    transaction: TursoExecutor,
+    quoteId: string,
+    documentNumber: string,
+  ): Promise<void> {
+    const guards = await transaction.execute(
+      `SELECT visitor_hash, fingerprint_hash, result_json
+         FROM public_quote_duplicate_guards
+        WHERE quote_id = ?`,
+      [quoteId],
+    );
+    for (const guard of guards.rows) {
+      const visitorHash = String(guard.visitor_hash ?? "");
+      const fingerprintHash = String(guard.fingerprint_hash ?? "");
+      try {
+        const parsed: unknown = JSON.parse(String(guard.result_json ?? ""));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        const next = { ...(parsed as Record<string, unknown>), reference: documentNumber };
+        await transaction.execute(
+          `UPDATE public_quote_duplicate_guards
+              SET result_json = ?
+            WHERE visitor_hash = ? AND fingerprint_hash = ? AND quote_id = ?`,
+          [JSON.stringify(next), visitorHash, fingerprintHash, quoteId],
+        );
+      } catch {
+        await transaction.execute(
+          `DELETE FROM public_quote_duplicate_guards
+            WHERE visitor_hash = ? AND fingerprint_hash = ? AND quote_id = ?`,
+          [visitorHash, fingerprintHash, quoteId],
+        );
+      }
+    }
   }
 
   private async getWithin(executor: TursoExecutor, id: string): Promise<Quote | undefined> {

@@ -79,6 +79,8 @@ describe("SettingsView", () => {
     expect(html).toContain("Documentos");
     expect(html).toContain("IVA predeterminado");
     expect(html).toContain("Secuencia de cotizaciones");
+    expect(html).toContain("Próximo número a emitir");
+    expect(html).toContain("Si el último número externo fue 150, escribe 151.");
     expect(html).toContain("Backup automático diario");
     expect(html).toContain("la ejecución queda pendiente de configurar el servicio de backups");
     expect(html).toContain("Recordatorios");
@@ -98,6 +100,37 @@ describe("SettingsView", () => {
     expect(html).not.toContain("Servidor LAN");
     expect(html).not.toContain("Sincronización web");
     expect(html).not.toContain("Moneda principal");
+  });
+
+  it("bloquea prefijo y relleno después de emitir un documento", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          sequences: sequences.map((sequence) =>
+            sequence.documentType === "quote"
+              ? { ...sequence, hasIssuedDocuments: true }
+              : sequence,
+          ),
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    const quoteCard = html.slice(html.indexOf("Secuencia de cotizaciones"));
+    expect(quoteCard.match(/disabled=""/g)).toHaveLength(2);
+    expect(quoteCard).toContain("Bloqueado porque ya existe un documento.");
   });
 
   it("expone estados de carga y error con una acción de reintento", () => {

@@ -48,6 +48,7 @@ export type SettingsSequenceForm = {
   readonly nextValue: string;
   readonly padding: string;
   readonly revision: number;
+  readonly hasIssuedDocuments?: boolean;
 };
 
 export type SettingsValues = {
@@ -603,8 +604,8 @@ export function SettingsView({
                 <div>
                   <h3>Secuencias</h3>
                   <p>
-                    El siguiente número nunca puede retroceder ni colisionar con un documento
-                    existente.
+                    El próximo número a emitir nunca puede retroceder ni colisionar con un número
+                    usado. Si el último número externo fue 150, escribe 151.
                   </p>
                 </div>
               </div>
@@ -616,12 +617,18 @@ export function SettingsView({
                       <Input
                         label="Prefijo"
                         value={sequence.prefix}
+                        disabled={sequence.hasIssuedDocuments === true}
+                        hint={
+                          sequence.hasIssuedDocuments === true
+                            ? "Bloqueado porque ya existe un documento."
+                            : undefined
+                        }
                         onChange={(event) =>
                           onSequenceChange(sequence.documentType, "prefix", event.target.value)
                         }
                       />
                       <Input
-                        label="Siguiente número"
+                        label="Próximo número a emitir"
                         type="number"
                         min="1"
                         step="1"
@@ -639,6 +646,12 @@ export function SettingsView({
                         step="1"
                         inputMode="numeric"
                         value={sequence.padding}
+                        disabled={sequence.hasIssuedDocuments === true}
+                        hint={
+                          sequence.hasIssuedDocuments === true
+                            ? "Bloqueado porque ya existe un documento."
+                            : undefined
+                        }
                         onChange={(event) =>
                           onSequenceChange(sequence.documentType, "padding", event.target.value)
                         }
@@ -914,6 +927,7 @@ function valuesFromResponses(
       nextValue: String(sequence.next_value),
       padding: String(sequence.padding),
       revision: sequence.revision,
+      hasIssuedDocuments: sequence.has_issued_documents ?? false,
     })),
     companyRevision: company.revision,
     documentsRevision: documents.revision,
@@ -1074,6 +1088,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
                 nextValue: String(sequence.next_value),
                 padding: String(sequence.padding),
                 revision: sequence.revision,
+                hasIssuedDocuments: sequence.has_issued_documents ?? false,
               })),
             }
           : {}),
