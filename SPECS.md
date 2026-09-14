@@ -842,6 +842,30 @@ ante errores. Un 409 de precio muestra el nuevo total para aceptación
 explícita; no se crea la cotización hasta que el usuario reintenta con ese
 importe. No existe GET público por referencia.
 
+## Guard comercial de repetición pública (COT-A3)
+
+Con `PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED=true`, el Worker público entrega una
+cookie técnica first-party aleatoria con `Secure`, `HttpOnly`, `SameSite=Lax` y
+`Path=/`. Solo envía al RPC el SHA-256 de esa cookie; no se guardan cookies,
+IP, User-Agent ni huellas de hardware. El servidor calcula la huella canónica
+con los `productId`, `variantId`, cantidades, `needsInvoice` y el total USD
+validado, sin usar la moneda de visualización.
+
+La tabla acotada de guardas conserva el resultado público de la primera
+cotización durante diez minutos. Para el mismo navegador y huella no se
+consume secuencia ni cuota diaria, se devuelve la misma referencia y el
+checkout abre WhatsApp normalmente. Cambiar producto, variante, cantidad,
+factura o total validado, usar otro navegador o superar la ventana permite una
+nueva cotización. La reclamación y finalización de la guarda suceden dentro de
+la transacción Turso que crea la cotización; las solicitudes concurrentes
+comparten una sola referencia. Una limpieza limitada elimina guardas vencidas.
+
+El argumento RPC de contexto es opcional para permitir desplegar primero el
+administrativo y después el público. `PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED=false`
+mantiene una cotización por clic y deja intactas las guardas y cotizaciones ya
+creadas. El límite distribuido de cinco intentos por sesenta segundos y la
+cuota global de cien cotizaciones por día permanecen vigentes.
+
 ---
 
 # 12. Plantilla de presupuesto

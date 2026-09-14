@@ -10,6 +10,7 @@ import { TursoUnavailableError, type TursoExecutor } from "./turso";
 
 function sqliteExecutor(): TursoExecutor {
   const db = new DatabaseSync(":memory:");
+  let transactionTail: Promise<void> = Promise.resolve();
   const execute = async (sql: string, args: readonly unknown[] = []) => {
     if (sql.trimStart().toUpperCase().startsWith("SELECT")) {
       const rows = db.prepare(sql).all(...(args as SQLInputValue[])) as unknown as Record<
@@ -30,15 +31,22 @@ function sqliteExecutor(): TursoExecutor {
   return {
     execute,
     async transaction<T>(callback: (executor: TursoExecutor) => Promise<T>) {
-      db.exec("BEGIN");
-      try {
-        const result = await callback(transactionExecutor);
-        db.exec("COMMIT");
-        return result;
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
+      const run = transactionTail.then(async () => {
+        db.exec("BEGIN");
+        try {
+          const result = await callback(transactionExecutor);
+          db.exec("COMMIT");
+          return result;
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      });
+      transactionTail = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
     },
   };
 }
@@ -76,17 +84,40 @@ async function fixture() {
      ) VALUES ('variant-1', 'product-1', 0, 'Estándar', 1200, 1)`,
   );
   await executor.execute(
+    `INSERT INTO products (
+       id, category_id, name, slug, description, base_price_minor_usd,
+       lead_time_basis, is_active, is_web_visible, revision, created_at, updated_at
+     ) VALUES ('product-2', 'category-1', 'Producto alterno', 'producto-alterno',
+       'Descripción alterna', 700, 'unspecified', 1, 1, 1, ?, ?)`,
+    ["2026-09-11T00:00:00.000Z", "2026-09-11T00:00:00.000Z"],
+  );
+  await executor.execute(
+    `INSERT INTO product_variants (
+       id, product_id, sort_order, name, price_minor_usd, is_active
+     ) VALUES ('variant-2', 'product-2', 0, 'Única', 700, 1)`,
+  );
+  await executor.execute(
     `INSERT INTO quantity_discounts (
        id, product_id, sort_order, minimum_quantity, amount_off_minor_usd, is_active
      ) VALUES ('discount-1', 'product-1', 0, 2, 50, 1)`,
   );
   let sequence = 0;
+  let now = "2026-09-11T12:00:00.000Z";
   const clock = {
-    nowIso: () => "2026-09-11T12:00:00.000Z",
+    nowIso: () => now,
     uuid: () => `public-${++sequence}`,
   };
-  return { executor, clock, intake: createPublicQuoteIntake({ executor, clock }) };
+  return {
+    executor,
+    clock,
+    intake: createPublicQuoteIntake({ executor, clock }),
+    setNow: (value: string) => {
+      now = value;
+    },
+  };
 }
+
+const guard = (digit: string) => ({ visitorHash: digit.repeat(64) });
 
 const request = (expectedTotalMinor = 2300) => ({
   version: 1 as const,
@@ -94,6 +125,26 @@ const request = (expectedTotalMinor = 2300) => ({
   needsInvoice: false,
   displayCurrency: "USD" as const,
   expectedTotalMinor,
+});
+
+const customRequest = (input: {
+  readonly productId?: string;
+  readonly variantId?: string | null;
+  readonly quantity?: number;
+  readonly needsInvoice?: boolean;
+  readonly expectedTotalMinor: number;
+}) => ({
+  version: 1 as const,
+  items: [
+    {
+      productId: input.productId ?? "product-1",
+      variantId: input.variantId === undefined ? "variant-1" : input.variantId,
+      quantity: input.quantity ?? 2,
+    },
+  ],
+  needsInvoice: input.needsInvoice ?? false,
+  displayCurrency: "USD" as const,
+  expectedTotalMinor: input.expectedTotalMinor,
 });
 
 describe("public quote intake", () => {
@@ -231,5 +282,149 @@ describe("public quote intake", () => {
       totalMinor: first.totalMinor,
       replayed: true,
     });
+  });
+
+  it("deduplicates distinct technical keys for the same browser and cart", async () => {
+    const { executor, intake } = await fixture();
+    const first = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440010",
+      guard("a"),
+    );
+    const duplicate = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440011",
+      guard("a"),
+    );
+    const technicalReplay = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440010",
+      guard("a"),
+    );
+
+    expect(duplicate).toEqual({ ...first, replayed: true });
+    expect(technicalReplay).toEqual({ ...first, replayed: true });
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(1);
+    expect(
+      (await executor.execute("SELECT creation_count FROM public_quote_daily_usage")).rows[0]
+        ?.creation_count,
+    ).toBe(1);
+    expect(
+      (
+        await executor.execute(
+          "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+        )
+      ).rows[0]?.next_value,
+    ).toBe(2);
+    const stored = await executor.execute(
+      "SELECT visitor_hash, fingerprint_hash, result_json FROM public_quote_duplicate_guards",
+    );
+    expect(stored.rows).toHaveLength(1);
+    expect(stored.rows[0]?.visitor_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.rows[0]?.fingerprint_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(String(stored.rows[0]?.result_json)).not.toContain("visitorHash");
+
+    await executor.execute(
+      "UPDATE public_quote_daily_usage SET creation_count = 100 WHERE business_date = '2026-09-11'",
+    );
+    const atDailyLimit = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440024",
+      guard("a"),
+    );
+    expect(atDailyLimit).toEqual({ ...first, replayed: true });
+  });
+
+  it("creates a new quote when the device, product, quantity, invoice, or validated total changes", async () => {
+    const { executor, intake } = await fixture();
+    const first = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440012",
+      guard("b"),
+    );
+    const differentDevice = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440013",
+      guard("c"),
+    );
+    const differentQuantity = await intake.createFromCart(
+      customRequest({ quantity: 1, expectedTotalMinor: 1200 }),
+      "550e8400-e29b-41d4-a716-446655440014",
+      guard("b"),
+    );
+    const differentProduct = await intake.createFromCart(
+      customRequest({
+        productId: "product-2",
+        variantId: "variant-2",
+        quantity: 1,
+        expectedTotalMinor: 700,
+      }),
+      "550e8400-e29b-41d4-a716-446655440015",
+      guard("b"),
+    );
+    const invoice = await intake.createFromCart(
+      customRequest({ needsInvoice: true, expectedTotalMinor: 2668 }),
+      "550e8400-e29b-41d4-a716-446655440016",
+      guard("b"),
+    );
+    await executor.execute(
+      "UPDATE product_variants SET price_minor_usd = 1300 WHERE id = 'variant-1'",
+    );
+    const differentTotal = await intake.createFromCart(
+      customRequest({ expectedTotalMinor: 2500 }),
+      "550e8400-e29b-41d4-a716-446655440017",
+      guard("b"),
+    );
+
+    expect(
+      new Set([
+        first.reference,
+        differentDevice.reference,
+        differentQuantity.reference,
+        differentProduct.reference,
+        invoice.reference,
+        differentTotal.reference,
+      ]).size,
+    ).toBe(6);
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(6);
+    expect(
+      (await executor.execute("SELECT creation_count FROM public_quote_daily_usage")).rows[0]
+        ?.creation_count,
+    ).toBe(6);
+  });
+
+  it("serializes concurrent requests into one quote for the same browser fingerprint", async () => {
+    const { executor, intake } = await fixture();
+    const [left, right] = await Promise.all([
+      intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440018", guard("d")),
+      intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440019", guard("d")),
+    ]);
+
+    expect(left.reference).toBe(right.reference);
+    expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(1);
+  });
+
+  it("allows the same browser fingerprint again after the ten minute window", async () => {
+    const { executor, intake, setNow } = await fixture();
+    const first = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440020",
+      guard("e"),
+    );
+    setNow("2026-09-11T12:11:00.000Z");
+    const afterExpiry = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440021",
+      guard("e"),
+    );
+
+    expect(afterExpiry.reference).not.toBe(first.reference);
+    expect(afterExpiry.replayed).toBe(false);
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(2);
+    expect(
+      (await executor.execute("SELECT COUNT(*) AS count FROM public_quote_duplicate_guards"))
+        .rows[0]?.count,
+    ).toBe(1);
   });
 });
