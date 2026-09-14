@@ -866,6 +866,34 @@ mantiene una cotización por clic y deja intactas las guardas y cotizaciones ya
 creadas. El límite distribuido de cinco intentos por sesenta segundos y la
 cuota global de cien cotizaciones por día permanecen vigentes.
 
+## Numeración configurable y renumeración de cotizaciones (NUM-A1)
+
+Las secuencias tienen prefijo, relleno y próximo número configurables antes de
+emitir el primer documento. La Configuración etiqueta el último campo como
+`Próximo número a emitir`; si el último número externo fue 150, se ingresa 151.
+Después de emitir un documento, prefijo y relleno quedan bloqueados. El
+próximo número solo puede avanzar y debe producir un número que no esté en el
+historial de la secuencia.
+
+Cada cotización conserva su UUID interno y puede usar la acción administrativa
+`Cambiar número` en estado abierta, cerrada o convertida. Solo la ruta privada
+autorizada para owner/admin acepta un entero positivo y una razón obligatoria;
+el servidor aplica el prefijo y relleno vigentes. La confirmación muestra el
+número anterior y el nuevo. En una cotización convertida el número del pedido
+permanece intacto.
+
+`quote_number_history` es append-only, reserva cada número emitido o
+renumerado y se backfillea con las cotizaciones existentes. El historial no se
+elimina al borrar una cotización. La reclamación del número, el cambio de
+`quotes.document_number`, la revisión optimista, el avance de secuencia cuando
+corresponde, la actualización del resultado de replay COT-A3 y la auditoría
+son una única transacción idempotente. Los conflictos únicos o de revisión no
+consumen número ni dejan cambios parciales.
+
+Los PDFs y mensajes anteriores mantienen el número con el que fueron emitidos;
+los documentos futuros leen el número actual y la UI advierte esta diferencia.
+La acción no renumera pedidos ni recibos.
+
 ---
 
 # 12. Plantilla de presupuesto
@@ -1114,6 +1142,9 @@ Persistente entre reinicios.
 No usar ID primario como número de documento.
 
 Configurable desde Configuración con advertencia y sin permitir duplicados.
+Después de la primera emisión, el prefijo y el relleno no cambian; el próximo
+número solo avanza. Las correcciones de cotización se registran en un historial
+append-only y no liberan números anteriores.
 
 ---
 

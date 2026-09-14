@@ -8,6 +8,7 @@ import {
   getQuote,
   listQuotes,
   QuoteMutationError,
+  renumberQuote,
   reopenQuote,
   updateQuote,
 } from "./quotes-api";
@@ -155,13 +156,17 @@ describe("quotes API client", () => {
       .mockResolvedValueOnce(response({ quote, request_id: "r1" }, 201))
       .mockResolvedValueOnce(response({ quote, request_id: "r2" }))
       .mockResolvedValueOnce(response({ quote, request_id: "r3" }))
-      .mockResolvedValueOnce(response({ quote, request_id: "r4" }));
+      .mockResolvedValueOnce(response({ quote, request_id: "r4" }))
+      .mockResolvedValueOnce(response({ quote, request_id: "r5" }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(createQuote(input)).resolves.toEqual(quote);
     await expect(updateQuote(quote.id, 1, input)).resolves.toEqual(quote);
     await expect(closeQuote(quote.id, 1, { reason: "No concretada" })).resolves.toEqual(quote);
     await expect(reopenQuote(quote.id, 1)).resolves.toEqual(quote);
+    await expect(
+      renumberQuote(quote.id, 1, { new_number: 42, reason: "Corrección" }),
+    ).resolves.toEqual(quote);
 
     for (const [, init] of fetchMock.mock.calls.slice(1)) {
       const headers = new Headers((init as RequestInit).headers);
@@ -171,6 +176,7 @@ describe("quotes API client", () => {
     }
     expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/v1/quotes/quote-1/close");
     expect(fetchMock.mock.calls[3]?.[0]).toBe("/api/v1/quotes/quote-1/reopen");
+    expect(fetchMock.mock.calls[4]?.[0]).toBe("/api/v1/quotes/quote-1/renumber");
   });
 
   it("expone errores de mutacion con status y codigo seguros", async () => {

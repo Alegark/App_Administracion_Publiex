@@ -40,6 +40,7 @@ const documents: DocumentSettingsResponse = {
       padding: 5,
       revision: 1,
       updated_at: "2026-08-27T12:00:00.000Z",
+      has_issued_documents: true,
     },
     {
       document_type: "order",
@@ -88,6 +89,7 @@ describe("settings contracts SET-A2", () => {
 
   it("valida documentos, secuencias completas y rangos de IVA", () => {
     expect(isDocumentSettingsResponse(documents)).toBe(true);
+    expect(documents.sequences[0]?.has_issued_documents).toBe(true);
     const request = {
       tax_enabled: documents.tax_enabled,
       tax_rate_basis_points: documents.tax_rate_basis_points,

@@ -447,7 +447,7 @@ export function marketingCampaignResultsEndpoint(campaignId: string): string {
   return `${marketingCampaignEndpoint(campaignId)}/results`;
 }
 
-export type QuoteAction = "close" | "reopen";
+export type QuoteAction = "close" | "reopen" | "renumber";
 
 export function quoteEndpoint(id: string): string {
   return `${QUOTES_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -1229,6 +1229,11 @@ export interface QuoteResponse {
 
 export interface CloseQuoteRequest {
   readonly reason?: string | null;
+}
+
+export interface RenumberQuoteRequest {
+  readonly new_number: number;
+  readonly reason: string;
 }
 
 export type OrderStatus = "pending" | "done" | "delivered";
@@ -2179,6 +2184,23 @@ export function isCloseQuoteRequest(value: unknown): value is CloseQuoteRequest 
     (candidate.reason === undefined ||
       candidate.reason === null ||
       isQuoteText(candidate.reason, 1000))
+  );
+}
+
+export function isRenumberQuoteRequest(value: unknown): value is RenumberQuoteRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["new_number", "reason"]) &&
+    typeof candidate.new_number === "number" &&
+    Number.isSafeInteger(candidate.new_number) &&
+    candidate.new_number > 0 &&
+    candidate.new_number < Number.MAX_SAFE_INTEGER &&
+    isQuoteText(candidate.reason, 1000) &&
+    ![...candidate.reason].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || codePoint === 0x7f;
+    })
   );
 }
 

@@ -11,6 +11,7 @@ import type {
   PatchQuoteRequest,
   Quote,
   QuoteSummary,
+  RenumberQuoteRequest,
 } from "@publiex/api-contract";
 import { fetchMutation } from "../../app/mutation-guard";
 
@@ -122,6 +123,19 @@ export async function reopenQuote(id: string, revision: number): Promise<Quote> 
     method: "POST",
     headers: mutationHeaders(revision),
     body: JSON.stringify({}),
+  });
+  return readMutation(response);
+}
+
+export async function renumberQuote(
+  id: string,
+  revision: number,
+  input: RenumberQuoteRequest,
+): Promise<Quote> {
+  const response = await fetchMutation(quoteActionEndpoint(id, "renumber"), {
+    method: "POST",
+    headers: mutationHeaders(revision),
+    body: JSON.stringify(input),
   });
   return readMutation(response);
 }

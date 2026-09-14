@@ -3629,6 +3629,67 @@ describe("quote routes (Turso)", () => {
     );
     expect(reopened.status).toBe(200);
     expect(reopened.headers.get("etag")).toBe('"4"');
+
+    const renumbered = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 42, reason: "Corrección del consecutivo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(renumbered.status).toBe(200);
+    expect(renumbered.headers.get("etag")).toBe('"5"');
+    expect(await renumbered.json()).toMatchObject({ quote: { id, document_number: "00042" } });
+
+    const renumberReplay = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 42, reason: "Corrección del consecutivo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(renumberReplay.status).toBe(200);
+    expect(await renumberReplay.json()).toMatchObject({
+      quote: { id, document_number: "00042", revision: 5 },
+    });
+
+    const invalidRenumber = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "88888888-8888-4888-8888-888888888888",
+          "If-Match": '"5"',
+        },
+        body: JSON.stringify({ new_number: 0, reason: "" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(invalidRenumber.status).toBe(400);
+
+    const staleRenumber = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "99999999-9999-4999-8999-999999999999",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 43, reason: "Número externo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(staleRenumber.status).toBe(409);
   });
 
   it("rechaza headers/cuerpos/metodos invalidos y mapea conflictos", async () => {

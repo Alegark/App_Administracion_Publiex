@@ -148,6 +148,26 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+.quote-detail__number-confirmation,
+.quote-detail__number-warning,
+.quote-detail__form-error {
+  margin: var(--space-3) 0 0;
+  overflow-wrap: anywhere;
+}
+.quote-detail__number-confirmation {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-weight: 700;
+}
+.quote-detail__number-warning {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+.quote-detail__form-error {
+  color: var(--danger, #b42318);
+  font-size: 0.86rem;
+}
 
 @media (max-width: 900px) {
   .quote-detail__grid {

@@ -60,6 +60,7 @@ import {
   quoteActionEndpoint,
   isCreateQuoteRequest,
   isPatchQuoteRequest,
+  isRenumberQuoteRequest,
   isQuoteListResponse,
   isQuoteResponse,
   ORDERS_ENDPOINT,
@@ -477,6 +478,15 @@ describe("API contract", () => {
     expect(QUOTES_ENDPOINT).toBe("/api/v1/quotes");
     expect(quoteEndpoint("quote / 1")).toBe("/api/v1/quotes/quote%20%2F%201");
     expect(quoteActionEndpoint("quote-1", "close")).toBe("/api/v1/quotes/quote-1/close");
+    expect(quoteActionEndpoint("quote-1", "renumber")).toBe("/api/v1/quotes/quote-1/renumber");
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "Corrección del consecutivo" })).toBe(
+      true,
+    );
+    expect(isRenumberQuoteRequest({ new_number: 0, reason: "Corrección" })).toBe(false);
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "   " })).toBe(false);
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "Corrección", extra: true })).toBe(
+      false,
+    );
     expect(isCreateQuoteRequest({ ...create, business_date: "2026-02-30" })).toBe(false);
     expect(isCreateQuoteRequest({ ...create, general_discount_minor: -1 })).toBe(false);
     expect(isCreateQuoteRequest({ ...create, tax_rate_basis_points: 10_001 })).toBe(false);
