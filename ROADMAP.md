@@ -212,7 +212,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   tocó Vercel, producción ni DNS. Evidencia:
   `docs/verification/2026-09-13-cot-a2-staging.md`, además de las evidencias
   locales `docs/verification/2026-09-11-cot-a2-admin.md` y
-  `docs/verification/2026-09-11-cot-a2-public.md`.
+  `docs/verification/2026-09-11-cot-a2-public.md`. El 2026-09-14 UTC se corrigió
+  el incidente reproducido en la web pública: el flag estaba activo en el
+  Worker pero no se propagaba al bundle Vite. El PR público #14 se integró sin
+  squash como `1cec600`; la versión `75bc8dc2-a243-4ede-bc79-8824e5e1ac1f`
+  creó manualmente la cotización `#00022` desde la UI real, abrió WhatsApp con
+  su referencia y dejó la fila visible en Admin como `Origen: Web`. La revisión
+  móvil anterior permanece vigente porque no cambió la UI. Vercel, producción y
+  DNS siguen intactos.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y

@@ -72,3 +72,34 @@ La ruta de rollback conserva el backend compatible y redeploya el Worker
 público con `PUBLIC_QUOTE_CAPTURE_ENABLED=false`; el despliegue apagado fue
 probado antes de la promoción y devolvió 503. La versión final quedó encendida
 para mantener COT-A2 operativo.
+
+## Corrección posterior: flag estático del storefront
+
+El 2026-09-14 UTC se reprodujo el incidente en la web pública de staging:
+el Worker tenía `PUBLIC_QUOTE_CAPTURE_ENABLED=true`, pero el bundle Vite del
+catálogo no recibía `VITE_PUBLIC_QUOTE_CAPTURE_ENABLED`; por eso el CTA real
+seguía construyendo únicamente el mensaje manual de WhatsApp y no persistía una
+cotización. La corrección pública quedó integrada sin squash en el PR #14
+(`1cec600470ec022703a90d4310c4d7ed9f2319d0`, a partir del cambio
+`557019f6fba2a99154f465533eb24b63deeb3b41`). El wrapper de build propaga el
+flag de runtime al bundle estático y conserva un override explícito para builds
+deterministas; no cambia el contrato ni la UI.
+
+El catálogo se redeployó en staging como versión
+`75bc8dc2-a243-4ede-bc79-8824e5e1ac1f`, conservando el binding
+`ADMIN_QUOTE_INTAKE` y el límite `PUBLIC_QUOTE_ATTEMPT_LIMIT`. El flujo manual
+con producto disponible `Porta Retratos` ahora muestra `Guardar cotización y
+llevar a WhatsApp`, abre WhatsApp con `cotización #00022` y, al volver, el
+administrativo real muestra `#00022`, `Sin cliente asignado`, `Origen: Web`,
+una línea y total `$3.00`. El carrito y las acciones `Abrir WhatsApp nuevamente`
+y `Nueva cotización` permanecen disponibles.
+
+La revisión de escritorio en el storefront midió `1272×506`,
+`scrollWidth=1272` y `overflow=false`. La revisión móvil aprobada previamente
+en `393×852` sigue siendo válida porque este corte solo cambia la propagación
+de configuración de build y la documentación, sin modificar componentes,
+estilos ni el flujo visual. El `pnpm check` público pasó completo antes del
+deploy, con 17 tests de storefront y 18 del Worker; el check de Vercel del PR
+quedó fallido por acceso externo al proyecto, pero GitHub confirmó que no era
+requerido (sin branch protection ni rulesets). No se tocó Vercel, producción,
+DNS, secretos ni el Worker administrativo.
