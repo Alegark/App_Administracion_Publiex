@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-14, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-14, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local y staging, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -64,7 +64,7 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0029` y solo contiene fixtures ficticios/sintéticos de smoke;
+  migraciones `0001`–`0040` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
   controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
@@ -108,9 +108,9 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
 
 - **Corte vigente:** NUM-A1 — numeración configurable y renumeración segura de
   cotizaciones. El estado integrado anterior permanece intacto; este corte
-  debe cerrar primero su verificación local, entrega Git y gate de staging. No
-  iniciar otro corte de producto hasta que el coordinador encadene el siguiente
-  alcance.
+  tiene código integrado y staging verificado con la salvedad documentada de
+  viewport móvil. No iniciar otro corte de producto hasta cerrar esa evidencia
+  responsive pendiente.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -277,17 +277,22 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   flags y redeployar versiones compatibles, conservando tablas, guardas y
   cotizaciones.
 - [ ] **NUM-A1 — numeración configurable y renumeración segura de cotizaciones
-  (corte local 2026-09-14):** la configuración muestra el próximo número a
-  emitir y bloquea prefijo/relleno después del primer documento; `next_value`
-  solo avanza y evita números usados. La migración `0040_quote_number_history.sql`
-  hace backfill y reserva números históricos incluso después de eliminar una
-  cotización. El endpoint privado `POST /api/v1/quotes/:id/renumber` exige
-  entero, razón, `If-Match`, idempotencia y permisos existentes; actualiza la
-  secuencia, replay público COT-A3, evento y auditoría de forma transaccional,
-  con advertencia reforzada para convertidas y sin tocar números de pedidos.
-  Tests focales, typecheck y revisión responsive local están pendientes de la
-  verificación final del corte. Staging se mantiene sin cambios hasta pasar
-  esos gates.
+  (código integrado y staging verificado 2026-09-14):** la configuración
+  muestra el próximo número a emitir y bloquea prefijo/relleno después del
+  primer documento; `next_value` solo avanza y evita números usados. La
+  migración `0040_quote_number_history.sql` hace backfill y reserva números
+  históricos incluso después de eliminar una cotización. El endpoint privado
+  `POST /api/v1/quotes/:id/renumber` exige entero, razón, `If-Match`,
+  idempotencia y permisos existentes; actualiza la secuencia, replay público
+  COT-A3, evento y auditoría de forma transaccional, con advertencia reforzada
+  para convertidas y sin tocar números de pedidos. El PR #71 se integró sin
+  squash en `0e1007b`; `0040` quedó aplicada sin drift y el Worker staging
+  está en `318214a8`. El smoke autenticado renumeró `00039` a `00150`, conservó
+  el historial y actualizó la referencia del guard COT-A3; `quote.next_value`
+  quedó en 151. Evidencia: `docs/verification/2026-09-14-num-a1-quote-numbering-local.md`
+  y `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`. Falta
+  únicamente repetir la captura visual 393×852 con un navegador que aplique el
+  viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
