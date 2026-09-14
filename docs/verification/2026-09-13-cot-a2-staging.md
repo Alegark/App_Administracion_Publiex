@@ -103,3 +103,39 @@ deploy, con 17 tests de storefront y 18 del Worker; el check de Vercel del PR
 quedó fallido por acceso externo al proyecto, pero GitHub confirmó que no era
 requerido (sin branch protection ni rulesets). No se tocó Vercel, producción,
 DNS, secretos ni el Worker administrativo.
+
+## Corrección integrada: por encargo y CTA silencioso
+
+- Fecha: 2026-09-14 UTC.
+- SHAs integrados: admin `a7676128448801010034545577aa1b591dd05f23` (PR #66);
+  público `b8980a8d1e29fc22fd0061a6d3105b01220f2002` (PR #15). Ambos merges
+  conservaron el commit del corte, sin squash.
+- Versiones staging: admin `49089cad-461c-4fcd-8c33-04dd1259b1f5`; público
+  `fedbdbfb-ef8d-4888-be1f-968c35d480a4`. El público conserva
+  `ADMIN_QUOTE_INTAKE -> publiex-admin#PublicQuoteIntake` y
+  `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5 solicitudes/60 segundos). No se aplicaron
+  migraciones nuevas.
+
+La reproducción integrada usó `Biombo Giratorio`,
+`productId=6e35b011-ffb3-55c8-108a-f070093c23ff`, cantidad 1 y la variante
+sintética `Estándar` (`variantId=null`). Su `web_available_quantity=0` es el
+estado público `Por encargo`; el filtro de disponibilidad del validador se
+ajustó para aceptar ese estado siempre que el producto esté activo y publicado.
+El subtotal/precio original de la captura se mantuvo sin cambios.
+
+En la UI real de staging, dos clics deliberados con el mismo carrito generaron
+`#00023` y `#00024`. Ambos quedaron visibles en Publiex Admin como `Origen: Web`,
+`Sin cliente asignado`, una línea y total `$80.00`. WhatsApp mostró
+`Pedido #00023` y `Pedido #00024`; el CTA visible fue exactamente
+`Enviar pedido al WhatsApp`, sin tarjeta de cotización, número de cotización,
+reapertura ni copy técnico en el catálogo. El smoke HTTP creó además `#00026`
+con respuesta `201`; el mismo intento respondió `200` con `replayed=true`, sin
+nueva referencia. La respuesta 201 tuvo exactamente las claves allowlisted y no
+incluyó `request_id`.
+
+La revisión responsive se ejecutó con viewport real `393×852`. El carrito mostró
+el producto por encargo, controles, totales y CTA sin cortes; `innerWidth=393`,
+`innerHeight=852`, `scrollWidth=393` y `overflow=false`. La revisión de escritorio
+también abrió WhatsApp y conservó el carrito al regresar. El check Vercel del PR
+público permaneció fallido por acceso externo, pero GitHub permitió el merge y no
+era requerido. Vercel, producción y DNS no se tocaron.
