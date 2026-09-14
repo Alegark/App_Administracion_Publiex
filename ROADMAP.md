@@ -220,6 +220,27 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   su referencia y dejó la fila visible en Admin como `Origen: Web`. La revisión
   móvil anterior permanece vigente porque no cambió la UI. Vercel, producción y
   DNS siguen intactos.
+  El 2026-09-14 UTC se corrigió además el falso rechazo de productos por encargo
+  y se restauró el CTA público final. El admin se integró como
+  `a7676128448801010034545577aa1b591dd05f23` (PR #66) y el público como
+  `b8980a8d1e29fc22fd0061a6d3105b01220f2002` (PR #15), ambos sin squash.
+  `publiex-admin` quedó desplegado en staging como
+  `49089cad-461c-4fcd-8c33-04dd1259b1f5` y `publiex-web-staging` como
+  `fedbdbfb-ef8d-4888-be1f-968c35d480a4`, con `ADMIN_QUOTE_INTAKE` y
+  `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5/60 s); no hubo migraciones nuevas.
+  La causa fue `Biombo Giratorio` (`6e35b011-ffb3-55c8-108a-f070093c23ff`),
+  cuya variante sintética `Estándar` (`variantId=null`) tenía
+  `web_available_quantity=0`, valor que significa `Por encargo`. El validador
+  admin ya no confunde ese estado con inexistencia y no reserva inventario.
+  La UI real creó `#00023` y `#00024` con el mismo carrito en dos clics
+  deliberados; ambas filas quedaron como `Origen: Web`, `Sin cliente asignado`,
+  una línea y `$80.00`. El smoke HTTP adicional creó `#00026` con `201`, repitió
+  `200/replayed=true` sin nueva secuencia y verificó la allowlist exacta sin
+  `request_id`. WhatsApp recibió `Pedido #00023` y `Pedido #00024`; el CTA es
+  exactamente `Enviar pedido al WhatsApp` y la experiencia pública no muestra
+  lenguaje interno de cotización. La revisión móvil real en `393×852` mostró
+  el drawer completo, `scrollWidth=393` y `overflow=false`. El subtotal de la
+  captura original no se modificó. Vercel, producción y DNS siguen intactos.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
