@@ -1,0 +1,74 @@
+# COT-A2 — cierre operativo de staging
+
+- Fecha local: 2026-09-13 (America/Caracas); despliegues registrados el
+  2026-09-14 UTC.
+- Repositorios: `App_Administracion_Publiex` y `CatalogoPubliex`.
+- SHAs integrados: administrativo `cad78e632e39743477aec34d5396530022bf0922`;
+  público `89838d698e046007720760316e8cb79e59305cb8`.
+- Entorno: staging personal de Cloudflare y Turso; no se modificó Vercel,
+  producción, DNS ni Supabase.
+
+## Migraciones y drift
+
+El plan remoto inicial de `publiex-admin-staging-v2` mostró `0001`–`0034`
+aplicadas y solo `0035`, `0036`, `0037` pendientes. El apply terminó con código
+0. La verificación posterior mostró `0001`–`0037` aplicadas y `pending=[]`; no
+se detectó drift. La consulta de cuota mostró una ventana UTC con
+`creation_count=19` después de los fixtures del smoke.
+
+El token de base se generó con expiración de un día y solo vivió en el entorno
+del proceso de migración/consulta. No se creó `.env`, `.dev.vars` ni se registró
+ningún secreto en Git.
+
+## Despliegues
+
+- `https://publiex-admin.publiex.workers.dev` quedó en la versión
+  `c23f84b2-ffca-47d4-a1ac-04765ebcecff`, desplegada desde el árbol admin del
+  SHA integrado. `/api/v1/health` respondió `200` con
+  `service=publiex-admin`, `status=ok` y únicamente campos públicos
+  allowlisted.
+- `https://publiex-web-staging.publiex.workers.dev` se publicó primero con
+  `PUBLIC_QUOTE_CAPTURE_ENABLED=false` en la versión
+  `07d2a6d8-0de4-459b-b98b-2075f61c8778`; Wrangler enumeró
+  `ADMIN_QUOTE_INTAKE` hacia `publiex-admin` y
+  `PUBLIC_QUOTE_ATTEMPT_LIMIT` con 5 solicitudes/60 segundos.
+- El fallback remoto con captura apagada devolvió `503` y
+  `PUBLIC_QUOTE_DISABLED`, sin crear datos.
+- El mismo árbol público se promovió con
+  `PUBLIC_QUOTE_CAPTURE_ENABLED=true` a la versión
+  `9553874d-9ab0-4d7c-ba2e-e7b66b0b3563`, conservando ambos bindings.
+
+## Smoke remoto E2E
+
+Se usó el producto público disponible `porta-retratos`, una variante y total
+esperado de 300 minor units.
+
+- Creación: `201`, referencia `00003`, una línea, total 300 y respuesta con
+  exactamente la allowlist pública, sin `request_id`.
+- Replay de la misma clave: `200`, referencia `00003`, `replayed=true` y sin
+  nueva cotización.
+- Total esperado alterado: `409`, código `PUBLIC_QUOTE_PRICE_CHANGED`, con
+  detalle canónico de líneas y totales; no consumió secuencia.
+- Rate Limit: una prueba sostenida de 15 solicitudes secuenciales produjo 6
+  respuestas `201` y 9 respuestas `429` con código
+  `PUBLIC_QUOTE_RATE_LIMITED` y `Retry-After: 60`. La tolerancia inicial es
+  consistente con la localidad y consistencia eventual documentadas por
+  Cloudflare; el límite se observó durante la misma ventana.
+- Turso confirmó las cotizaciones web recientes con `source=web`,
+  `customer_id=NULL` y `contact_phone_snapshot=NULL`. El contador de
+  `public_quote_daily_usage` quedó en 19; los replays y el conflicto de precio
+  no incrementaron la cuota.
+
+## Gates y rollback
+
+Los dos SHAs tenían `pnpm check` completo aprobado en sus evidencias locales;
+los dry-runs de Wrangler de ambos árboles pasaron justo antes del despliegue y
+enumeraron los assets/bindings esperados. La repetición administrativa de
+`pnpm check` en esta máquina quedó bloqueada por la verificación de firma de
+Corepack para `pnpm@11.20.0`, sin cambios de código; la repetición pública
+escalada superó el `EPERM` inicial y completó sus suites/build/dry-run.
+
+La ruta de rollback conserva el backend compatible y redeploya el Worker
+público con `PUBLIC_QUOTE_CAPTURE_ENABLED=false`; el despliegue apagado fue
+probado antes de la promoción y devolvió 503. La versión final quedó encendida
+para mantener COT-A2 operativo.
