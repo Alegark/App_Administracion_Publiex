@@ -84,3 +84,30 @@ Apagar `PUBLIC_QUOTE_CAPTURE_ENABLED` devuelve el checkout manual y conserva
 las cotizaciones ya creadas. No se borran cotizaciones ni registros de
 idempotencia. El backend mantiene compatibilidad con cotizaciones sin cliente;
 un fallo del consumidor público no obliga a revertir esa capacidad.
+
+## Addendum COT-A3 — guard comercial por navegador y huella de carrito
+
+Aceptado el 2026-09-14 para reducir duplicados comerciales sin bloquear la
+salida a WhatsApp. Cuando `PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED` está activo,
+el Worker público genera una cookie aleatoria first-party con
+`Secure; HttpOnly; SameSite=Lax; Path=/` y envía al entrypoint únicamente su
+hash SHA-256. No se persisten cookie, IP, User-Agent, PII ni fingerprint de
+hardware. La huella canónica se calcula en el administrativo después de
+resolver y validar el carrito: IDs de producto y variante, cantidades,
+`needsInvoice` y total USD validado; la moneda mostrada queda fuera.
+
+`public_quote_duplicate_guards` usa la pareja de hashes como clave primaria,
+con una ventana de diez minutos, resultado público allowlisted y limpieza
+acotada de filas vencidas. La reclamación, creación de cotización, secuencia,
+cuota diaria y finalización de la guarda ocurren en una única transacción
+Turso. Una guarda vigente devuelve la misma referencia como replay y el
+Worker público abre WhatsApp con normalidad; no consume secuencia ni cuota.
+Otra cookie, una huella distinta o el vencimiento de la ventana permite una
+nueva cotización. El tercer argumento RPC de contexto es opcional para que el
+administrativo pueda desplegarse antes que el público.
+
+El flag apagado conserva el comportamiento anterior de una cotización por
+clic y no borra datos existentes. El rate limit distribuido de 5/60 s y la
+cuota autoritativa de 100 por día UTC permanecen independientes. El rollback de
+staging es apagar el flag y redeployar el Worker público compatible; no se
+eliminan guardas ni cotizaciones.

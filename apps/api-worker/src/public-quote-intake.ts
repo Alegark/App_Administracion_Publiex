@@ -1,5 +1,6 @@
 import {
   isPublicQuoteCheckoutRequest,
+  isPublicQuoteCheckoutResult,
   PUBLIC_QUOTE_CHECKOUT_SCOPE,
   type PublicQuoteCheckoutErrorCode,
   type PublicQuoteCheckoutLine,
@@ -19,6 +20,13 @@ import {
 
 export const PUBLIC_QUOTE_ACTOR = "system:public-web" as const;
 export const PUBLIC_QUOTE_DAILY_LIMIT = 100 as const;
+export const PUBLIC_QUOTE_DUPLICATE_GUARD_WINDOW_MS = 10 * 60 * 1000;
+export const PUBLIC_QUOTE_DUPLICATE_GUARD_CLEANUP_LIMIT = 25;
+
+export interface PublicQuoteDuplicateGuardContext {
+  /** SHA-256 of the random first-party cookie; the raw cookie never crosses RPC. */
+  readonly visitorHash: string;
+}
 
 export class PublicQuoteIntakeError extends Error {
   readonly code: PublicQuoteCheckoutErrorCode;
@@ -39,6 +47,156 @@ export class PublicQuoteIntakeError extends Error {
 export interface PublicQuoteIntakeDependencies {
   readonly executor: TursoExecutor;
   readonly clock: TursoClock;
+}
+
+function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  return crypto.subtle.digest("SHA-256", bytes).then((digest) =>
+    Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join(""),
+  );
+}
+
+function normalizeDuplicateGuard(value: unknown): PublicQuoteDuplicateGuardContext | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new PublicQuoteIntakeError(
+      "PUBLIC_QUOTE_INVALID_REQUEST",
+      "El contexto técnico de la cotización no es válido.",
+    );
+  }
+  const candidate = value as Record<string, unknown>;
+  if (
+    Object.keys(candidate).length !== 1 ||
+    typeof candidate.visitorHash !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(candidate.visitorHash)
+  ) {
+    throw new PublicQuoteIntakeError(
+      "PUBLIC_QUOTE_INVALID_REQUEST",
+      "El contexto técnico de la cotización no es válido.",
+    );
+  }
+  return { visitorHash: candidate.visitorHash.toLowerCase() };
+}
+
+function duplicateGuardExpiry(now: string): string {
+  const timestamp = Date.parse(now);
+  if (!Number.isFinite(timestamp)) throw new TursoUnavailableError();
+  return new Date(timestamp + PUBLIC_QUOTE_DUPLICATE_GUARD_WINDOW_MS).toISOString();
+}
+
+async function cleanupExpiredDuplicateGuards(
+  transaction: TursoExecutor,
+  now: string,
+): Promise<void> {
+  await transaction.execute(
+    `DELETE FROM public_quote_duplicate_guards
+     WHERE rowid IN (
+       SELECT rowid FROM public_quote_duplicate_guards
+       WHERE expires_at <= ?
+       ORDER BY expires_at ASC
+       LIMIT ?
+     )`,
+    [now, PUBLIC_QUOTE_DUPLICATE_GUARD_CLEANUP_LIMIT],
+  );
+}
+
+async function readActiveDuplicateGuard(
+  transaction: TursoExecutor,
+  visitorHash: string,
+  fingerprintHash: string,
+  now: string,
+): Promise<PublicQuoteCheckoutResult | undefined> {
+  const result = await transaction.execute(
+    `SELECT result_json, expires_at
+       FROM public_quote_duplicate_guards
+      WHERE visitor_hash = ? AND fingerprint_hash = ?`,
+    [visitorHash, fingerprintHash],
+  );
+  const row = result.rows[0];
+  if (!row) return undefined;
+  const expiry = Date.parse(String(row.expires_at ?? ""));
+  const current = Date.parse(now);
+  if (!Number.isFinite(expiry) || !Number.isFinite(current) || expiry <= current) return undefined;
+  if (typeof row.result_json !== "string" || row.result_json.length === 0) {
+    throw new TursoUnavailableError();
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.result_json);
+  } catch {
+    throw new TursoUnavailableError();
+  }
+  if (!isPublicQuoteCheckoutResult(parsed)) throw new TursoUnavailableError();
+  return { ...parsed, replayed: true };
+}
+
+async function claimDuplicateGuard(
+  transaction: TursoExecutor,
+  visitorHash: string,
+  fingerprintHash: string,
+  now: string,
+): Promise<PublicQuoteCheckoutResult | undefined> {
+  await cleanupExpiredDuplicateGuards(transaction, now);
+  await transaction.execute(
+    `DELETE FROM public_quote_duplicate_guards
+      WHERE visitor_hash = ? AND fingerprint_hash = ? AND expires_at <= ?`,
+    [visitorHash, fingerprintHash, now],
+  );
+  const inserted = await transaction.execute(
+    `INSERT INTO public_quote_duplicate_guards
+       (visitor_hash, fingerprint_hash, quote_id, result_json, created_at, expires_at)
+     VALUES (?, ?, NULL, NULL, ?, ?)
+     ON CONFLICT (visitor_hash, fingerprint_hash) DO NOTHING`,
+    [visitorHash, fingerprintHash, now, duplicateGuardExpiry(now)],
+  );
+  if (inserted.rowsAffected === 1) return undefined;
+  const existing = await readActiveDuplicateGuard(transaction, visitorHash, fingerprintHash, now);
+  if (existing) return existing;
+  // A committed placeholder would indicate an interrupted transaction. Do not
+  // create another quote while the guard state is ambiguous.
+  throw new TursoUnavailableError();
+}
+
+async function completeDuplicateGuard(
+  transaction: TursoExecutor,
+  visitorHash: string,
+  fingerprintHash: string,
+  quoteId: string,
+  result: PublicQuoteCheckoutResult,
+): Promise<void> {
+  const updated = await transaction.execute(
+    `UPDATE public_quote_duplicate_guards
+        SET quote_id = ?, result_json = ?
+      WHERE visitor_hash = ? AND fingerprint_hash = ? AND result_json IS NULL`,
+    [quoteId, JSON.stringify({ ...result, replayed: false }), visitorHash, fingerprintHash],
+  );
+  if (updated.rowsAffected !== 1) throw new TursoUnavailableError();
+}
+
+async function duplicateFingerprint(
+  request: PublicQuoteCheckoutRequest,
+  prepared: PreparedQuote,
+): Promise<string> {
+  const items = prepared.resolved.items
+    .map((item) => ({
+      productId: item.product_id,
+      variantId: item.product_variant_id,
+      quantity: item.input.quantity,
+    }))
+    .sort((left, right) =>
+      `${left.productId ?? ""}\u0000${left.variantId ?? ""}`.localeCompare(
+        `${right.productId ?? ""}\u0000${right.variantId ?? ""}`,
+      ),
+    );
+  return sha256Hex(
+    JSON.stringify({
+      items,
+      needsInvoice: request.needsInvoice,
+      totalMinor: prepared.calculation.total_minor,
+    }),
+  );
 }
 
 function safeInteger(value: unknown, field: string, minimum = 0): number {
@@ -265,6 +423,7 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
     async createFromCart(
       value: unknown,
       idempotencyKey: string,
+      duplicateGuardValue?: unknown,
     ): Promise<PublicQuoteCheckoutResult> {
       if (!isUuidV4(idempotencyKey)) {
         throw new PublicQuoteIntakeError(
@@ -273,6 +432,10 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
         );
       }
       const request = normalizeRequest(value);
+      const duplicateGuard = normalizeDuplicateGuard(duplicateGuardValue);
+      const idempotencyPayload = duplicateGuard
+        ? { request, visitorHash: duplicateGuard.visitorHash }
+        : request;
       const requestId = `public:${clock.uuid()}`;
       try {
         const idempotent = await withIdempotency(
@@ -281,12 +444,13 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
           PUBLIC_QUOTE_CHECKOUT_SCOPE,
           idempotencyKey,
           PUBLIC_QUOTE_ACTOR,
-          request,
+          idempotencyPayload,
           async (transaction) => {
+            const now = clock.nowIso();
             const settings = await currentTaxSettings(transaction);
             const input = quoteInput(
               request,
-              clock.nowIso().slice(0, 10),
+              now.slice(0, 10),
               request.needsInvoice && settings.enabled,
               settings.rate,
             );
@@ -308,7 +472,18 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
                 },
               );
             }
-            await reserveDailyQuoteSlot(transaction, input.business_date, clock.nowIso());
+            let duplicateFingerprintHash: string | undefined;
+            if (duplicateGuard) {
+              duplicateFingerprintHash = await duplicateFingerprint(request, prepared);
+              const duplicate = await claimDuplicateGuard(
+                transaction,
+                duplicateGuard.visitorHash,
+                duplicateFingerprintHash,
+                now,
+              );
+              if (duplicate) return duplicate;
+            }
+            await reserveDailyQuoteSlot(transaction, input.business_date, now);
             const quote = await repository.createPreparedWithin(
               transaction,
               input,
@@ -318,11 +493,20 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
             );
             const rate =
               request.displayCurrency === "VES" ? await currentExchangeRate(transaction) : null;
-            return buildResult(request, prepared, quote.document_number, rate);
+            const result = buildResult(request, prepared, quote.document_number, rate);
+            if (duplicateGuard && duplicateFingerprintHash) {
+              await completeDuplicateGuard(
+                transaction,
+                duplicateGuard.visitorHash,
+                duplicateFingerprintHash,
+                quote.id,
+                result,
+              );
+            }
+            return result;
           },
-          (result) => ({ ...result, replayed: false }),
         );
-        return { ...idempotent.value, replayed: idempotent.replayed };
+        return { ...idempotent.value, replayed: idempotent.replayed || idempotent.value.replayed };
       } catch (error) {
         throw toDomainError(error);
       }

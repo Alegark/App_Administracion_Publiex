@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-13, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-14, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -241,6 +241,21 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   lenguaje interno de cotización. La revisión móvil real en `393×852` mostró
   el drawer completo, `scrollWidth=393` y `overflow=false`. El subtotal de la
   captura original no se modificó. Vercel, producción y DNS siguen intactos.
+- [x] **COT-A3 — guard comercial por navegador y huella de carrito (corte local
+  2026-09-14):** el administrativo incorpora la migración
+  `0038_public_quote_duplicate_guards.sql` y el RPC opcional de contexto. La
+  cookie first-party es aleatoria, `Secure`/`HttpOnly`/`SameSite=Lax`/`Path=/`;
+  Turso solo recibe hashes pseudónimos. La huella server-side usa producto,
+  variante, cantidad, factura y total USD validado, excluye la moneda visible,
+  y reclama/finaliza dentro de la misma transacción que secuencia y cuota. La
+  ventana es de diez minutos con limpieza limitada; el duplicado devuelve la
+  referencia anterior, no consume secuencia/cuota y deja que el navegador abra
+  WhatsApp. Claves técnicas siguen siendo idempotentes, el rate limit 5/60 s y
+  la cuota 100/día permanecen. Tests focales admin (13) y Worker público (9),
+  typechecks de ambos Workers y storefront pasan; staging está pendiente de
+  aplicar `0038`, desplegar admin primero y público después, activar el flag y
+  ejecutar el smoke remoto autorizado. Rollback: flag apagado y redeploy
+  compatible, conservando guardas y cotizaciones.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
