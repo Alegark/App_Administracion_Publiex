@@ -52,7 +52,7 @@ export interface QuoteInput {
   readonly items: readonly QuoteItemInput[];
   /** Admin-created quotes default to admin; public intake persists web. */
   readonly source?: QuoteSource;
-  /** Restrict linked items to the currently published, available web catalog. */
+  /** Restrict linked items to the currently published web catalog. */
   readonly public_catalog_only?: boolean;
 }
 
@@ -788,10 +788,8 @@ export class QuoteRepository {
          FROM products p JOIN categories c ON c.id = p.category_id
          LEFT JOIN product_variants v ON v.product_id = p.id AND v.id = ? AND v.is_active = 1
          WHERE p.id = ? AND p.is_active = 1
-           ${input.public_catalog_only ? "AND p.is_web_visible = 1 AND (p.web_available_quantity IS NULL OR p.web_available_quantity >= ?)" : ""}`,
-        input.public_catalog_only
-          ? [item.product_variant_id ?? null, productId, item.quantity]
-          : [item.product_variant_id ?? null, productId],
+           ${input.public_catalog_only ? "AND p.is_web_visible = 1" : ""}`,
+        [item.product_variant_id ?? null, productId],
       );
       const row = product.rows[0];
       if (!row) throw new RecordNotFoundError();

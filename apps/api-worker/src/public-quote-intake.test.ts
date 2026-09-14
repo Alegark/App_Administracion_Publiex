@@ -196,6 +196,19 @@ describe("public quote intake", () => {
     expect(sequence.rows[0]?.next_value).toBe(1);
   });
 
+  it("accepts a visible made-to-order product without treating zero stock as unavailable", async () => {
+    const { executor, intake } = await fixture();
+    await executor.execute("UPDATE products SET web_available_quantity = 0 WHERE id = 'product-1'");
+
+    const created = await intake.createFromCart(request(), "550e8400-e29b-41d4-a716-446655440008");
+
+    expect(created).toMatchObject({
+      reference: "00001",
+      totalMinor: 2300,
+      replayed: false,
+    });
+  });
+
   it("maps a reused key with a different cart to a public conflict", async () => {
     const { intake } = await fixture();
     const key = "550e8400-e29b-41d4-a716-446655440005";

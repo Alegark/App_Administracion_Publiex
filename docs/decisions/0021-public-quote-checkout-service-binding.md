@@ -21,10 +21,12 @@ El Worker público recibe únicamente el contrato versionado
 `PublicQuoteIntake.createFromCart` del Worker administrativo mediante Service
 Binding RPC. El binding no crea una URL pública, no comparte cookies Auth0 y no
 convierte el payload del navegador en datos confiables. El entrypoint vuelve a
-validar la solicitud, resuelve solo productos publicados/disponibles, calcula
+validar la solicitud, resuelve solo productos publicados y activos, calcula
 descuentos/IVA/tasa con el dominio existente y persiste dentro de la misma
 transacción la cotización, sus líneas, el evento, la auditoría, la secuencia y
-el resultado mínimo de idempotencia.
+el resultado mínimo de idempotencia. `web_available_quantity` igual a `0` o
+`null` representa `Por encargo`: la línea sigue siendo cotizable y el intake no
+la confunde con un producto inexistente ni reserva inventario.
 
 La cotización usa `source = web`, `created_by = system:public-web`, estado
 `open` y `customer_id = null`. El administrativo muestra el origen, conserva
@@ -36,8 +38,10 @@ El contrato v1 solo admite versión, líneas por IDs, cantidad, factura, moneda
 visible y `expectedTotalMinor` en centésimos USD. El último campo detecta
 cambios y nunca fija precio. `Idempotency-Key` es UUID v4 y se usa en el scope
 `public-quote-checkout:v1`; las líneas se ordenan y combinan antes de calcular
-el hash. Un replay devuelve el snapshot público original sin consultar ni
-exponer la cotización privada actualizada.
+el hash. El consumidor genera una clave nueva para cada clic humano completado
+y solo la conserva durante el intento técnico en curso. Un replay devuelve el
+snapshot público original sin consultar ni exponer la cotización privada
+actualizada.
 
 La respuesta pública está allowlisted y no contiene cliente, usuario,
 revisiones, snapshots, auditoría, correo, teléfono ni notas. No existe GET por
@@ -65,9 +69,11 @@ migración, binding, limiter, flags y smoke con datos ficticios del entorno.
 ## Verificación y activación
 
 La implementación local prueba contrato estricto, producto oculto o variante
-ajena, precio cambiado sin secuencia, replay después de una edición, conflicto
-de clave, límites, degradación 503, flag apagado, carrito persistido y revisión
-responsive. Los tests usan SQLite efímera, binding falso y limiter falso.
+ajena, producto por encargo con cantidad cero, precio cambiado sin secuencia,
+replay después de una edición, conflicto de clave, límites, degradación 503,
+flag apagado, conservación del carrito ante errores, clave nueva por clic y
+revisión responsive. Los tests usan SQLite efímera, binding falso y limiter
+falso.
 Wrangler solo valida el bundle local; no crea el binding ni realiza migraciones
 remotas. La activación requiere un gate posterior con recursos separados por
 entorno y aprobación operativa independiente.
