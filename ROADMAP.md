@@ -194,28 +194,24 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   horizontal. No se accedió a staging/producción ni se usó un mock remoto.
   Evidencia:
   `docs/verification/2026-09-11-cot-a1-identificacion-comercial.md`.
-- [x] COT-A2 — implementación local de captura de cotización desde el carrito
-  público completada el 2026-09-11 y gate móvil cerrado el 2026-09-13 en
-  `393×852`. El Worker público valida el contrato estricto y, cuando el flag
-  remoto se habilite, delega por Service Binding al named entrypoint
-  administrativo `PublicQuoteIntake`; el backend calcula precios, descuentos e
-  IVA, exige catálogo publicado/disponible, persiste `source=web` sin cliente y
-  conserva replay idempotente. La UI guarda clave, huella y resultado público
-  en el carrito, muestra precio cambiado para aceptación explícita y mantiene
-  el flujo manual con `PUBLIC_QUOTE_CAPTURE_ENABLED=false`. El gate móvil cubrió
-  carrito, 503 con carrito conservado, 409 con nuevo total, reintento 201 con
-  `#00042`, navegación y regreso desde WhatsApp, reapertura, Nueva cotización,
-  dimensiones y ausencia de overflow. Se probaron límites, campos privados,
-  producto oculto, conflicto de clave, replay, degradación 503 y GET por
-  referencia. Los dos pipelines completos pasan. El corte adicional
-  `codex/cot-a2-staging-limiter` añade la cuota transaccional diaria
-  `public_quote_daily_usage` (100 creaciones por fecha UTC) y el adaptador para
-  el binding nativo `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5 intentos/60 s, clave
-  SHA-256 derivada de `cf-connecting-ip`). El binding, las migraciones remotas
-  `0034`–`0037`, el despliegue y la activación del flag siguen pendientes del
-  gate operativo de staging; el entorno local no tiene `TURSO_AUTH_TOKEN`
-  inyectado. Evidencia:
-  `docs/verification/2026-09-11-cot-a2-admin.md` y
+- [x] **COT-A2 — captura de cotización desde el carrito público cerrada en
+  staging el 2026-09-13:** la implementación local y la revisión móvil en
+  `393×852` quedaron integradas en `admin=cad78e6` y `public=89838d6`. Turso
+  `publiex-admin-staging-v2` quedó verificado sin drift, con `0034` ya aplicada
+  y `0035`–`0037` aplicadas durante este gate. `publiex-admin` se desplegó como
+  `c23f84b2-ffca-47d4-a1ac-04765ebcecff` y respondió 200 en health; luego
+  `publiex-web-staging` se desplegó con Service Binding
+  `ADMIN_QUOTE_INTAKE` y Rate Limit `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5/60 s) como
+  `07d2a6d8-0de4-459b-b98b-2075f61c8778` con captura apagada y se promovió a
+  `9553874d-9ab0-4d7c-ba2e-e7b66b0b3563` con
+  `PUBLIC_QUOTE_CAPTURE_ENABLED=true`. El fallback apagado devolvió 503;
+  staging confirmó 201, replay 200, precio cambiado 409 y 429 con
+  `Retry-After: 60`. Turso confirmó cotizaciones `source=web` sin cliente ni
+  contacto y cuota diaria transaccional. El rollback probado es redeployar el
+  mismo Worker con el flag apagado, conservando cotizaciones y carrito. No se
+  tocó Vercel, producción ni DNS. Evidencia:
+  `docs/verification/2026-09-13-cot-a2-staging.md`, además de las evidencias
+  locales `docs/verification/2026-09-11-cot-a2-admin.md` y
   `docs/verification/2026-09-11-cot-a2-public.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
