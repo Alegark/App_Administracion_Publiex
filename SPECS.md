@@ -817,10 +817,12 @@ La web pública envía `POST /api/v1/catalog/quote-checkouts` con contrato v1
 estricto e `Idempotency-Key` UUID v4. La solicitud solo contiene líneas por ID,
 cantidad, factura, moneda visible y el total USD mostrado como detector de
 cambio; el servidor nunca acepta precios, descuentos, actor o cliente desde el
-navegador. La validación exige producto publicado/disponible y pertenencia de
-la variante. La respuesta es una allowlist pública con referencia, importes,
-tasa visible cuando aplique y líneas confirmadas; nunca incluye snapshots,
-auditoría, usuario, cliente, correo o teléfono.
+navegador. La validación exige producto publicado y activo, además de
+pertenencia de la variante cuando se envía. `web_available_quantity` igual a
+`0` o `null` significa `Por encargo`: sigue siendo una línea cotizable y no se
+interpreta como producto inexistente. La respuesta es una allowlist pública
+con referencia, importes, tasa visible cuando aplique y líneas confirmadas;
+nunca incluye snapshots, auditoría, usuario, cliente, correo o teléfono.
 
 El alcance usa el scope de idempotencia `public-quote-checkout:v1`, normaliza
 líneas repetidas y conserva el resultado público mínimo para replay. Un replay
@@ -830,10 +832,13 @@ línea. La interfaz de rate limit distribuido queda preparada, pero su recurso
 remoto requiere un gate separado; si falta, la captura responde 503.
 
 `PUBLIC_QUOTE_CAPTURE_ENABLED=false` es el valor inicial y conserva el envío
-manual previo. Con la captura habilitada, el navegador espera la persistencia,
-guarda clave, huella y respuesta pública en el carrito, conserva el carrito
-ante errores y abre WhatsApp en la misma pestaña con la referencia y el
-resumen confirmado. Un 409 de precio muestra el nuevo total para aceptación
+manual previo. Con la captura habilitada, el CTA público sigue mostrando
+`Enviar pedido al WhatsApp`: el navegador crea la captura silenciosamente,
+genera una clave nueva para cada clic completado y abre WhatsApp en la misma
+pestaña con `Pedido #<referencia>` y el resumen confirmado. No se persiste ni
+se reutiliza una cotización completada en el navegador, de modo que el
+siguiente clic deliberado crea una nueva oportunidad; el carrito se conserva
+ante errores. Un 409 de precio muestra el nuevo total para aceptación
 explícita; no se crea la cotización hasta que el usuario reintenta con ese
 importe. No existe GET público por referencia.
 
