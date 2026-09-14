@@ -268,12 +268,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   100/día permanecen. El contexto RPC separa `visitorHash` y `deviceHash`, y
   los flags de guarda, cuota y Turnstile son independientes. Tests focales
   administrativos (19) y Worker público (26), helper storefront (21) y
-  typechecks pasan; staging sigue pendiente de aplicar `0038`–`0039`, desplegar
-  admin primero, configurar la sitekey/secret Turnstile de staging, desplegar
-  público y ejecutar smoke/manual desktop+móvil. No hay credenciales Turso en
-  el entorno actual y el CLI Turso no está instalado, por lo que ese gate
-  remoto no se ejecutó. Rollback: apagar los tres flags y redeployar versiones
-  compatibles, conservando tablas, guardas y cotizaciones.
+  typechecks pasan. El gate remoto aplicó `0038`–`0039`, desplegó admin primero
+  y público después, configuró Turnstile en staging y comprobó health, creación,
+  replay, deduplicación, cambio de precio, rechazo de token y presencia de la
+  marca/filtro `Web · Pendiente de revisión` en Admin. La referencia detallada
+  está en `docs/verification/2026-09-14-cot-a4-staging.md`. Queda completar el
+  reto Turnstile con interacción humana en móvil y observar un `429` estable
+  del binding distribuido antes de cerrar el gate. Rollback: apagar los tres
+  flags y redeployar versiones compatibles, conservando tablas, guardas y
+  cotizaciones.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
