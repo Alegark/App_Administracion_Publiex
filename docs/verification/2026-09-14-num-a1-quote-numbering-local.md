@@ -1,9 +1,13 @@
 # NUM-A1 — numeración configurable y renumeración segura local
 
 - Fecha: 2026-09-14 (America/Caracas).
-- Estado: implementación, pruebas y pipeline local aprobados; staging queda
-  pendiente del gate remoto autorizado para la migración `0040`.
-- Rama: `codex/num-a1-quote-renumber`, basada en `main` `116c0c6`.
+- Estado: implementación, pruebas y pipeline local aprobados; el código quedó
+  integrado en `main` mediante el PR #71. El gate de staging está registrado en
+  `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`; queda
+  pendiente únicamente una captura móvil independiente porque el navegador
+  Edge disponible no aplica el override de viewport 393×852.
+- Implementación: rama `codex/num-a1-quote-renumber` (`668d0fd`), basada en
+  `main` `116c0c6`; merge sin squash `0e1007b`.
 
 ## Alcance verificado
 
@@ -38,17 +42,18 @@ revierten el cambio completo.
   aprobados.
 - La revisión responsive local automatizada cubre la nueva modal, acciones y
   configuración; el navegador bloqueó abrir `127.0.0.1` por su política de URL.
-  Se repetirá la inspección visual en el Worker de staging tras el merge,
-  usando 1280 px y 393×852 px.
+  La revisión visual de escritorio staging quedó aprobada; la limitación de
+  viewport móvil del navegador disponible está descrita en la evidencia
+  staging.
 
 ## Activación y rollback
 
-Staging debe aplicar `0040` después del último esquema integrado, verificar
-drift y desplegar el administrativo por SHA exacto antes del smoke. El Worker
-público no requiere un artefacto nuevo: consume la referencia actualizada que
-conserva el guard COT-A3.
+Staging aplicó `0040` después del último esquema integrado, verificó el
+checksum de las migraciones `0001`–`0040` y desplegó el administrativo por el
+SHA integrado. El Worker público no requiere un artefacto nuevo: consume la
+referencia actualizada que conserva el guard COT-A3.
 
 El rollback es detener la acción administrativa o redeployar el SHA anterior
 compatible; no se borran historial, cotizaciones, auditorías ni guardas. No se
-modificaron Vercel, producción, DNS, Supabase, secretos ni datos remotos en
-este gate local.
+modificaron Vercel, producción, DNS, Supabase ni datos de producción. El token
+temporal usado para la migración no se guardó en archivos ni Git.
