@@ -111,3 +111,35 @@ clic y no borra datos existentes. El rate limit distribuido de 5/60 s y la
 cuota autoritativa de 100 por día UTC permanecen independientes. El rollback de
 staging es apagar el flag y redeployar el Worker público compatible; no se
 eliminan guardas ni cotizaciones.
+
+## Addendum COT-A4 — cuota por dispositivo y Turnstile progresivo
+
+Aprobado para el corte COT-A4 el 2026-09-14. La migración
+`0039_public_quote_device_daily_usage.sql` añade un contador transaccional por
+hash pseudónimo de cookie y fecha UTC. Las primeras tres cotizaciones nuevas
+del dispositivo pasan sin desafío; las cotizaciones cuatro a diez requieren
+que el Worker público valide server-side un token Turnstile por intento. La
+décima es la última creación permitida y la undécima devuelve
+`PUBLIC_QUOTE_DEVICE_DAILY_LIMITED` sin insertar cotización, secuencia ni
+cuota global. Los replays técnicos y duplicados COT-A3 se resuelven antes del
+contador y no lo consumen.
+
+La cookie sigue siendo aleatoria, `Secure`, `HttpOnly`, `SameSite=Lax` y
+`Path=/`. Turso solo guarda el hash pseudónimo, fecha, contador y expiración;
+no se guardan IP, User-Agent, PII ni huellas de hardware. El contexto RPC separa
+`visitorHash` para la guarda comercial de `deviceHash` y
+`challengeVerified` para la cuota, de forma que los tres flags puedan apagarse
+de manera independiente. El token Turnstile solo llega al endpoint oficial de
+`siteverify`; nunca se persiste ni cruza el Service Binding. Si la validación,
+el widget o el servicio fallan, el catálogo abre WhatsApp con el resumen
+genérico y no escribe en el administrativo. El mismo fallback se usa al
+alcanzar la cuota por dispositivo.
+
+Los guards y contadores tienen expiración y limpieza limitada; las cotizaciones
+comerciales permanecen. Los flags son
+`PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED`,
+`PUBLIC_QUOTE_DEVICE_DAILY_QUOTA_ENABLED` y
+`PUBLIC_QUOTE_TURNSTILE_PROGRESSIVE_ENABLED`. Apagarlos y redeployar conserva
+las tablas y cotizaciones y permite rollback sin borrar datos. Staging debe
+configurar únicamente la sitekey pública y el secret Turnstile de su hostname;
+producción, Vercel, DNS, Supabase y datos reales quedan fuera del corte.

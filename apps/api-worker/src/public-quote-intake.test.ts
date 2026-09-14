@@ -117,7 +117,15 @@ async function fixture() {
   };
 }
 
-const guard = (digit: string) => ({ visitorHash: digit.repeat(64) });
+const guard = (digit: string, challengeVerified?: boolean) => ({
+  visitorHash: digit.repeat(64),
+  ...(challengeVerified === undefined ? {} : { challengeVerified }),
+});
+
+const deviceGuard = (digit: string, challengeVerified: boolean) => ({
+  deviceHash: digit.repeat(64),
+  challengeVerified,
+});
 
 const request = (expectedTotalMinor = 2300) => ({
   version: 1 as const,
@@ -426,5 +434,193 @@ describe("public quote intake", () => {
       (await executor.execute("SELECT COUNT(*) AS count FROM public_quote_duplicate_guards"))
         .rows[0]?.count,
     ).toBe(1);
+  });
+
+  it("allows three new device quotes before requiring a verified challenge", async () => {
+    const { executor, intake } = await fixture();
+    const device = guard("f", false);
+
+    for (let quantity = 1; quantity <= 3; quantity += 1) {
+      const expectedTotalMinor = quantity === 1 ? 1200 : quantity * 1150;
+      await intake.createFromCart(
+        customRequest({ quantity, expectedTotalMinor }),
+        `550e8400-e29b-41d4-a716-4466554401${String(quantity).padStart(2, "0")}`,
+        device,
+      );
+    }
+
+    await expect(
+      intake.createFromCart(
+        customRequest({ quantity: 4, expectedTotalMinor: 4600 }),
+        "550e8400-e29b-41d4-a716-446655440104",
+        device,
+      ),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_TURNSTILE_REQUIRED" });
+
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(3);
+    expect(
+      (
+        await executor.execute(
+          "SELECT creation_count FROM public_quote_device_daily_usage WHERE visitor_hash = ?",
+          ["f".repeat(64)],
+        )
+      ).rows[0]?.creation_count,
+    ).toBe(3);
+  });
+
+  it("counts a valid challenge as the fourth device quote and never exceeds ten", async () => {
+    const { executor, intake } = await fixture();
+    const device = guard("9", true);
+
+    for (let quantity = 1; quantity <= 10; quantity += 1) {
+      const expectedTotalMinor = quantity === 1 ? 1200 : quantity * 1150;
+      await intake.createFromCart(
+        customRequest({ quantity, expectedTotalMinor }),
+        `550e8400-e29b-41d4-a716-4466554402${String(quantity).padStart(2, "0")}`,
+        device,
+      );
+    }
+
+    await expect(
+      intake.createFromCart(
+        customRequest({
+          productId: "product-2",
+          variantId: "variant-2",
+          quantity: 1,
+          expectedTotalMinor: 700,
+        }),
+        "550e8400-e29b-41d4-a716-446655440211",
+        device,
+      ),
+    ).rejects.toMatchObject({ code: "PUBLIC_QUOTE_DEVICE_DAILY_LIMITED" });
+
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(
+      10,
+    );
+    expect(
+      (
+        await executor.execute(
+          "SELECT creation_count FROM public_quote_device_daily_usage WHERE visitor_hash = ?",
+          ["9".repeat(64)],
+        )
+      ).rows[0]?.creation_count,
+    ).toBe(10);
+    expect(
+      (
+        await executor.execute(
+          "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+        )
+      ).rows[0]?.next_value,
+    ).toBe(11);
+  });
+
+  it("does not spend the device quota on a replay or on an unverified challenge", async () => {
+    const { executor, intake } = await fixture();
+    const device = guard("8", true);
+    const first = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440212",
+      device,
+    );
+
+    const duplicate = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655440213",
+      guard("8", false),
+    );
+    expect(duplicate).toEqual({ ...first, replayed: true });
+
+    await intake.createFromCart(
+      customRequest({ quantity: 1, expectedTotalMinor: 1200 }),
+      "550e8400-e29b-41d4-a716-446655440214",
+      guard("8", true),
+    );
+
+    expect(
+      (
+        await executor.execute(
+          "SELECT creation_count FROM public_quote_device_daily_usage WHERE visitor_hash = ?",
+          ["8".repeat(64)],
+        )
+      ).rows[0]?.creation_count,
+    ).toBe(2);
+  });
+
+  it("serializes concurrent new carts without exceeding the ten quote device quota", async () => {
+    const { executor, intake } = await fixture();
+    const attempts = Array.from({ length: 12 }, (_, index) => {
+      const quantity = index + 1;
+      const expectedTotalMinor = quantity === 1 ? 1200 : quantity * 1150;
+      return intake.createFromCart(
+        customRequest({ quantity, expectedTotalMinor }),
+        `550e8400-e29b-41d4-a716-446655440${String(index).padStart(3, "0")}`,
+        guard("7", true),
+      );
+    });
+
+    const settled = await Promise.allSettled(attempts);
+    const successes = settled.filter((result) => result.status === "fulfilled");
+    const limited = settled.filter(
+      (result) =>
+        result.status === "rejected" && result.reason?.code === "PUBLIC_QUOTE_DEVICE_DAILY_LIMITED",
+    );
+    expect(successes).toHaveLength(10);
+    expect(limited).toHaveLength(2);
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(
+      10,
+    );
+    expect(
+      (
+        await executor.execute(
+          "SELECT creation_count FROM public_quote_device_daily_usage WHERE visitor_hash = ?",
+          ["7".repeat(64)],
+        )
+      ).rows[0]?.creation_count,
+    ).toBe(10);
+  });
+
+  it("keeps the device quota independent when the duplicate guard is disabled", async () => {
+    const { executor, intake } = await fixture();
+    const first = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655441020",
+      deviceGuard("6", true),
+    );
+    const second = await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655441021",
+      deviceGuard("6", true),
+    );
+
+    expect(first.replayed).toBe(false);
+    expect(second.replayed).toBe(false);
+    expect(second.reference).not.toBe(first.reference);
+    expect((await executor.execute("SELECT COUNT(*) AS count FROM quotes")).rows[0]?.count).toBe(2);
+  });
+
+  it("cleans an expired device counter when the UTC day advances", async () => {
+    const { executor, intake, setNow } = await fixture();
+    await intake.createFromCart(
+      request(),
+      "550e8400-e29b-41d4-a716-446655441022",
+      deviceGuard("5", true),
+    );
+    setNow("2026-09-13T00:01:00.000Z");
+    await intake.createFromCart(
+      customRequest({
+        productId: "product-2",
+        variantId: "variant-2",
+        quantity: 1,
+        expectedTotalMinor: 700,
+      }),
+      "550e8400-e29b-41d4-a716-446655441023",
+      deviceGuard("5", true),
+    );
+
+    const rows = await executor.execute(
+      "SELECT business_date, creation_count FROM public_quote_device_daily_usage WHERE visitor_hash = ? ORDER BY business_date",
+      ["5".repeat(64)],
+    );
+    expect(rows.rows).toEqual([{ business_date: "2026-09-13", creation_count: 1 }]);
   });
 });

@@ -5,7 +5,13 @@ import {
   type CommercialIdentityMode,
 } from "../customers/commercial-identity";
 
-export type QuoteFilter = QuoteStatus | "all";
+export type QuoteFilter = QuoteStatus | "all" | "web_pending";
+
+export function isWebPendingReview(
+  quote: Pick<QuoteSummary, "status" | "source" | "customer_name_snapshot">,
+): boolean {
+  return quote.status === "open" && quote.source === "web" && !quote.customer_name_snapshot?.trim();
+}
 
 export function isLatestRequest(requestId: number, latestRequestId: number): boolean {
   return requestId === latestRequestId;
@@ -271,7 +277,13 @@ export function filterQuoteSummaries(
   quotes: readonly QuoteSummary[],
   filter: QuoteFilter,
 ): QuoteSummary[] {
-  return quotes.filter((quote) => filter === "all" || quote.status === filter);
+  return quotes.filter((quote) =>
+    filter === "all"
+      ? true
+      : filter === "web_pending"
+        ? isWebPendingReview(quote)
+        : quote.status === filter,
+  );
 }
 
 export function isQuoteStale(

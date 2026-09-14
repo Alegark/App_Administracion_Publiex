@@ -20,12 +20,19 @@ import {
 
 export const PUBLIC_QUOTE_ACTOR = "system:public-web" as const;
 export const PUBLIC_QUOTE_DAILY_LIMIT = 100 as const;
+export const PUBLIC_QUOTE_DEVICE_DAILY_LIMIT = 10 as const;
+export const PUBLIC_QUOTE_TURNSTILE_FREE_LIMIT = 3 as const;
 export const PUBLIC_QUOTE_DUPLICATE_GUARD_WINDOW_MS = 10 * 60 * 1000;
 export const PUBLIC_QUOTE_DUPLICATE_GUARD_CLEANUP_LIMIT = 25;
+export const PUBLIC_QUOTE_DEVICE_USAGE_CLEANUP_LIMIT = 25;
 
 export interface PublicQuoteDuplicateGuardContext {
   /** SHA-256 of the random first-party cookie; the raw cookie never crosses RPC. */
-  readonly visitorHash: string;
+  readonly visitorHash?: string;
+  /** SHA-256 of the same cookie used for the independent device quota. */
+  readonly deviceHash?: string;
+  /** True when the public Worker has satisfied (or disabled) the challenge gate. */
+  readonly challengeVerified?: boolean;
 }
 
 export class PublicQuoteIntakeError extends Error {
@@ -67,17 +74,34 @@ function normalizeDuplicateGuard(value: unknown): PublicQuoteDuplicateGuardConte
     );
   }
   const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  const hasVisitorHash = typeof candidate.visitorHash === "string";
+  const hasDeviceHash = typeof candidate.deviceHash === "string";
   if (
-    Object.keys(candidate).length !== 1 ||
-    typeof candidate.visitorHash !== "string" ||
-    !/^[0-9a-f]{64}$/i.test(candidate.visitorHash)
+    (!hasVisitorHash && !hasDeviceHash) ||
+    keys.some(
+      (key) => key !== "visitorHash" && key !== "deviceHash" && key !== "challengeVerified",
+    ) ||
+    (hasVisitorHash && !/^[0-9a-f]{64}$/i.test(candidate.visitorHash as string)) ||
+    (hasDeviceHash && !/^[0-9a-f]{64}$/i.test(candidate.deviceHash as string)) ||
+    ("challengeVerified" in candidate && typeof candidate.challengeVerified !== "boolean")
   ) {
     throw new PublicQuoteIntakeError(
       "PUBLIC_QUOTE_INVALID_REQUEST",
       "El contexto técnico de la cotización no es válido.",
     );
   }
-  return { visitorHash: candidate.visitorHash.toLowerCase() };
+  return {
+    ...(hasVisitorHash ? { visitorHash: (candidate.visitorHash as string).toLowerCase() } : {}),
+    ...(hasDeviceHash
+      ? { deviceHash: (candidate.deviceHash as string).toLowerCase() }
+      : typeof candidate.challengeVerified === "boolean" && hasVisitorHash
+        ? { deviceHash: (candidate.visitorHash as string).toLowerCase() }
+        : {}),
+    ...(typeof candidate.challengeVerified === "boolean"
+      ? { challengeVerified: candidate.challengeVerified }
+      : {}),
+  };
 }
 
 function duplicateGuardExpiry(now: string): string {
@@ -99,6 +123,25 @@ async function cleanupExpiredDuplicateGuards(
        LIMIT ?
      )`,
     [now, PUBLIC_QUOTE_DUPLICATE_GUARD_CLEANUP_LIMIT],
+  );
+}
+
+function deviceUsageExpiry(businessDate: string): string {
+  const timestamp = Date.parse(`${businessDate}T00:00:00.000Z`);
+  if (!Number.isFinite(timestamp)) throw new TursoUnavailableError();
+  return new Date(timestamp + 2 * 86_400_000).toISOString();
+}
+
+async function cleanupExpiredDeviceUsage(transaction: TursoExecutor, now: string): Promise<void> {
+  await transaction.execute(
+    `DELETE FROM public_quote_device_daily_usage
+     WHERE rowid IN (
+       SELECT rowid FROM public_quote_device_daily_usage
+       WHERE expires_at <= ?
+       ORDER BY expires_at ASC
+       LIMIT ?
+     )`,
+    [now, PUBLIC_QUOTE_DEVICE_USAGE_CLEANUP_LIMIT],
   );
 }
 
@@ -395,6 +438,53 @@ async function reserveDailyQuoteSlot(
   }
 }
 
+async function reserveDeviceDailySlot(
+  transaction: TursoExecutor,
+  visitorHash: string,
+  businessDate: string,
+  now: string,
+  challengeVerified: boolean | undefined,
+): Promise<void> {
+  await cleanupExpiredDeviceUsage(transaction, now);
+  const maxForAttempt =
+    challengeVerified === false
+      ? PUBLIC_QUOTE_TURNSTILE_FREE_LIMIT
+      : PUBLIC_QUOTE_DEVICE_DAILY_LIMIT;
+  const result = await transaction.execute(
+    `INSERT INTO public_quote_device_daily_usage
+       (visitor_hash, business_date, creation_count, updated_at, expires_at)
+     VALUES (?, ?, 1, ?, ?)
+     ON CONFLICT (visitor_hash, business_date) DO UPDATE SET
+       creation_count = public_quote_device_daily_usage.creation_count + 1,
+       updated_at = excluded.updated_at,
+       expires_at = excluded.expires_at
+     WHERE public_quote_device_daily_usage.creation_count < ?`,
+    [visitorHash, businessDate, now, deviceUsageExpiry(businessDate), maxForAttempt],
+  );
+  if (result.rowsAffected === 1) return;
+
+  const current = await transaction.execute(
+    `SELECT creation_count
+       FROM public_quote_device_daily_usage
+      WHERE visitor_hash = ? AND business_date = ?`,
+    [visitorHash, businessDate],
+  );
+  const count = Number(current.rows[0]?.creation_count ?? 0);
+  if (count >= PUBLIC_QUOTE_DEVICE_DAILY_LIMIT) {
+    throw new PublicQuoteIntakeError(
+      "PUBLIC_QUOTE_DEVICE_DAILY_LIMITED",
+      "El límite diario de pedidos públicos para este dispositivo fue alcanzado.",
+    );
+  }
+  if (challengeVerified === false && count >= PUBLIC_QUOTE_TURNSTILE_FREE_LIMIT) {
+    throw new PublicQuoteIntakeError(
+      "PUBLIC_QUOTE_TURNSTILE_REQUIRED",
+      "Se requiere una verificación adicional para continuar.",
+    );
+  }
+  throw new TursoUnavailableError();
+}
+
 function toDomainError(error: unknown): PublicQuoteIntakeError | unknown {
   if (error instanceof PublicQuoteIntakeError) return error;
   if (error instanceof IdempotencyConflictError) {
@@ -434,7 +524,11 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
       const request = normalizeRequest(value);
       const duplicateGuard = normalizeDuplicateGuard(duplicateGuardValue);
       const idempotencyPayload = duplicateGuard
-        ? { request, visitorHash: duplicateGuard.visitorHash }
+        ? {
+            request,
+            ...(duplicateGuard.visitorHash ? { visitorHash: duplicateGuard.visitorHash } : {}),
+            ...(duplicateGuard.deviceHash ? { deviceHash: duplicateGuard.deviceHash } : {}),
+          }
         : request;
       const requestId = `public:${clock.uuid()}`;
       try {
@@ -473,7 +567,7 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
               );
             }
             let duplicateFingerprintHash: string | undefined;
-            if (duplicateGuard) {
+            if (duplicateGuard?.visitorHash) {
               duplicateFingerprintHash = await duplicateFingerprint(request, prepared);
               const duplicate = await claimDuplicateGuard(
                 transaction,
@@ -482,6 +576,15 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
                 now,
               );
               if (duplicate) return duplicate;
+            }
+            if (duplicateGuard?.deviceHash && duplicateGuard.challengeVerified !== undefined) {
+              await reserveDeviceDailySlot(
+                transaction,
+                duplicateGuard.deviceHash,
+                input.business_date,
+                now,
+                duplicateGuard.challengeVerified,
+              );
             }
             await reserveDailyQuoteSlot(transaction, input.business_date, now);
             const quote = await repository.createPreparedWithin(
@@ -494,7 +597,7 @@ export function createPublicQuoteIntake({ executor, clock }: PublicQuoteIntakeDe
             const rate =
               request.displayCurrency === "VES" ? await currentExchangeRate(transaction) : null;
             const result = buildResult(request, prepared, quote.document_number, rate);
-            if (duplicateGuard && duplicateFingerprintHash) {
+            if (duplicateGuard?.visitorHash && duplicateFingerprintHash) {
               await completeDuplicateGuard(
                 transaction,
                 duplicateGuard.visitorHash,

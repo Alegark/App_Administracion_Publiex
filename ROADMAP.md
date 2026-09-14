@@ -256,6 +256,24 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   aplicar `0038`, desplegar admin primero y público después, activar el flag y
   ejecutar el smoke remoto autorizado. Rollback: flag apagado y redeploy
   compatible, conservando guardas y cotizaciones.
+- [x] **COT-A4 — cuota antiabuso por dispositivo y Turnstile progresivo (corte
+  local 2026-09-14):** el administrativo añade
+  `0039_public_quote_device_daily_usage.sql`, con contador UTC transaccional de
+  diez cotizaciones nuevas por hash pseudónimo de cookie y limpieza acotada.
+  Las primeras tres pasan sin desafío; de la cuarta a la décima el Worker
+  público exige un token Turnstile validado server-side. La undécima y los
+  fallos de protección no escriben cotización y abren WhatsApp con un resumen
+  genérico. Replay técnico y duplicado COT-A3 se resuelven antes de consumir
+  contador, secuencia o cuota global; el rate limit 5/60 s y la cuota global
+  100/día permanecen. El contexto RPC separa `visitorHash` y `deviceHash`, y
+  los flags de guarda, cuota y Turnstile son independientes. Tests focales
+  administrativos (19) y Worker público (26), helper storefront (21) y
+  typechecks pasan; staging sigue pendiente de aplicar `0038`–`0039`, desplegar
+  admin primero, configurar la sitekey/secret Turnstile de staging, desplegar
+  público y ejecutar smoke/manual desktop+móvil. No hay credenciales Turso en
+  el entorno actual y el CLI Turso no está instalado, por lo que ese gate
+  remoto no se ejecutó. Rollback: apagar los tres flags y redeployar versiones
+  compatibles, conservando tablas, guardas y cotizaciones.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
