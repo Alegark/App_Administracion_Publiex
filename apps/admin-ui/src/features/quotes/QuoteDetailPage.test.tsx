@@ -287,6 +287,68 @@ describe("QuoteCloseDialog", () => {
     container.remove();
   });
 
+  it("no ofrece Cambiar número fuera del editor", async () => {
+    vi.mocked(getQuote).mockResolvedValue(quoteFixture);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    expect(
+      Array.from(container.querySelectorAll("button")).some((button) =>
+        button.textContent?.includes("Cambiar número"),
+      ),
+    ).toBe(false);
+    expect(container.textContent).not.toContain("Cambiar número");
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("muestra la revisión pendiente dentro del detalle de una cotización web sin cliente", async () => {
+    vi.mocked(getQuote).mockResolvedValue({
+      ...quoteFixture,
+      source: "web",
+      customer_name_snapshot: null,
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("Pendiente de revisión");
+    expect(container.textContent).toContain("Origen: Web");
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it("abre la vista previa del presupuesto desde el detalle", async () => {
     vi.mocked(getQuote).mockResolvedValue(quoteFixture);
     const container = document.createElement("div");

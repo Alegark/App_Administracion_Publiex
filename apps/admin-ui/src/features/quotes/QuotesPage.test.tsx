@@ -138,6 +138,7 @@ describe("QuotesPage rendered states", () => {
 
     const menuItems = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(menuItems.map((item) => item.textContent?.trim())).toEqual(["Ver", "Editar", "Cerrar"]);
+    expect(container.textContent).not.toContain("Cambiar número");
     await act(async () => menuItems[0]?.click());
     expect(onSelect).toHaveBeenCalledWith("quote-1");
 
@@ -159,32 +160,7 @@ describe("QuotesPage rendered states", () => {
     }
   });
 
-  it("ofrece Cambiar número para cualquier estado de cotización", async () => {
-    const onRenumber = vi.fn();
-    for (const status of ["open", "converted", "closed"] as const) {
-      const container = document.createElement("div");
-      document.body.append(container);
-      const root = createRoot(container);
-      await act(async () => {
-        root.render(
-          <QuoteListContent
-            {...props}
-            quotes={[{ ...quote, status }]}
-            onConvert={vi.fn()}
-            onClose={vi.fn()}
-            onRenumber={onRenumber}
-          />,
-        );
-      });
-      const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
-      expect(trigger).not.toBeNull();
-      await act(async () => trigger?.click());
-      expect(container.textContent).toContain("Cambiar número");
-      await act(async () => root.unmount());
-    }
-  });
-
-  it("marca las cotizaciones web abiertas sin cliente y ofrece el filtro operativo", () => {
+  it("filtra las cotizaciones web abiertas sin cliente sin añadir una insignia al listado", () => {
     const html = renderToStaticMarkup(
       <QuoteListContent
         {...props}
@@ -192,7 +168,7 @@ describe("QuotesPage rendered states", () => {
         filter="web_pending"
       />,
     );
-    expect(html).toContain("Web · Pendiente de revisión");
+    expect(html).not.toContain("Web · Pendiente de revisión");
     expect(html).toContain("Sin cliente asignado");
   });
 

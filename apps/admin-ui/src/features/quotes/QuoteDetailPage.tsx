@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
-import { ArrowLeft, FileText, Hash, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, FileText, Pencil, RefreshCw, RotateCcw, X } from "lucide-react";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
-import { closeQuote, getQuote, QuoteMutationError, renumberQuote, reopenQuote } from "./quotes-api";
+import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { QuotePreview } from "./QuotePreview";
-import { QuoteNumberDialog } from "./QuoteNumberDialog";
-import { formatMinor, formatPriceMinor } from "./quote-state";
+import { formatMinor, formatPriceMinor, isWebPendingReview } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
 
@@ -106,11 +105,6 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [renumberOpen, setRenumberOpen] = useState(false);
-  const [renumberNumber, setRenumberNumber] = useState("");
-  const [renumberReason, setRenumberReason] = useState("");
-  const [renumberError, setRenumberError] = useState<string | null>(null);
-  const [renumberSaving, setRenumberSaving] = useState(false);
   const loadSequence = useRef(0);
   const mounted = useRef(true);
 
@@ -208,42 +202,6 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
     }
   };
 
-  const handleRenumber = async () => {
-    if (!quote || renumberSaving) return;
-    const parsed = /^\d+$/u.test(renumberNumber) ? Number(renumberNumber) : NaN;
-    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed >= Number.MAX_SAFE_INTEGER) {
-      setRenumberError("Escribe un número entero positivo.");
-      return;
-    }
-    if (!renumberReason.trim()) {
-      setRenumberError("La razón es obligatoria.");
-      return;
-    }
-    setRenumberSaving(true);
-    setRenumberError(null);
-    try {
-      const updated = await renumberQuote(quote.id, quote.revision, {
-        new_number: parsed,
-        reason: renumberReason.trim(),
-      });
-      setQuote(updated);
-      setRenumberOpen(false);
-      toast(`Número cambiado a ${updated.document_number}.`, "success");
-      onChanged();
-    } catch (value) {
-      if (value instanceof QuoteMutationError && value.code === "DOCUMENT_NUMBER_CONFLICT") {
-        setRenumberError("Ese número ya está reservado. Elige otro.");
-      } else if (value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT") {
-        setRenumberError("La cotización cambió. Actualiza la vista e inténtalo de nuevo.");
-        await load();
-      } else {
-        setRenumberError(mutationErrorMessage(value, "No se pudo cambiar el número."));
-      }
-    } finally {
-      setRenumberSaving(false);
-    }
-  };
-
   if (loading)
     return (
       <div className="page quote-detail">
@@ -276,6 +234,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         </Button>
         <div className="quote-detail__badges">
           <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+          {isWebPendingReview(quote) ? <Badge tone="info">Pendiente de revisión</Badge> : null}
           <span className="page__muted">Origen: {sourceLabel(quote.source)}</span>
           <span className="page__muted">Rev. {quote.revision}</span>
         </div>
@@ -293,18 +252,6 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         <div className="page__actions quote-detail__actions">
           <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
             <FileText size={15} aria-hidden="true" /> Vista previa PDF
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setRenumberOpen(true);
-              setRenumberNumber("");
-              setRenumberReason("");
-              setRenumberError(null);
-            }}
-            disabled={renumberSaving}
-          >
-            <Hash size={15} aria-hidden="true" /> Cambiar número
           </Button>
           {quote.status === "open" ? (
             <Button variant="secondary" onClick={onEdit}>
@@ -336,23 +283,6 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         onReasonChange={setReason}
         onClose={() => setCloseOpen(false)}
         onConfirm={() => void handleClose()}
-      />
-
-      <QuoteNumberDialog
-        open={renumberOpen}
-        quote={quote}
-        newNumber={renumberNumber}
-        reason={renumberReason}
-        saving={renumberSaving}
-        error={renumberError}
-        onNewNumberChange={setRenumberNumber}
-        onReasonChange={setRenumberReason}
-        onClose={() => {
-          if (renumberSaving) return;
-          setRenumberOpen(false);
-          setRenumberError(null);
-        }}
-        onConfirm={() => void handleRenumber()}
       />
 
       <QuotePreview open={previewOpen} onClose={() => setPreviewOpen(false)} quote={quote} />

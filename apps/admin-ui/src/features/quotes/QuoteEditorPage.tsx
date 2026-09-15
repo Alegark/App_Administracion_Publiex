@@ -2,12 +2,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductSummary } from "@publiex/api-contract";
 import type { Quote } from "@publiex/api-contract";
 import { Button, Input, Select, Textarea, useToast } from "@publiex/ui";
-import { ArrowLeft, Plus, Save, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Hash, Plus, Save, Search, Trash2 } from "lucide-react";
 
+import { mutationErrorMessage } from "../../app/mutation-guard";
 import { CommercialIdentitySelector } from "../customers/CommercialIdentitySelector";
 import type { CommercialIdentityValue } from "../customers/commercial-identity";
 import { listProducts, getProduct } from "../products/products-api";
-import { createQuote, getQuote, QuoteMutationError, updateQuote } from "./quotes-api";
+import {
+  createQuote,
+  getQuote,
+  QuoteMutationError,
+  renumberQuote,
+  updateQuote,
+} from "./quotes-api";
+import { QuoteNumberDialog } from "./QuoteNumberDialog";
 import {
   buildQuoteRequest,
   createEmptyDraft,
@@ -26,6 +34,7 @@ export interface QuoteEditorPageProps {
   readonly quoteId?: string;
   readonly onBack: () => void;
   readonly onSaved: (quote: Quote) => void;
+  readonly onChanged?: () => void;
   readonly initialDraft?: QuoteEditorDraft;
 }
 
@@ -62,10 +71,12 @@ export function QuoteEditorPage({
   quoteId,
   onBack,
   onSaved,
+  onChanged,
   initialDraft,
 }: QuoteEditorPageProps) {
   const { toast } = useToast();
   const [draft, setDraft] = useState<QuoteEditorDraft>(initialDraft ?? createEmptyDraft);
+  const [quote, setQuote] = useState<Quote | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
@@ -78,6 +89,11 @@ export function QuoteEditorPage({
   const [resourceRetry, setResourceRetry] = useState(0);
   const [conflictPending, setConflictPending] = useState(false);
   const [reloadingConflict, setReloadingConflict] = useState(false);
+  const [renumberOpen, setRenumberOpen] = useState(false);
+  const [renumberNumber, setRenumberNumber] = useState("");
+  const [renumberReason, setRenumberReason] = useState("");
+  const [renumberError, setRenumberError] = useState<string | null>(null);
+  const [renumberSaving, setRenumberSaving] = useState(false);
   const productRequestSequence = useRef(0);
   const [customOpen, setCustomOpen] = useState(false);
   const [customLine, setCustomLine] = useState(emptyLine(0));
@@ -92,6 +108,7 @@ export function QuoteEditorPage({
         const quote = mode === "edit" && quoteId ? await getQuote(quoteId) : null;
         if (!active) return;
         if (quote) {
+          setQuote(quote);
           setDraft(draftFromQuote(quote));
           setRevision(quote.revision);
           const linkedIds = [
@@ -245,6 +262,7 @@ export function QuoteEditorPage({
     setReloadingConflict(true);
     try {
       const current = await getQuote(quoteId);
+      setQuote(current);
       setRevision(current.revision);
       setDraft(draftFromQuote(current));
       setConflictPending(false);
@@ -253,6 +271,51 @@ export function QuoteEditorPage({
       toast("No se pudo cargar la versión vigente.", "warning");
     } finally {
       setReloadingConflict(false);
+    }
+  };
+
+  const openRenumber = () => {
+    if (!quote || renumberSaving) return;
+    setRenumberOpen(true);
+    setRenumberNumber("");
+    setRenumberReason("");
+    setRenumberError(null);
+  };
+
+  const handleRenumber = async () => {
+    if (!quote || renumberSaving) return;
+    const parsed = /^\d+$/u.test(renumberNumber) ? Number(renumberNumber) : NaN;
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed >= Number.MAX_SAFE_INTEGER) {
+      setRenumberError("Escribe un número entero positivo.");
+      return;
+    }
+    if (!renumberReason.trim()) {
+      setRenumberError("La razón es obligatoria.");
+      return;
+    }
+    setRenumberSaving(true);
+    setRenumberError(null);
+    try {
+      const updated = await renumberQuote(quote.id, quote.revision, {
+        new_number: parsed,
+        reason: renumberReason.trim(),
+      });
+      setQuote(updated);
+      setRevision(updated.revision);
+      setRenumberOpen(false);
+      toast(`Número cambiado a ${updated.document_number}.`, "success");
+      onChanged?.();
+    } catch (value) {
+      if (value instanceof QuoteMutationError && value.code === "DOCUMENT_NUMBER_CONFLICT") {
+        setRenumberError("Ese número ya está reservado. Elige otro.");
+      } else if (value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT") {
+        setRenumberError("La cotización cambió. Actualiza la vista e inténtalo de nuevo.");
+        await reloadCurrentVersion();
+      } else {
+        setRenumberError(mutationErrorMessage(value, "No se pudo cambiar el número."));
+      }
+    } finally {
+      setRenumberSaving(false);
     }
   };
 
@@ -309,12 +372,40 @@ export function QuoteEditorPage({
           <Button variant="secondary" onClick={onBack} disabled={saving}>
             <ArrowLeft size={15} aria-hidden="true" /> Cancelar
           </Button>
+          {mode === "edit" ? (
+            <Button
+              variant="secondary"
+              onClick={openRenumber}
+              disabled={hydrating || renumberSaving || !quote}
+            >
+              <Hash size={15} aria-hidden="true" /> Cambiar número
+            </Button>
+          ) : null}
           <Button onClick={() => void save()} disabled={saving || hydrating}>
             <Save size={15} aria-hidden="true" />{" "}
             {saving ? "Guardando…" : mode === "create" ? "Guardar cotización" : "Guardar cambios"}
           </Button>
         </div>
       </header>
+
+      {quote ? (
+        <QuoteNumberDialog
+          open={renumberOpen}
+          quote={quote}
+          newNumber={renumberNumber}
+          reason={renumberReason}
+          saving={renumberSaving}
+          error={renumberError}
+          onNewNumberChange={setRenumberNumber}
+          onReasonChange={setRenumberReason}
+          onClose={() => {
+            if (renumberSaving) return;
+            setRenumberOpen(false);
+            setRenumberError(null);
+          }}
+          onConfirm={() => void handleRenumber()}
+        />
+      ) : null}
 
       {resourceError ? (
         <section className="page__panel quote-editor__error" role="alert">
