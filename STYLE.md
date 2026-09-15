@@ -780,26 +780,17 @@ Hace 4 días
 
 ---
 
-# 28. Cotizaciones antiguas
+# 28. Visibilidad de cotizaciones antiguas
 
-Después del umbral:
+El listado de Cotizaciones muestra por defecto las creadas en los últimos 30
+días. El control `Mostrar anteriores` retira ese filtro y permite consultar el
+histórico completo; el texto debe dejar claro que las anteriores se ocultan
+solo de la vista y no se borran. El control conserva su estado accesible y se
+combina con búsqueda, estado y la insignia `Web · Pendiente de revisión`.
 
-```text
-5 cotizaciones llevan +3 días abiertas
-[Revisar]
-```
-
-Vista múltiple:
-
-```text
-[ ] Cliente A
-[ ] Cliente B
-[ ] Cliente C
-
-[Cerrar seleccionadas]
-```
-
-Permitir abrir una antes.
+En móvil la búsqueda ocupa el ancho disponible y el control queda en una línea
+propia con un target mínimo de 44 px. En escritorio pueden compartir la fila de
+filtros sin comprimir el campo de búsqueda.
 
 ---
 

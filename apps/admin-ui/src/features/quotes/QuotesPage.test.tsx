@@ -4,9 +4,17 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "@publiex/ui";
 import type { QuoteSummary } from "@publiex/api-contract";
 
-import { QuoteListContent } from "./QuotesPage";
+import { QuotesPage, QuoteListContent } from "./QuotesPage";
+import { listQuotes } from "./quotes-api";
+import { quoteCreatedFrom } from "./quote-list-window";
+
+vi.mock("./quotes-api", async () => {
+  const actual = await vi.importActual<typeof import("./quotes-api")>("./quotes-api");
+  return { ...actual, listQuotes: vi.fn() };
+});
 
 const quote: QuoteSummary = {
   id: "quote-1",
@@ -45,10 +53,55 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
   document.body.replaceChildren();
 });
 
 describe("QuotesPage rendered states", () => {
+  it("calcula la ventana de visibilidad usando created_at y 30 días exactos", () => {
+    expect(quoteCreatedFrom(new Date("2026-09-15T12:00:00.000Z"))).toBe("2026-08-16T12:00:00.000Z");
+  });
+
+  it("carga los últimos 30 días y permite consultar anteriores sin perder los filtros", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-15T12:00:00.000Z"));
+    const older = { ...quote, id: "quote-older", document_number: "00041" };
+    vi.mocked(listQuotes).mockResolvedValueOnce([quote]).mockResolvedValueOnce([quote, older]);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuotesPage onNavigate={vi.fn()} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    expect(listQuotes).toHaveBeenCalledWith({
+      q: undefined,
+      createdFrom: "2026-08-16T12:00:00.000Z",
+    });
+    expect(container.textContent).toContain("Mostrar anteriores");
+    expect(container.textContent).toContain("últimos 30 días");
+
+    const toggle = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Mostrar anteriores",
+    );
+    expect(toggle).not.toBeNull();
+    await act(async () => (toggle as HTMLButtonElement).click());
+    await act(async () => undefined);
+
+    expect(listQuotes).toHaveBeenLastCalledWith({ q: undefined, createdFrom: undefined });
+    expect(container.textContent).toContain("00041");
+    expect(container.textContent).toContain("todas las fechas");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    root.unmount();
+  });
+
   it("renderiza la lista real con cliente y el menú de abiertas", () => {
     const html = renderToStaticMarkup(<QuoteListContent {...props} />);
     expect(html).toContain("00042");

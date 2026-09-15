@@ -146,6 +146,41 @@ describe("applyMigrations", () => {
     expect(second.skipped).toEqual(migrations.map((migration) => migration.version));
   });
 
+  it("aplica el default total de RET-A2 solo si la política aún no fue elegida", async () => {
+    const migrations = loadMigrations();
+    const beforeRetA2 = migrations.filter((migration) => migration.version <= "0042");
+    const untouched = sqliteExecutor();
+    await applyMigrations(untouched, beforeRetA2);
+    await expect(
+      untouched.execute(
+        "SELECT retention_months, updated_by FROM quote_retention_settings WHERE id = 'default'",
+      ),
+    ).resolves.toMatchObject({ rows: [{ retention_months: 12, updated_by: "migration:0041" }] });
+    await applyMigrations(untouched, migrations);
+    await expect(
+      untouched.execute(
+        "SELECT retention_months, updated_by FROM quote_retention_settings WHERE id = 'default'",
+      ),
+    ).resolves.toMatchObject({ rows: [{ retention_months: 3, updated_by: "migration:0041" }] });
+    await expect(
+      untouched.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_quotes_created_at'",
+      ),
+    ).resolves.toMatchObject({ rows: [{ name: "idx_quotes_created_at" }] });
+
+    const chosen = sqliteExecutor();
+    await applyMigrations(chosen, beforeRetA2);
+    await chosen.execute(
+      "UPDATE quote_retention_settings SET retention_months = 12, updated_by = 'owner' WHERE id = 'default'",
+    );
+    await applyMigrations(chosen, migrations);
+    await expect(
+      chosen.execute(
+        "SELECT retention_months, updated_by FROM quote_retention_settings WHERE id = 'default'",
+      ),
+    ).resolves.toMatchObject({ rows: [{ retention_months: 12, updated_by: "owner" }] });
+  });
+
   it("conserva operaciones históricas e integridad al flexibilizar la identidad comercial", async () => {
     const executor = sqliteExecutor();
     const migrations = loadMigrations();

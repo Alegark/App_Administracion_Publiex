@@ -38,6 +38,24 @@
   color: var(--text-secondary);
 }
 
+.quotes-filter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.quotes-search {
+  width: 100%;
+  max-width: 560px;
+}
+
+.quotes-scope-note {
+  margin: calc(var(--space-3) * -1) 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .quotes-list-panel {
   min-width: 0;
   overflow: visible;
@@ -229,6 +247,19 @@
 }
 
 @media (max-width: 520px) {
+  .quotes-filter-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .quotes-search {
+    max-width: none;
+  }
+
+  .quotes-filter-toolbar .publiex-button {
+    width: 100%;
+  }
+
   .page__panel.quotes-alert {
     align-items: flex-start;
     flex-direction: column;

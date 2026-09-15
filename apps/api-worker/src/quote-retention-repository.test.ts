@@ -9,6 +9,9 @@ import { QuoteRepository } from "./quote-repository";
 import {
   addCalendarMonthsUtc,
   QuoteRetentionRepository,
+  retentionNoticeAt,
+  retentionNoticeDueAt,
+  retentionPurgeAt,
   retentionDueAt,
   retentionGraceElapsedAt,
 } from "./quote-retention-repository";
@@ -217,11 +220,20 @@ async function linkOrder(executor: TursoExecutor, quoteId: string) {
 }
 
 describe("QuoteRetentionRepository", () => {
-  it("calculates calendar months and the configured grace", () => {
+  it("calculates the total calendar period and the notice inside it", () => {
     expect(addCalendarMonthsUtc("2024-01-31T12:34:56.000Z", 1)).toBe("2024-02-29T12:34:56.000Z");
     expect(addCalendarMonthsUtc("2025-01-31T12:34:56.000Z", 1)).toBe("2025-02-28T12:34:56.000Z");
+    expect(retentionPurgeAt("2025-01-31T12:00:00.000Z", 1)).toBe("2025-02-28T12:00:00.000Z");
     expect(retentionDueAt("2025-01-31T12:00:00.000Z", "2025-02-28T11:59:59.999Z", 1)).toBe(false);
     expect(retentionDueAt("2025-01-31T12:00:00.000Z", "2025-02-28T12:00:00.000Z", 1)).toBe(true);
+    expect(retentionNoticeAt("2025-01-31T12:00:00.000Z", 1, 7)).toBe("2025-02-21T12:00:00.000Z");
+    expect(retentionNoticeAt("2025-01-31T12:00:00.000Z", 1, 60)).toBe("2025-01-31T12:00:00.000Z");
+    expect(retentionNoticeDueAt("2025-01-31T12:00:00.000Z", "2025-02-21T11:59:59.999Z", 1, 7)).toBe(
+      false,
+    );
+    expect(retentionNoticeDueAt("2025-01-31T12:00:00.000Z", "2025-02-21T12:00:00.000Z", 1, 7)).toBe(
+      true,
+    );
     expect(retentionGraceElapsedAt("2025-01-08T00:00:00.000Z", "2025-01-07T23:59:59.999Z")).toBe(
       false,
     );
@@ -239,8 +251,10 @@ describe("QuoteRetentionRepository", () => {
     });
     setNow("2026-09-14T12:00:00.000Z");
     await expect(repository.get()).resolves.toMatchObject({
-      retention_months: 12,
+      retention_months: 3,
       grace_days: 30,
+      retention_paused: false,
+      pending_purge_count: 0,
       eligible_count: 1,
       revision: 1,
       next_execution_at: "2026-09-14T12:00:00.000Z",
@@ -259,14 +273,14 @@ describe("QuoteRetentionRepository", () => {
     await insertQuote(executor, {
       id: "due",
       documentNumber: "00001",
-      closedAt: "2025-01-01T00:00:00.000Z",
+      closedAt: "2026-08-31T00:00:00.000Z",
     });
     await insertQuote(executor, { id: "open", documentNumber: "00002", status: "open" });
     await insertQuote(executor, { id: "converted", documentNumber: "00003", status: "converted" });
     await insertQuote(executor, {
       id: "linked",
       documentNumber: "00004",
-      closedAt: "2025-01-01T00:00:00.000Z",
+      closedAt: "2026-08-31T00:00:00.000Z",
     });
     await linkOrder(executor, "linked");
 
@@ -276,6 +290,11 @@ describe("QuoteRetentionRepository", () => {
       marked_count: 1,
       purged_count: 0,
     });
+    await expect(
+      executor.execute(
+        "SELECT json_extract(meta, '$.notice_at') AS notice_at FROM audit_log WHERE action = 'retention_marked'",
+      ),
+    ).resolves.toMatchObject({ rows: [{ notice_at: "2026-08-31T00:00:00.000Z" }] });
     await expect(repository.runDaily()).resolves.toMatchObject({
       skipped: true,
       marked_count: 0,
@@ -290,7 +309,7 @@ describe("QuoteRetentionRepository", () => {
     ]);
     expect(
       (await executor.execute("SELECT retention_purge_at FROM quotes WHERE id = 'due'")).rows[0],
-    ).toEqual({ retention_purge_at: "2026-10-14T12:00:00.000Z" });
+    ).toEqual({ retention_purge_at: "2026-09-30T00:00:00.000Z" });
   });
 
   it("fixes the effective purge date at marking and preserves it after a grace change", async () => {
@@ -299,21 +318,25 @@ describe("QuoteRetentionRepository", () => {
     await insertQuote(executor, {
       id: "grace-change",
       documentNumber: "00001",
-      closedAt: "2025-01-01T00:00:00.000Z",
+      closedAt: "2026-08-31T00:00:00.000Z",
     });
     setNow("2026-09-14T12:00:00.000Z");
+    await expect(repository.runDaily()).resolves.toMatchObject({ marked_count: 0 });
+    setNow("2026-09-15T12:00:00.000Z");
     await expect(repository.runDaily()).resolves.toMatchObject({ marked_count: 1 });
     expect(
       (await executor.execute("SELECT retention_purge_at FROM quotes WHERE id = 'grace-change'"))
         .rows[0],
-    ).toEqual({ retention_purge_at: "2026-09-29T12:00:00.000Z" });
+    ).toEqual({ retention_purge_at: "2026-09-30T00:00:00.000Z" });
     const changed = await repository.put(1, 60, 2, "owner", "settings-2");
     expect(changed).toMatchObject({
       grace_days: 60,
+      retention_paused: false,
+      pending_purge_count: 1,
       revision: 3,
-      next_purge_at: "2026-09-29T12:00:00.000Z",
+      next_purge_at: "2026-09-30T00:00:00.000Z",
     });
-    setNow("2026-09-15T12:00:00.000Z");
+    setNow("2026-09-16T12:00:00.000Z");
     await expect(repository.runDaily()).resolves.toMatchObject({
       marked_count: 0,
       purged_count: 0,
@@ -321,7 +344,7 @@ describe("QuoteRetentionRepository", () => {
     expect(
       (await executor.execute("SELECT retention_purge_at FROM quotes WHERE id = 'grace-change'"))
         .rows[0],
-    ).toEqual({ retention_purge_at: "2026-09-29T12:00:00.000Z" });
+    ).toEqual({ retention_purge_at: "2026-09-30T00:00:00.000Z" });
   });
 
   it("reopens a marked quote safely before the next purge window", async () => {
@@ -330,9 +353,9 @@ describe("QuoteRetentionRepository", () => {
     await insertQuote(executor, {
       id: "reopened",
       documentNumber: "00001",
-      closedAt: "2025-01-01T00:00:00.000Z",
+      closedAt: "2026-08-31T00:00:00.000Z",
     });
-    setNow("2026-09-14T12:00:00.000Z");
+    setNow("2026-09-15T12:00:00.000Z");
     await repository.runDaily();
     await new QuoteRepository(executor, {
       nowIso: () => "2026-09-14T12:00:00.000Z",
@@ -444,7 +467,7 @@ describe("QuoteRetentionRepository", () => {
     ).toEqual({ closed_by: null });
   });
 
-  it("does not create marks or purges when policy is Never", async () => {
+  it("suspends marks and purges when policy is Never", async () => {
     const { repository, executor, setNow } = await setup();
     await repository.put(null, 30, 1, "owner", "settings-1");
     await insertQuote(executor, {
@@ -452,13 +475,66 @@ describe("QuoteRetentionRepository", () => {
       documentNumber: "00001",
       closedAt: "2025-01-01T00:00:00.000Z",
     });
+    await insertQuote(executor, {
+      id: "pending-never",
+      documentNumber: "00002",
+      closedAt: "2025-01-01T00:00:00.000Z",
+      retentionState: "pending_purge",
+      markedAt: "2025-01-01T00:00:00.000Z",
+      purgeAt: "2026-09-01T00:00:00.000Z",
+    });
     setNow("2026-09-14T12:00:00.000Z");
     const result = await repository.runDaily();
     expect(result).toMatchObject({ marked_count: 0, purged_count: 0 });
     expect(
-      (await executor.execute("SELECT retention_state FROM quotes WHERE id = 'never'")).rows[0],
-    ).toEqual({ retention_state: "active" });
-    expect((await repository.get()).eligible_count).toBe(0);
+      (
+        await executor.execute(
+          "SELECT id, retention_state, retention_purge_at FROM quotes ORDER BY id",
+        )
+      ).rows,
+    ).toEqual([
+      { id: "never", retention_state: "active", retention_purge_at: null },
+      {
+        id: "pending-never",
+        retention_state: "pending_purge",
+        retention_purge_at: "2026-09-01T00:00:00.000Z",
+      },
+    ]);
+    await expect(repository.get()).resolves.toMatchObject({
+      retention_paused: true,
+      eligible_count: 0,
+      pending_purge_count: 1,
+      next_purge_at: "2026-09-01T00:00:00.000Z",
+    });
+  });
+
+  it("preserves a pending date while Never is active and resumes it after reactivation", async () => {
+    const { repository, executor, setNow } = await setup();
+    await repository.put(1, 30, 1, "owner", "settings-1");
+    await insertQuote(executor, {
+      id: "pending-before-never",
+      documentNumber: "00001",
+      closedAt: "2026-08-01T00:00:00.000Z",
+      retentionState: "pending_purge",
+      markedAt: "2026-08-15T00:00:00.000Z",
+      purgeAt: "2026-09-20T00:00:00.000Z",
+    });
+    await repository.put(null, 60, 2, "owner", "settings-2");
+    await expect(repository.get()).resolves.toMatchObject({
+      retention_paused: true,
+      pending_purge_count: 1,
+      next_purge_at: "2026-09-20T00:00:00.000Z",
+    });
+    setNow("2026-09-19T23:59:59.999Z");
+    await expect(repository.runDaily()).resolves.toMatchObject({ purged_count: 0 });
+    setNow("2026-09-20T00:00:00.000Z");
+    await expect(repository.runDaily()).resolves.toMatchObject({ purged_count: 0 });
+    expect(
+      (await executor.execute("SELECT retention_state, retention_purge_at FROM quotes")).rows[0],
+    ).toEqual({ retention_state: "pending_purge", retention_purge_at: "2026-09-20T00:00:00.000Z" });
+    await repository.put(1, 60, 3, "owner", "settings-3");
+    setNow("2026-09-21T00:00:00.000Z");
+    await expect(repository.runDaily()).resolves.toMatchObject({ purged_count: 1 });
   });
 
   it("does not double count a rerun after the daily guard commits", async () => {

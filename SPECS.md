@@ -322,7 +322,7 @@ relaciones:
 - pagos conservados;
 - auditoría de correcciones.
 
-Las cotizaciones cerradas tienen la excepción explícita de RET-A1: solo el
+Las cotizaciones cerradas tienen la excepción explícita de RET-A1/RET-A2: solo el
 propietario puede configurar una política de retención, y el proceso aprobado
 puede purgar de forma irreversible las cotizaciones `closed` que cumplan su
 plazo, gracia y exclusiones. Las cotizaciones abiertas, convertidas o
@@ -788,17 +788,18 @@ conserva su relación con el pedido. Las cotizaciones cerradas pueden entrar en
 una política administrativa de retención; la purga nunca alcanza cotizaciones
 abiertas, convertidas o vinculadas a un pedido.
 
-## Retención de cotizaciones cerradas (RET-A1)
+## Retención de cotizaciones cerradas (RET-A1 / RET-A2)
 
 La política es exclusiva del propietario y ofrece `1`, `3`, `6`, `12`, `24`
-meses o `Nunca`; el valor inicial recomendado es `12` meses. El plazo se
-calcula en UTC desde `closed_at`. La gracia es una segunda configuración
-independiente con opciones `7`, `15`, `30` o `60` días; su valor inicial
-recomendado es `30` días. Al vencer el plazo comercial, un proceso diario marca
-la cotización como pendiente de purga y persiste `retention_purge_at` sumando la
-gracia vigente en ese momento. Después de esa fecha, un lote transaccional de
-hasta 50 cotizaciones elimina la fila y sus dependencias comerciales. Cambiar
-la gracia conserva la fecha ya fijada de las cotizaciones pendientes y solo se
+meses o `Nunca`; el valor inicial recomendado es `3` meses. El plazo total se
+calcula en UTC desde `closed_at`, con ajuste calendario para fin de mes. El
+aviso es una segunda configuración independiente con opciones `7`, `15`, `30`
+o `60` días; su valor inicial recomendado es `30` días. La fecha final
+`retention_purge_at` siempre es `closed_at + retention_months`; el proceso
+diario marca la cotización como pendiente en `purge_at - grace_days`, con tope
+en `closed_at`. Después de esa fecha, un lote transaccional de hasta 50
+cotizaciones elimina la fila y sus dependencias comerciales. Cambiar la
+política conserva la fecha ya fijada de las cotizaciones pendientes y solo se
 aplica a nuevas marcas. Reabrir una cotización antes de la purga la excluye,
 limpia la fecha efectiva y restaura el estado activo de retención.
 
@@ -809,6 +810,15 @@ agregado mensual de importes/conteos. Los PDFs relacionados se convierten en
 tombstones para la limpieza R2 existente; los guards COT-A3 se invalidan por
 cascade. El borrado final es irreversible y no se aplica a cotizaciones
 vinculadas a órdenes.
+
+Cuando la gracia supera el plazo total, el aviso se fija al mismo `closed_at`.
+Si la política cambia a `Nunca`, el scheduled handler no marca ni purga: los
+pendientes quedan suspendidos y conservan su `retention_purge_at` ya
+comunicado. Al reactivar una política, la ejecución retoma esas fechas
+persistidas y solo marca nuevas cotizaciones con la política vigente. La API
+expone `retention_paused` y `pending_purge_count` para que Settings muestre el
+estado suspendido. El flag apagado detiene el scheduled handler completo y no
+restaura filas purgadas.
 
 ## Cierre sugerido
 

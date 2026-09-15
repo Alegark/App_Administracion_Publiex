@@ -91,8 +91,10 @@ export type SettingsValues = {
   readonly exportRevision: number;
   readonly quoteRetentionMonths: string;
   readonly quoteRetentionGraceDays: string;
+  readonly quoteRetentionPaused: boolean;
   readonly quoteRetentionRevision: number;
   readonly quoteRetentionEligibleCount: number;
+  readonly quoteRetentionPendingPurgeCount: number;
   readonly quoteRetentionNextExecutionAt: string;
   readonly quoteRetentionNextPurgeAt: string | null;
 };
@@ -232,7 +234,12 @@ function retentionExecutionLabel(value: string): string {
   return date.toISOString().replace("T", " ").replace(".000Z", " UTC");
 }
 
-function retentionPurgeLabel(value: string | null): string {
+function retentionPurgeLabel(value: string | null, paused = false): string {
+  if (paused) {
+    return value
+      ? `Suspendida; fecha conservada: ${retentionExecutionLabel(value)}`
+      : "Suspendida; se conserva la fecha de cada pendiente";
+  }
   if (!value) return "Se fija al marcar una cotización elegible";
   return retentionExecutionLabel(value);
 }
@@ -266,8 +273,9 @@ export function SettingsView({
   const canManageRetention = canManageQuoteRetention(session);
   const retentionSelection =
     retentionMonthsValue(values.quoteRetentionMonths) === undefined
-      ? "12"
+      ? "3"
       : values.quoteRetentionMonths;
+  const retentionPaused = retentionSelection === "never";
   const retentionGraceSelection =
     retentionGraceDaysValue(values.quoteRetentionGraceDays) === undefined
       ? "30"
@@ -545,10 +553,10 @@ export function SettingsView({
             </div>
             <div className="settings-grid settings-grid--wide">
               <Select
-                label="Conservar durante"
+                label="Eliminar después de"
                 value={retentionSelection}
                 disabled={!canManageRetention || saving}
-                hint="Solo el propietario puede cambiar esta política."
+                hint="Tiempo total desde el cierre. Solo el propietario puede cambiar esta política."
                 onChange={(event) => onQuoteRetentionChange(event.target.value)}
               >
                 {QUOTE_RETENTION_MONTH_OPTIONS.map((months) => (
@@ -559,10 +567,10 @@ export function SettingsView({
                 <option value="never">Nunca</option>
               </Select>
               <Select
-                label="Gracia antes de borrar"
+                label="Avisar con"
                 value={retentionGraceSelection}
                 disabled={!canManageRetention || saving}
-                hint="Se fija al marcar cada cotización elegible."
+                hint="Aviso previo dentro del plazo total; se fija al marcar."
                 onChange={(event) => onQuoteRetentionGraceChange(event.target.value)}
               >
                 {QUOTE_RETENTION_GRACE_OPTIONS.map((days) => (
@@ -572,23 +580,31 @@ export function SettingsView({
                 ))}
               </Select>
               <div className="settings-retention-summary" role="status">
-                <strong>{values.quoteRetentionEligibleCount} cotizaciones cumplen el plazo</strong>
+                <strong>
+                  {retentionPaused
+                    ? `${values.quoteRetentionPendingPurgeCount} pendientes suspendidas`
+                    : `${values.quoteRetentionEligibleCount} cotizaciones cumplen el plazo`}
+                </strong>
                 <span>
                   Próxima ejecución: {retentionExecutionLabel(values.quoteRetentionNextExecutionAt)}
                 </span>
                 <span>
                   Fecha efectiva más próxima:{" "}
-                  {retentionPurgeLabel(values.quoteRetentionNextPurgeAt)}
+                  {retentionPurgeLabel(values.quoteRetentionNextPurgeAt, retentionPaused)}
                 </span>
               </div>
             </div>
             <p className="settings-note settings-note--inline" role="note">
               <strong>El borrado final es irreversible</strong>
               <span>
-                Hay dos plazos: los meses se cuentan desde closed_at; al vencer, la cotización queda
-                pendiente y fija su fecha efectiva sumando la gracia vigente. Cambiar la gracia solo
-                afecta nuevas marcas; las pendientes conservan su fecha. Solo se procesan
+                Hay dos plazos: «Eliminar después de» es el tiempo total contado desde closed_at y
+                fija la fecha efectiva de borrado. «Avisar con» muestra el aviso antes de esa fecha;
+                si supera el plazo, el aviso ocurre al cerrar. Cambiar la política solo afecta
+                nuevas marcas; las pendientes conservan su fecha comunicada. Solo se procesan
                 cotizaciones cerradas sin pedido vinculado; reabrirla antes de la purga la excluye.
+                {retentionPaused
+                  ? ` La política está en Nunca: no se marcan ni purgan cotizaciones; ${values.quoteRetentionPendingPurgeCount} pendientes conservan su fecha para cuando se reactive una política.`
+                  : ""}
               </span>
             </p>
           </section>
@@ -884,10 +900,12 @@ function defaultValues(): SettingsValues {
     paymentAccounts: [],
     defaultExportFolder: "",
     exportRevision: 1,
-    quoteRetentionMonths: "12",
+    quoteRetentionMonths: "3",
     quoteRetentionGraceDays: "30",
+    quoteRetentionPaused: false,
     quoteRetentionRevision: 1,
     quoteRetentionEligibleCount: 0,
+    quoteRetentionPendingPurgeCount: 0,
     quoteRetentionNextExecutionAt: new Date().toISOString(),
     quoteRetentionNextPurgeAt: null,
   };
@@ -1118,8 +1136,10 @@ function valuesFromResponses(
     exportRevision: exports.revision,
     quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
     quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
+    quoteRetentionPaused: quoteRetention.retention_paused,
     quoteRetentionRevision: quoteRetention.revision,
     quoteRetentionEligibleCount: quoteRetention.eligible_count,
+    quoteRetentionPendingPurgeCount: quoteRetention.pending_purge_count,
     quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
     quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
   };
@@ -1327,8 +1347,10 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
           ? {
               quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
               quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
+              quoteRetentionPaused: quoteRetention.retention_paused,
               quoteRetentionRevision: quoteRetention.revision,
               quoteRetentionEligibleCount: quoteRetention.eligible_count,
+              quoteRetentionPendingPurgeCount: quoteRetention.pending_purge_count,
               quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
               quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
             }

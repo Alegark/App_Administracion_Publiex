@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Badge, Button, EmptyState, Tabs, useToast } from "@publiex/ui";
+import { Badge, Button, EmptyState, SearchInput, Tabs, useToast } from "@publiex/ui";
 import type { MenuItem } from "@publiex/ui";
 import { ArrowRightLeft, Eye, FileText, Hash, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import type { QuoteSummary } from "@publiex/api-contract";
@@ -19,6 +19,7 @@ import {
   type QuoteFilter,
 } from "./quote-state";
 import { formatMinor } from "./quote-state";
+import { quoteCreatedFrom } from "./quote-list-window";
 import "./quotes.css";
 
 interface QuotesPageProps {
@@ -242,6 +243,9 @@ export function QuoteListContent({
 export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProps) {
   const { toast } = useToast();
   const [filter, setFilter] = useState<QuoteFilter>("open");
+  const [search, setSearch] = useState("");
+  const [showOlder, setShowOlder] = useState(false);
+  const [recentCreatedFrom] = useState(() => quoteCreatedFrom());
   const [quotes, setQuotes] = useState<QuoteSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -253,18 +257,24 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
   const [renumberReason, setRenumberReason] = useState("");
   const [renumberError, setRenumberError] = useState<string | null>(null);
   const [renumberSaving, setRenumberSaving] = useState(false);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
     setLoading(true);
     setError(null);
     try {
-      setQuotes(await listQuotes());
+      const result = await listQuotes({
+        q: search.trim() || undefined,
+        createdFrom: showOlder ? undefined : recentCreatedFrom,
+      });
+      if (requestId === loadSequence.current) setQuotes(result);
     } catch {
-      setError("No se pudieron cargar las cotizaciones.");
+      if (requestId === loadSequence.current) setError("No se pudieron cargar las cotizaciones.");
     } finally {
-      setLoading(false);
+      if (requestId === loadSequence.current) setLoading(false);
     }
-  }, []);
+  }, [recentCreatedFrom, search, showOlder]);
 
   useEffect(() => {
     void load();
@@ -364,6 +374,7 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
 
   const today = new Date().toISOString().slice(0, 10);
   const staleCount = quotes.filter((quote) => isQuoteStale(quote, today)).length;
+  const openCount = quotes.filter((quote) => quote.status === "open").length;
 
   if (editingId) {
     return (
@@ -397,7 +408,9 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
       <header className="page__header">
         <div className="page__heading">
           <h1>Cotizaciones</h1>
-          <p>{quotes.filter((quote) => quote.status === "open").length} abiertas</p>
+          <p>
+            {openCount} abiertas · {showOlder ? "todas las fechas" : "últimos 30 días"}
+          </p>
         </div>
         <div className="page__actions">
           <Button variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -427,6 +440,33 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
         onChange={(value) => setFilter(value as QuoteFilter)}
         aria-label="Filtrar cotizaciones"
       />
+
+      <div className="quotes-filter-toolbar">
+        <div className="quotes-search" role="search">
+          <SearchInput
+            placeholder="Buscar por número, cliente, teléfono o correo"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch("")}
+            maxLength={100}
+            aria-label="Buscar cotizaciones"
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          aria-pressed={showOlder}
+          onClick={() => setShowOlder((current) => !current)}
+        >
+          {showOlder ? "Mostrar últimos 30 días" : "Mostrar anteriores"}
+        </Button>
+      </div>
+      <p className="quotes-scope-note" role="status" aria-live="polite">
+        {showOlder
+          ? "Mostrando cotizaciones de cualquier fecha."
+          : "Mostrando cotizaciones creadas en los últimos 30 días. Las anteriores siguen disponibles."}
+      </p>
 
       <QuoteListContent
         quotes={quotes}
