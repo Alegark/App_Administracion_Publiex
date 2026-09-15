@@ -18,7 +18,9 @@ import {
   MARKETING_EMAIL_CONSENTS_ENDPOINT,
   MARKETING_TEMPLATES_ENDPOINT,
   REPORTS_ENDPOINT,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
   isApiErrorBody,
+  isQuoteRetentionSettingsResponse,
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
   WEBSITE_ANALYTICS_ENDPOINT,
@@ -884,6 +886,136 @@ describe("control settings (Turso)", () => {
 
     expect(response.status).toBe(503);
     expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
+});
+
+describe("quote retention settings (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-09-14T12:00:00.000Z",
+          uuid: () => "retention-route-id",
+        },
+      },
+    });
+    return { executor, handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  it("requiere Access, responde el contrato y aplica revisión optimista", async () => {
+    const { handler, token } = await setup();
+    const denied = await handler(
+      new Request(`https://publiex.test${QUOTE_RETENTION_SETTINGS_ENDPOINT}`),
+      authorizedEnv(),
+    );
+    expect(denied.status).toBe(401);
+
+    const get = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token),
+      authorizedEnv(),
+    );
+    expect(get.status).toBe(200);
+    const initial = await get.json();
+    expect(isQuoteRetentionSettingsResponse(initial)).toBe(true);
+    expect(initial).toMatchObject({
+      retention_months: 12,
+      revision: 1,
+      eligible_count: 0,
+    });
+
+    const put = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 6, revision: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ retention_months: 6, revision: 2 });
+
+    const conflict = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 3, revision: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ error: { code: "REVISION_CONFLICT" } });
+  });
+
+  it("rechaza entradas desconocidas y protege la escritura contra un administrador no propietario", async () => {
+    const { executor, handler, token } = await setup();
+    const invalid = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 6, revision: 1, actor: "spoofed" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(invalid.status).toBe(400);
+
+    await executor.execute(
+      `INSERT INTO roles (code, display_name, is_system, created_at, updated_at)
+       VALUES ('staff_admin', 'Administrador operativo', 0, ?, ?)`,
+      ["2026-09-14T12:00:00.000Z", "2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO role_permissions (role_code, permission_code, assigned_at, assigned_by_subject)
+       VALUES ('staff_admin', 'admin.access', ?, 'test')`,
+      ["2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO admin_users
+       (id, access_sub, status, display_name, email_snapshot, revision,
+        created_at, updated_at, created_by_subject, updated_by_subject)
+       VALUES ('staff-1', 'user-1', 'active', 'Operador', NULL, 1, ?, ?, 'test', 'test')`,
+      ["2026-09-14T12:00:00.000Z", "2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO user_roles (user_id, role_code, assigned_at, assigned_by_subject)
+       VALUES ('staff-1', 'staff_admin', ?, 'test')`,
+      ["2026-09-14T12:00:00.000Z"],
+    );
+
+    const readable = await handler(authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token), {
+      ...authorizedEnv(),
+      INTERNAL_AUTH_ENABLED: "true",
+    });
+    expect(readable.status).toBe(200);
+    expect(await readable.json()).toMatchObject({ retention_months: 12 });
+
+    const forbidden = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 6, revision: 1 }),
+      }),
+      { ...authorizedEnv(), INTERNAL_AUTH_ENABLED: "true" },
+    );
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
 

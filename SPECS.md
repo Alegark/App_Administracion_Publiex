@@ -312,15 +312,21 @@ USDC no viene preconfigurado, pero puede añadirse después.
 - mostrar hora local configurada;
 - conservar fecha comercial cuando aplique.
 
-## 7.4 No borrar históricos
+## 7.4 Conservación y retención de históricos
 
-Usar estado/archivo cuando existan relaciones:
+Conservar históricos por defecto y usar estado/archivo cuando existan
+relaciones:
 
 - producto activo/inactivo;
-- cotización cerrada;
 - pedido conservado;
 - pagos conservados;
 - auditoría de correcciones.
+
+Las cotizaciones cerradas tienen la excepción explícita de RET-A1: solo el
+propietario puede configurar una política de retención, y el proceso aprobado
+puede purgar de forma irreversible las cotizaciones `closed` que cumplan su
+plazo, gracia y exclusiones. Las cotizaciones abiertas, convertidas o
+vinculadas a un pedido se conservan.
 
 ## 7.5 Auditoría
 
@@ -776,7 +782,29 @@ Estados:
 - `converted` / Convertida
 - `closed` / Cerrada/no concretada
 
-No eliminar cotizaciones cerradas del histórico.
+La vigencia comercial y la retención técnica son reglas distintas. Una
+cotización abierta no se cierra automáticamente y una cotización convertida
+conserva su relación con el pedido. Las cotizaciones cerradas pueden entrar en
+una política administrativa de retención; la purga nunca alcanza cotizaciones
+abiertas, convertidas o vinculadas a un pedido.
+
+## Retención de cotizaciones cerradas (RET-A1)
+
+La política es exclusiva del propietario y ofrece `1`, `3`, `6`, `12`, `24`
+meses o `Nunca`; el valor inicial recomendado es `12` meses. El plazo se
+calcula en UTC desde `closed_at`. Al vencer, un proceso diario marca la
+cotización como pendiente de purga y conserva una gracia visible de siete días.
+Después de la gracia, un lote transaccional de hasta 50 cotizaciones elimina
+la fila y sus dependencias comerciales. Reabrir una cotización antes de la
+purga la excluye y restaura el estado activo de retención.
+
+El proceso usa el cron existente con una guarda de una ejecución por día UTC y
+un flag independiente para detener nuevas marcas y purgas. Conserva para
+siempre el número en `quote_number_history`, un registro mínimo sin PII y un
+agregado mensual de importes/conteos. Los PDFs relacionados se convierten en
+tombstones para la limpieza R2 existente; los guards COT-A3 se invalidan por
+cascade. El borrado final es irreversible y no se aplica a cotizaciones
+vinculadas a órdenes.
 
 ## Cierre sugerido
 

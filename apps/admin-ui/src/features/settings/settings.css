@@ -264,6 +264,28 @@
   margin-top: var(--space-4);
 }
 
+.settings-retention-summary {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  min-height: 100%;
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 20%, var(--border));
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: var(--surface-subtle, var(--surface));
+}
+
+.settings-retention-summary strong {
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.settings-retention-summary span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
 .settings-access-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;

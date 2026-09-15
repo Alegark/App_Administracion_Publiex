@@ -3,6 +3,7 @@ import {
   CONTROL_SETTINGS_ENDPOINT,
   DOCUMENT_SETTINGS_ENDPOINT,
   EXPORT_SETTINGS_ENDPOINT,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
   PAYMENT_METHOD_SETTINGS_ENDPOINT,
   REMINDER_SETTINGS_ENDPOINT,
   isControlSettingsResponse,
@@ -22,6 +23,9 @@ import {
   type UpdateReminderSettingsRequest,
   type PaymentMethodSettingsResponse,
   type UpdatePaymentMethodSettingsRequest,
+  isQuoteRetentionSettingsResponse,
+  type QuoteRetentionSettingsResponse,
+  type UpdateQuoteRetentionSettingsRequest,
 } from "@publiex/api-contract";
 import { fetchMutation } from "../../app/mutation-guard";
 
@@ -302,6 +306,43 @@ export async function putExportSettings(
   if (!response.ok || !isExportSettingsResponse(body)) {
     throw new SettingsApiError(
       "No se pudo guardar la configuración de exportes.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body;
+}
+
+export async function getQuoteRetentionSettings(): Promise<QuoteRetentionSettingsResponse> {
+  const response = await fetchMutation(QUOTE_RETENTION_SETTINGS_ENDPOINT, {
+    headers: { accept: "application/json" },
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isQuoteRetentionSettingsResponse(body)) {
+    throw new SettingsApiError(
+      "No se pudo cargar la retención de cotizaciones.",
+      response.status,
+      readErrorCode(body),
+    );
+  }
+  return body;
+}
+
+export async function putQuoteRetentionSettings(
+  input: UpdateQuoteRetentionSettingsRequest,
+): Promise<QuoteRetentionSettingsResponse> {
+  const response = await fetchMutation(QUOTE_RETENTION_SETTINGS_ENDPOINT, {
+    method: "PUT",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response);
+  if (!response.ok || !isQuoteRetentionSettingsResponse(body)) {
+    throw new SettingsApiError(
+      "No se pudo guardar la retención de cotizaciones.",
       response.status,
       readErrorCode(body),
     );

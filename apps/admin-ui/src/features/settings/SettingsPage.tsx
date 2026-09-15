@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Input, Select, Switch, Textarea } from "@publiex/ui";
+import { QUOTE_RETENTION_MONTH_OPTIONS } from "@publiex/api-contract";
 import type {
   CompanyProfileResponse,
   DocumentSettingsResponse,
@@ -8,6 +9,8 @@ import type {
   ExportSettingsResponse,
   PaymentCurrency,
   PaymentMethodSettingsResponse,
+  QuoteRetentionMonths,
+  QuoteRetentionSettingsResponse,
   ReminderSettingsResponse,
   UpdateCompanyProfileRequest,
   UpdateDocumentSettingsRequest,
@@ -29,6 +32,8 @@ import {
   putDocumentSettings,
   putExportSettings,
   putPaymentMethodSettings,
+  getQuoteRetentionSettings,
+  putQuoteRetentionSettings,
   putReminderSettings,
   putSetting,
   requestPasswordChange,
@@ -80,6 +85,10 @@ export type SettingsValues = {
   readonly paymentAccounts: readonly SettingsPaymentAccountForm[];
   readonly defaultExportFolder: string;
   readonly exportRevision: number;
+  readonly quoteRetentionMonths: string;
+  readonly quoteRetentionRevision: number;
+  readonly quoteRetentionEligibleCount: number;
+  readonly quoteRetentionNextExecutionAt: string;
 };
 
 export type SettingsPaymentMethodForm = {
@@ -160,6 +169,7 @@ export interface SettingsViewProps {
   readonly onAddPaymentMethod?: () => void;
   readonly onRemovePaymentMethod?: (code: string) => void;
   readonly onExportFolderChange: (value: string) => void;
+  readonly onQuoteRetentionChange?: (value: string) => void;
   readonly session?: SettingsSession;
   readonly passwordChangeStatus?: PasswordChangeStatus;
   readonly onRequestPasswordChange?: () => void;
@@ -172,6 +182,36 @@ const sequenceLabels: Record<DocumentType, string> = {
   order: "pedidos",
   receipt: "recibos",
 };
+
+function canManageQuoteRetention(session: SettingsSession | undefined): boolean {
+  if (session?.status !== "authorized" || !session.user) return false;
+  if (session.user.roles.includes("owner_admin")) {
+    return true;
+  }
+  // Auth0 sessions intentionally do not invent directory roles. The Worker
+  // accepts the authenticated Auth0 session as the admin boundary, so the UI
+  // must keep the policy editable when that provider omits role metadata.
+  return session.user.roles.length === 0 && (session.user.permissions?.length ?? 0) === 0;
+}
+
+function retentionMonthValue(months: QuoteRetentionMonths): string {
+  return months === null ? "never" : String(months);
+}
+
+function retentionMonthsValue(value: string): QuoteRetentionMonths | undefined {
+  if (value === "never") return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) &&
+    (QUOTE_RETENTION_MONTH_OPTIONS as readonly number[]).includes(parsed)
+    ? (parsed as QuoteRetentionMonths)
+    : undefined;
+}
+
+function retentionExecutionLabel(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toISOString().replace("T", " ").replace(".000Z", " UTC");
+}
 
 export function SettingsView({
   status,
@@ -191,12 +231,19 @@ export function SettingsView({
   onAddPaymentMethod = () => undefined,
   onRemovePaymentMethod = () => undefined,
   onExportFolderChange,
+  onQuoteRetentionChange = () => undefined,
   session,
   passwordChangeStatus = "idle",
   onRequestPasswordChange,
   onRetry,
   onSave,
 }: SettingsViewProps) {
+  const canManageRetention = canManageQuoteRetention(session);
+  const retentionSelection =
+    retentionMonthsValue(values.quoteRetentionMonths) === undefined
+      ? "12"
+      : values.quoteRetentionMonths;
+
   return (
     <div className="page settings-page">
       <header className="page__header settings-page__header">
@@ -456,6 +503,47 @@ export function SettingsView({
                 no se eliminan: desactívalos para conservar las referencias históricas de cada pago.
               </p>
             </div>
+          </section>
+
+          <section className="page__panel settings-retention-section">
+            <div className="page__panel-head">
+              <div>
+                <h2>Retención de cotizaciones cerradas</h2>
+                <span className="settings-section__hint">
+                  Política administrativa para limpiar cotizaciones cerradas antiguas
+                </span>
+              </div>
+            </div>
+            <div className="settings-grid settings-grid--wide">
+              <Select
+                label="Conservar durante"
+                value={retentionSelection}
+                disabled={!canManageRetention || saving}
+                hint="Solo el propietario puede cambiar esta política."
+                onChange={(event) => onQuoteRetentionChange(event.target.value)}
+              >
+                {QUOTE_RETENTION_MONTH_OPTIONS.map((months) => (
+                  <option value={String(months)} key={months}>
+                    {months} {months === 1 ? "mes" : "meses"}
+                  </option>
+                ))}
+                <option value="never">Nunca</option>
+              </Select>
+              <div className="settings-retention-summary" role="status">
+                <strong>{values.quoteRetentionEligibleCount} cotizaciones cumplen el plazo</strong>
+                <span>
+                  Próxima ejecución: {retentionExecutionLabel(values.quoteRetentionNextExecutionAt)}
+                </span>
+              </div>
+            </div>
+            <p className="settings-note settings-note--inline" role="note">
+              <strong>El borrado final es irreversible</strong>
+              <span>
+                Al cumplir el plazo, la cotización queda pendiente de purga y se muestra durante 7
+                días antes del borrado. Solo se procesan cotizaciones cerradas sin pedido vinculado;
+                reabrirla antes de la purga la excluye.
+              </span>
+            </p>
           </section>
 
           <section className="page__panel">
@@ -749,6 +837,10 @@ function defaultValues(): SettingsValues {
     paymentAccounts: [],
     defaultExportFolder: "",
     exportRevision: 1,
+    quoteRetentionMonths: "12",
+    quoteRetentionRevision: 1,
+    quoteRetentionEligibleCount: 0,
+    quoteRetentionNextExecutionAt: new Date().toISOString(),
   };
 }
 
@@ -897,6 +989,14 @@ function toExportSettingsRequest(values: SettingsValues): UpdateExportSettingsRe
   };
 }
 
+function toQuoteRetentionRequest(
+  values: SettingsValues,
+): { retention_months: QuoteRetentionMonths; revision: number } | undefined {
+  const retentionMonths = retentionMonthsValue(values.quoteRetentionMonths);
+  if (retentionMonths === undefined) return undefined;
+  return { retention_months: retentionMonths, revision: values.quoteRetentionRevision };
+}
+
 function valuesFromResponses(
   company: CompanyProfileResponse,
   documents: DocumentSettingsResponse,
@@ -904,6 +1004,7 @@ function valuesFromResponses(
   reminders: ReminderSettingsResponse,
   paymentSettings: PaymentMethodSettingsResponse,
   exports: ExportSettingsResponse,
+  quoteRetention: QuoteRetentionSettingsResponse,
 ): SettingsValues {
   return {
     tradeName: company.trade_name,
@@ -957,6 +1058,10 @@ function valuesFromResponses(
     })),
     defaultExportFolder: exports.default_folder,
     exportRevision: exports.revision,
+    quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+    quoteRetentionRevision: quoteRetention.revision,
+    quoteRetentionEligibleCount: quoteRetention.eligible_count,
+    quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
   };
 }
 
@@ -976,17 +1081,27 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     setFeedback(undefined);
 
     try {
-      const [company, documents, backup, reminders, paymentSettings, exports] = await Promise.all([
-        getCompanyProfile(),
-        getDocumentSettings(),
-        getSetting(SETTINGS_KEYS.backupEnabled),
-        getReminderSettings(),
-        getPaymentMethodSettings(),
-        getExportSettings(),
-      ]);
+      const [company, documents, backup, reminders, paymentSettings, exports, quoteRetention] =
+        await Promise.all([
+          getCompanyProfile(),
+          getDocumentSettings(),
+          getSetting(SETTINGS_KEYS.backupEnabled),
+          getReminderSettings(),
+          getPaymentMethodSettings(),
+          getExportSettings(),
+          getQuoteRetentionSettings(),
+        ]);
       if (requestId !== requestRef.current) return;
       setValues(
-        valuesFromResponses(company, documents, backup?.value, reminders, paymentSettings, exports),
+        valuesFromResponses(
+          company,
+          documents,
+          backup?.value,
+          reminders,
+          paymentSettings,
+          exports,
+          quoteRetention,
+        ),
       );
       setStatus("ready");
     } catch (loadError) {
@@ -1045,6 +1160,13 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       setFeedback(undefined);
       return;
     }
+    const canManageRetention = canManageQuoteRetention(session);
+    const quoteRetentionRequest = canManageRetention ? toQuoteRetentionRequest(values) : undefined;
+    if (canManageRetention && !quoteRetentionRequest) {
+      setError("Selecciona un periodo válido para la retención de cotizaciones.");
+      setFeedback(undefined);
+      return;
+    }
 
     setSaving(true);
     setError(undefined);
@@ -1056,6 +1178,10 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       () => putReminderSettings(reminderRequest),
       () => putPaymentMethodSettings(paymentSettingsRequest),
       () => putExportSettings(exportSettingsRequest),
+      () =>
+        canManageRetention && quoteRetentionRequest
+          ? putQuoteRetentionSettings(quoteRetentionRequest)
+          : Promise.resolve(undefined),
     ]);
     const company = results[0]?.status === "fulfilled" ? results[0].value : undefined;
     const documents = results[1]?.status === "fulfilled" ? results[1].value : undefined;
@@ -1063,8 +1189,9 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     const reminders = results[3]?.status === "fulfilled" ? results[3].value : undefined;
     const paymentSettings = results[4]?.status === "fulfilled" ? results[4].value : undefined;
     const exports = results[5]?.status === "fulfilled" ? results[5].value : undefined;
+    const quoteRetention = results[6]?.status === "fulfilled" ? results[6].value : undefined;
 
-    if (company && documents && reminders && paymentSettings && exports) {
+    if (company && documents && reminders && paymentSettings && exports && quoteRetention) {
       setValues(
         valuesFromResponses(
           company,
@@ -1073,9 +1200,18 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
           reminders,
           paymentSettings,
           exports,
+          quoteRetention,
         ),
       );
-    } else if (company || documents || backup || reminders || paymentSettings || exports) {
+    } else if (
+      company ||
+      documents ||
+      backup ||
+      reminders ||
+      paymentSettings ||
+      exports ||
+      quoteRetention
+    ) {
       setValues((current) => ({
         ...current,
         ...(company ? { tradeName: company.trade_name, companyRevision: company.revision } : {}),
@@ -1127,6 +1263,14 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
         ...(exports
           ? { defaultExportFolder: exports.default_folder, exportRevision: exports.revision }
           : {}),
+        ...(quoteRetention
+          ? {
+              quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+              quoteRetentionRevision: quoteRetention.revision,
+              quoteRetentionEligibleCount: quoteRetention.eligible_count,
+              quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
+            }
+          : {}),
       }));
     }
 
@@ -1136,7 +1280,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     if (rejected) {
       setError(settingsErrorMessage(rejected.reason, "save"));
       setFeedback(
-        company || documents || backup || reminders || paymentSettings || exports
+        company || documents || backup || reminders || paymentSettings || exports || quoteRetention
           ? "Algunos cambios se guardaron; revisa el mensaje y actualiza."
           : undefined,
       );
@@ -1144,7 +1288,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       setFeedback("Cambios guardados correctamente.");
     }
     setSaving(false);
-  }, [values]);
+  }, [session, values]);
 
   return (
     <SettingsView
@@ -1218,6 +1362,9 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       }
       onExportFolderChange={(defaultExportFolder) =>
         setValues((current) => ({ ...current, defaultExportFolder }))
+      }
+      onQuoteRetentionChange={(quoteRetentionMonths) =>
+        setValues((current) => ({ ...current, quoteRetentionMonths }))
       }
       session={session}
       passwordChangeStatus={passwordChangeStatus}
