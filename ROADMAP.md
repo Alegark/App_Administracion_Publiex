@@ -64,7 +64,7 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0042` y solo contiene fixtures ficticios/sintéticos de smoke;
+  migraciones `0001`–`0043` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
   controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
@@ -308,22 +308,23 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
    `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md`,
    `docs/verification/2026-09-14-ret-a1-closed-quote-retention-staging.md` y
    `docs/decisions/0023-closed-quote-retention.md`.
-- [ ] **RET-A2 — visibilidad y retención total de cotizaciones (corte vigente):**
-   QuotesPage filtra en Worker por `quotes.created_at` a los últimos 30 días y
-   ofrece `Mostrar anteriores` para consultar todo el histórico combinando
-   búsqueda, estado, origen web y paginación existente. La configuración
-   owner-only conserva `1`, `3`, `6`, `12`, `24` meses o `Nunca`; el valor final
-   de borrado es `closed_at + retention_months`, mientras `grace_days` solo fija
-   el aviso dentro de ese plazo con tope en `closed_at`. `retention_purge_at`
-   queda inmóvil después de marcar; `Nunca` suspende marcas y purgas y conserva
-   las fechas comunicadas para una reactivación explícita. La migración aditiva
-   `0043_quote_retention_total_period.sql` actualiza únicamente el marcador
-   inicial de `0041` y crea el índice de creación; `0041`/`0042` no se editan.
-   El gate local y el preflight remoto de `0001`–`0042` preceden a aplicar
-   `0043`; después se debe desplegar el SHA exacto en staging, validar apagado y
-   encendido del flag, configurar 3 meses/30 días y ejecutar smokes ficticios.
-   Producción, Vercel, DNS, Supabase y el repositorio público permanecen fuera
-   de alcance. Evidencia prevista:
+- [x] **RET-A2 — visibilidad y retención total de cotizaciones (validado en staging
+   2026-09-15):** QuotesPage filtra en Worker por `quotes.created_at` a los
+   últimos 30 días y ofrece `Mostrar anteriores` para consultar todo el histórico
+   combinando búsqueda, estado, origen web y paginación existente. La
+   configuración owner-only conserva `1`, `3`, `6`, `12`, `24` meses o `Nunca`;
+   el valor final de borrado es `closed_at + retention_months`, mientras
+   `grace_days` solo fija el aviso dentro de ese plazo con tope en `closed_at`.
+   `retention_purge_at` queda inmóvil después de marcar; `Nunca` suspende marcas y
+   purgas y conserva las fechas comunicadas para una reactivación explícita. La
+   migración aditiva `0043_quote_retention_total_period.sql` quedó aplicada sin
+   drift, actualiza únicamente el marcador inicial de `0041` y crea el índice de
+   creación; `0041`/`0042` permanecen intactas. El Worker exacto de staging se
+   validó primero con el flag apagado y después encendido; settings finales:
+   3 meses totales y 30 días de aviso. El fixture sintético 00151 se marcó y
+   purgó por el cron real con ledger, historial, agregado y auditoría, sin
+   `DELETE` manual. Producción, Vercel, DNS, Supabase y el repositorio público
+   permanecen fuera de alcance. Evidencia:
    `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-local.md`,
    `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-staging.md`
    y `docs/decisions/0023-closed-quote-retention.md`.
