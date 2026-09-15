@@ -9,6 +9,8 @@ export type QuoteRetentionGraceDays = (typeof QUOTE_RETENTION_GRACE_OPTIONS)[num
 export interface QuoteRetentionSettings {
   readonly retention_months: QuoteRetentionMonths;
   readonly grace_days: QuoteRetentionGraceDays;
+  readonly retention_paused: boolean;
+  readonly pending_purge_count: number;
   readonly revision: number;
   readonly updated_at: string;
   readonly eligible_count: number;
@@ -67,6 +69,8 @@ export function isQuoteRetentionGraceDays(value: unknown): value is QuoteRetenti
 const settingsKeys = [
   "retention_months",
   "grace_days",
+  "retention_paused",
+  "pending_purge_count",
   "revision",
   "updated_at",
   "eligible_count",
@@ -81,6 +85,10 @@ function isSettingsShape(value: unknown): value is QuoteRetentionSettings {
   return (
     isQuoteRetentionMonths(candidate.retention_months) &&
     isQuoteRetentionGraceDays(candidate.grace_days) &&
+    typeof candidate.retention_paused === "boolean" &&
+    typeof candidate.pending_purge_count === "number" &&
+    Number.isSafeInteger(candidate.pending_purge_count) &&
+    candidate.pending_purge_count >= 0 &&
     isRevision(candidate.revision) &&
     isBoundedString(candidate.updated_at, 64) &&
     typeof candidate.eligible_count === "number" &&
@@ -101,6 +109,8 @@ export function isQuoteRetentionSettingsResponse(
     isSettingsShape({
       retention_months: candidate.retention_months,
       grace_days: candidate.grace_days,
+      retention_paused: candidate.retention_paused,
+      pending_purge_count: candidate.pending_purge_count,
       revision: candidate.revision,
       updated_at: candidate.updated_at,
       eligible_count: candidate.eligible_count,

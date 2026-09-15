@@ -1236,6 +1236,8 @@ export interface QuoteListResponse {
 export interface QuoteListQuery {
   readonly customer_id?: string;
   readonly q?: string;
+  /** Inclusive lower bound over the semantic quote creation timestamp. */
+  readonly created_from?: string;
 }
 
 export interface QuoteResponse {
@@ -3232,9 +3234,14 @@ interface ScopedDocumentListQuery {
 
 function parseScopedDocumentListQuery(
   params: URLSearchParams,
+  options: { readonly allowCreatedFrom?: boolean } = {},
 ): ScopedDocumentListQuery | undefined {
   const keys = [...params.keys()];
-  const allowed = new Set(["customer_id", "q"]);
+  const allowed = new Set([
+    "customer_id",
+    "q",
+    ...(options.allowCreatedFrom ? ["created_from"] : []),
+  ]);
   const counts = new Map<string, number>();
   for (const key of keys) {
     if (!allowed.has(key)) return undefined;
@@ -3250,9 +3257,25 @@ function parseScopedDocumentListQuery(
   const q = rawQ === null ? undefined : rawQ.trim();
   if (q !== undefined && q.length > 100) return undefined;
 
-  const result: { customer_id?: string; q?: string } = {};
+  const result: { customer_id?: string; q?: string; created_from?: string } = {};
   if (customerId) result.customer_id = customerId;
   if (q) result.q = q;
+  if (options.allowCreatedFrom) {
+    const rawCreatedFrom = params.get("created_from");
+    if (rawCreatedFrom !== null) {
+      const createdFrom = rawCreatedFrom.trim();
+      const parsed = Date.parse(createdFrom);
+      if (
+        createdFrom.length === 0 ||
+        createdFrom.length > 64 ||
+        !createdFrom.includes("T") ||
+        !Number.isFinite(parsed)
+      ) {
+        return undefined;
+      }
+      result.created_from = new Date(parsed).toISOString();
+    }
+  }
   return result;
 }
 
@@ -3261,7 +3284,8 @@ export function parseOrderListQuery(params: URLSearchParams): OrderListQuery | u
 }
 
 export function parseQuoteListQuery(params: URLSearchParams): QuoteListQuery | undefined {
-  return parseScopedDocumentListQuery(params);
+  const query = parseScopedDocumentListQuery(params, { allowCreatedFrom: true });
+  return query as QuoteListQuery | undefined;
 }
 
 export function parseProductListQuery(params: URLSearchParams): ProductListQuery | undefined {

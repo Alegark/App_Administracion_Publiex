@@ -37,6 +37,8 @@ describe("quote retention contract", () => {
       isQuoteRetentionSettingsResponse({
         retention_months: 12,
         grace_days: 30,
+        retention_paused: false,
+        pending_purge_count: 0,
         revision: 2,
         updated_at: "2026-09-14T00:00:00.000Z",
         eligible_count: 3,
@@ -47,8 +49,24 @@ describe("quote retention contract", () => {
     ).toBe(true);
     expect(
       isQuoteRetentionSettingsResponse({
+        retention_months: null,
+        grace_days: 30,
+        retention_paused: true,
+        pending_purge_count: 2,
+        revision: 2,
+        updated_at: "2026-09-14T00:00:00.000Z",
+        eligible_count: 2,
+        next_execution_at: "2026-09-15T00:00:00.000Z",
+        next_purge_at: "2026-09-20T00:00:00.000Z",
+        request_id: "request-2",
+      }),
+    ).toBe(true);
+    expect(
+      isQuoteRetentionSettingsResponse({
         retention_months: 12,
         grace_days: 30,
+        retention_paused: false,
+        pending_purge_count: 0,
         revision: 2,
         updated_at: "2026-09-14T00:00:00.000Z",
         eligible_count: 3,

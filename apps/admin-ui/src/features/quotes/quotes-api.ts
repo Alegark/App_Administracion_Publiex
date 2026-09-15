@@ -43,13 +43,17 @@ export class QuoteMutationError extends Error {
   }
 }
 
-export async function listQuotes(query?: {
-  customerId?: string;
-  q?: string;
-}): Promise<QuoteSummary[]> {
+export interface QuoteListFilters {
+  readonly customerId?: string;
+  readonly q?: string;
+  readonly createdFrom?: string;
+}
+
+export async function listQuotes(query?: QuoteListFilters): Promise<QuoteSummary[]> {
   const params = new URLSearchParams();
   if (query?.customerId) params.set("customer_id", query.customerId);
   if (query?.q) params.set("q", query.q);
+  if (query?.createdFrom) params.set("created_from", query.createdFrom);
   const endpoint = params.toString() ? `${QUOTES_ENDPOINT}?${params.toString()}` : QUOTES_ENDPOINT;
   const response = await fetch(endpoint, { headers: { accept: "application/json" } });
   const body = await readJson(response);

@@ -47,10 +47,12 @@ const values: SettingsValues = {
   paymentAccounts: [],
   defaultExportFolder: "",
   exportRevision: 1,
-  quoteRetentionMonths: "12",
+  quoteRetentionMonths: "3",
   quoteRetentionGraceDays: "30",
+  quoteRetentionPaused: false,
   quoteRetentionRevision: 1,
   quoteRetentionEligibleCount: 0,
+  quoteRetentionPendingPurgeCount: 0,
   quoteRetentionNextExecutionAt: "2026-09-15T00:00:00.000Z",
   quoteRetentionNextPurgeAt: null,
 };
@@ -104,7 +106,8 @@ describe("SettingsView", () => {
     expect(html).toContain("No se envían correos desde esta pantalla");
     expect(html).toContain("Retención de cotizaciones cerradas");
     expect(html).toContain("El borrado final es irreversible");
-    expect(html).toContain("Gracia antes de borrar");
+    expect(html).toContain("Avisar con");
+    expect(html).toContain("Eliminar después de");
     expect(html).toContain("Hay dos plazos");
     expect(html).toContain("Fecha efectiva más próxima");
     expect(html).toContain("Próxima ejecución");
@@ -143,6 +146,36 @@ describe("SettingsView", () => {
     const quoteCard = html.slice(html.indexOf("Secuencia de cotizaciones"));
     expect(quoteCard.match(/disabled=""/g)).toHaveLength(2);
     expect(quoteCard).toContain("Bloqueado porque ya existe un documento.");
+  });
+
+  it("explica que Nunca suspende pendientes y conserva su fecha", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          quoteRetentionMonths: "never",
+          quoteRetentionPaused: true,
+          quoteRetentionPendingPurgeCount: 2,
+          quoteRetentionNextPurgeAt: "2026-09-20T00:00:00.000Z",
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    expect(html).toContain("2 pendientes suspendidas");
+    expect(html).toContain("Suspendida; fecha conservada");
+    expect(html).toContain("no se marcan ni purgan cotizaciones");
   });
 
   it("expone estados de carga y error con una acción de reintento", () => {
@@ -347,7 +380,7 @@ describe("SettingsView", () => {
     const retentionStart = html.indexOf("Retención de cotizaciones cerradas");
     const retentionEnd = html.indexOf("<section", retentionStart + 1);
     const retention = html.slice(retentionStart, retentionEnd > 0 ? retentionEnd : undefined);
-    expect(retention).toContain('value="12"');
+    expect(retention).toContain('value="3"');
     expect(retention).not.toContain('disabled=""');
   });
 });

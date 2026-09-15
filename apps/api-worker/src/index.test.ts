@@ -936,8 +936,10 @@ describe("quote retention settings (Turso)", () => {
     const initial = await get.json();
     expect(isQuoteRetentionSettingsResponse(initial)).toBe(true);
     expect(initial).toMatchObject({
-      retention_months: 12,
+      retention_months: 3,
       grace_days: 30,
+      retention_paused: false,
+      pending_purge_count: 0,
       revision: 1,
       eligible_count: 0,
     });
@@ -1010,7 +1012,7 @@ describe("quote retention settings (Turso)", () => {
       INTERNAL_AUTH_ENABLED: "true",
     });
     expect(readable.status).toBe(200);
-    expect(await readable.json()).toMatchObject({ retention_months: 12 });
+    expect(await readable.json()).toMatchObject({ retention_months: 3 });
 
     const forbidden = await handler(
       authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
@@ -3715,6 +3717,11 @@ describe("quote routes (Turso)", () => {
     );
     expect(scopedList.status).toBe(200);
     expect(((await scopedList.json()) as { quotes: unknown[] }).quotes).toEqual([]);
+    const recentList = await handler(
+      authorizedRequest("/api/v1/quotes?created_from=2026-08-01T00%3A00%3A00.000Z", token),
+      authorizedEnv(),
+    );
+    expect(recentList.status).toBe(200);
 
     const detail = await handler(
       authorizedRequest(`/api/v1/quotes/${encodeURIComponent(id)}`, token),

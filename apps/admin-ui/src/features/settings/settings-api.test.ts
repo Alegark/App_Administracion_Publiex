@@ -124,8 +124,10 @@ const exportSettingsResponse = {
 } as const;
 
 const quoteRetentionResponse = {
-  retention_months: 12,
+  retention_months: 3,
   grace_days: 30,
+  retention_paused: false,
+  pending_purge_count: 0,
   revision: 1,
   updated_at: "2026-09-14T12:00:00.000Z",
   eligible_count: 4,

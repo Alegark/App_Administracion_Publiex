@@ -409,6 +409,13 @@ export class QuoteRepository {
     const customerId = query.customer_id?.trim();
     if (query.customer_id !== undefined && !customerId) return [];
     const searchTerm = query.q?.trim().toLowerCase();
+    const createdFrom = query.created_from?.trim();
+    if (
+      query.created_from !== undefined &&
+      (!createdFrom || createdFrom.length > 64 || !Number.isFinite(Date.parse(createdFrom)))
+    ) {
+      return [];
+    }
     const predicates: string[] = [];
     const args: unknown[] = [];
     if (customerId) {
@@ -425,6 +432,10 @@ export class QuoteRepository {
           OR lower(COALESCE(q.document_snapshot, '')) LIKE ?)`,
       );
       args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    }
+    if (createdFrom) {
+      predicates.push("q.created_at >= ?");
+      args.push(new Date(Date.parse(createdFrom)).toISOString());
     }
     const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(

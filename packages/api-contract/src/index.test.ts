@@ -305,6 +305,15 @@ describe("API contract", () => {
       customer_id: "customer-1",
       q: "#0001",
     });
+    expect(
+      parseQuoteListQuery(
+        new URLSearchParams("created_from=2026-09-01T12%3A34%3A56.000Z&q=%230001"),
+      ),
+    ).toEqual({ created_from: "2026-09-01T12:34:56.000Z", q: "#0001" });
+    expect(
+      parseOrderListQuery(new URLSearchParams("created_from=2026-09-01T00%3A00%3A00.000Z")),
+    ).toBeUndefined();
+    expect(parseQuoteListQuery(new URLSearchParams("created_from=not-a-date"))).toBeUndefined();
     expect(parseOrderListQuery(new URLSearchParams(`q=${"x".repeat(101)}`))).toBeUndefined();
     expect(parseQuoteListQuery(new URLSearchParams("q=ana&q=jorge"))).toBeUndefined();
   });

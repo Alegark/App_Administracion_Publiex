@@ -544,6 +544,32 @@ describe("QuoteRepository", () => {
     expect(await repository.list({ q: "missing" })).toEqual([]);
   });
 
+  it("filtra en Turso por created_at sin ocultar cotizaciones antiguas en memoria", async () => {
+    const { executor, repository } = await createRepository();
+    const recent = await repository.create(base, "owner", "quote-recent");
+    const older = await repository.create(
+      { ...base, customer_id: null, customer_name_snapshot: "Cliente anterior" },
+      "owner",
+      "quote-older",
+    );
+    await executor.execute("UPDATE quotes SET created_at = ? WHERE id = ?", [
+      "2026-07-20T00:00:00.000Z",
+      older.id,
+    ]);
+    await executor.execute("UPDATE quotes SET created_at = ? WHERE id = ?", [
+      "2026-08-22T00:00:00.000Z",
+      recent.id,
+    ]);
+
+    await expect(repository.list({ created_from: "2026-08-01T00:00:00.000Z" })).resolves.toEqual([
+      expect.objectContaining({ id: recent.id }),
+    ]);
+    await expect(repository.list()).resolves.toEqual([
+      expect.objectContaining({ id: recent.id }),
+      expect.objectContaining({ id: older.id }),
+    ]);
+  });
+
   it("renumera de forma transaccional, conserva historial y actualiza el replay web", async () => {
     const { executor, repository } = await createRepository();
     const created = await repository.create(base, "owner", "quote-renumber-create");

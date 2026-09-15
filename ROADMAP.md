@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-14, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local y staging, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-15, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local y staging, RET-A1 en verificación local y staging, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -64,7 +64,7 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0040` y solo contiene fixtures ficticios/sintéticos de smoke;
+  migraciones `0001`–`0042` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
   controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
@@ -106,7 +106,9 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Corte vigente:** RET-A1 — retención y purga segura de cotizaciones cerradas.
+- **Corte vigente:** RET-A2 — visibilidad reciente y retención total de cotizaciones
+  cerradas. RET-A1 queda como contrato histórico integrado y validado; RET-A2
+  fija la semántica vigente de plazo total y aviso previo.
   NUM-A1 permanece integrado y verificado en staging con la salvedad
   documentada de viewport móvil; esa evidencia no bloquea este corte de
   retención y no se reabre su alcance.
@@ -292,31 +294,39 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`. Falta
   únicamente repetir la captura visual 393×852 con un navegador que aplique el
   viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
-- [x] **RET-A1 — retención y purga segura de cotizaciones cerradas (integrado y
-   validado en staging 2026-09-14):** `0041_quote_retention.sql` permanece
-   intacta y la migración aditiva `0042_quote_retention_grace.sql` añade la
-   fecha efectiva persistida. La política owner-only ofrece `1`, `3`, `6`, `12`,
-   `24` meses o `Nunca` desde `closed_at`, más gracia independiente de `7`, `15`,
-   `30` o `60` días (default `12` meses y `30` días). Al marcar `pending_purge`
-   se fija `retention_purge_at`; los cambios posteriores conservan esa fecha
-   para pendientes y solo aplican a nuevas marcas. La purga transaccional
-   procesa lotes deterministas de hasta 50 cotizaciones cerradas sin orden,
-   conserva `quote_number_history`, ledger mínimo sin PII, agregado mensual y
-   tombstones para la limpieza R2; las cotizaciones abiertas, convertidas o
-   vinculadas a órdenes quedan fuera y una reapertura limpia la marca. Settings
-   muestra los dos plazos, el conteo, próxima ejecución, fecha efectiva y
-   advertencia irreversible; el cron existente se guarda a una ejecución diaria
-   mediante `QUOTE_RETENTION_ENABLED`. El PR #74 se integró sin squash en
-   `9d46eb3c0835eb42ead10ef164d47a29fec90496`; `0042` quedó aplicada sin drift
-   en Turso staging y el Worker staging se validó apagado y encendido con los
-   SHA `205cc3de-7f5d-4eff-bb9e-aa2fb798de7a` y
-   `4907b52c-30f9-491b-b75b-aff9943e8726`. El smoke ficticio confirmó marca,
-   preservación de `purge_at`, purga, historial, ledger, agregado, tombstone,
-   cron y restauración de settings; la revisión visual real cubrió `393×852` y
-   `1280×900` sin overflow. No se tocó producción, Vercel, DNS ni Supabase.
-   Evidencia: `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md`,
+- [x] **RET-A1 — retención y purga segura de cotizaciones cerradas (contrato
+   histórico integrado y validado en staging 2026-09-14):** `0041` y `0042`
+   permanecen intactas. La política owner-only, la marca persistida, el lote
+   transaccional de 50, historial de números, ledger mínimo, agregado mensual,
+   tombstones R2, exclusiones de estado/órdenes, reapertura, cron y flag
+   independiente quedaron verificadas. RET-A2 sustituye la semántica inicial
+   de calendario y conserva sus protecciones y evidencias. El PR #74 se integró
+   sin squash en `9d46eb3c0835eb42ead10ef164d47a29fec90496`; `0042` quedó
+   aplicada sin drift y el Worker staging se validó apagado y encendido con
+   `205cc3de-7f5d-4eff-bb9e-aa2fb798de7a` y
+   `4907b52c-30f9-491b-b75b-aff9943e8726`. Evidencia:
+   `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md`,
    `docs/verification/2026-09-14-ret-a1-closed-quote-retention-staging.md` y
    `docs/decisions/0023-closed-quote-retention.md`.
+- [ ] **RET-A2 — visibilidad y retención total de cotizaciones (corte vigente):**
+   QuotesPage filtra en Worker por `quotes.created_at` a los últimos 30 días y
+   ofrece `Mostrar anteriores` para consultar todo el histórico combinando
+   búsqueda, estado, origen web y paginación existente. La configuración
+   owner-only conserva `1`, `3`, `6`, `12`, `24` meses o `Nunca`; el valor final
+   de borrado es `closed_at + retention_months`, mientras `grace_days` solo fija
+   el aviso dentro de ese plazo con tope en `closed_at`. `retention_purge_at`
+   queda inmóvil después de marcar; `Nunca` suspende marcas y purgas y conserva
+   las fechas comunicadas para una reactivación explícita. La migración aditiva
+   `0043_quote_retention_total_period.sql` actualiza únicamente el marcador
+   inicial de `0041` y crea el índice de creación; `0041`/`0042` no se editan.
+   El gate local y el preflight remoto de `0001`–`0042` preceden a aplicar
+   `0043`; después se debe desplegar el SHA exacto en staging, validar apagado y
+   encendido del flag, configurar 3 meses/30 días y ejecutar smokes ficticios.
+   Producción, Vercel, DNS, Supabase y el repositorio público permanecen fuera
+   de alcance. Evidencia prevista:
+   `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-local.md`,
+   `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-staging.md`
+   y `docs/decisions/0023-closed-quote-retention.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y

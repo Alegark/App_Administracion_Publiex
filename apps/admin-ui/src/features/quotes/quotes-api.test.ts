@@ -150,6 +150,20 @@ describe("quotes API client", () => {
     );
   });
 
+  it("envía el límite server-side de creación junto con la búsqueda", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(response({ quotes: [], request_id: "r" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      listQuotes({ q: "0001", createdFrom: "2026-08-16T12:00:00.000Z" }),
+    ).resolves.toEqual([]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/v1/quotes?q=0001&created_from=2026-08-16T12%3A00%3A00.000Z",
+    );
+  });
+
   it("envía UUID, If-Match y JSON en mutaciones", async () => {
     const fetchMock = vi
       .fn()
