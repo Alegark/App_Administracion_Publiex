@@ -937,6 +937,7 @@ describe("quote retention settings (Turso)", () => {
     expect(isQuoteRetentionSettingsResponse(initial)).toBe(true);
     expect(initial).toMatchObject({
       retention_months: 12,
+      grace_days: 30,
       revision: 1,
       eligible_count: 0,
     });
@@ -945,18 +946,18 @@ describe("quote retention settings (Turso)", () => {
       authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retention_months: 6, revision: 1 }),
+        body: JSON.stringify({ retention_months: 6, grace_days: 15, revision: 1 }),
       }),
       authorizedEnv(),
     );
     expect(put.status).toBe(200);
-    expect(await put.json()).toMatchObject({ retention_months: 6, revision: 2 });
+    expect(await put.json()).toMatchObject({ retention_months: 6, grace_days: 15, revision: 2 });
 
     const conflict = await handler(
       authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retention_months: 3, revision: 1 }),
+        body: JSON.stringify({ retention_months: 3, grace_days: 15, revision: 1 }),
       }),
       authorizedEnv(),
     );
@@ -970,7 +971,12 @@ describe("quote retention settings (Turso)", () => {
       authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retention_months: 6, revision: 1, actor: "spoofed" }),
+        body: JSON.stringify({
+          retention_months: 6,
+          grace_days: 15,
+          revision: 1,
+          actor: "spoofed",
+        }),
       }),
       authorizedEnv(),
     );
@@ -1010,7 +1016,7 @@ describe("quote retention settings (Turso)", () => {
       authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retention_months: 6, revision: 1 }),
+        body: JSON.stringify({ retention_months: 6, grace_days: 15, revision: 1 }),
       }),
       { ...authorizedEnv(), INTERNAL_AUTH_ENABLED: "true" },
     );

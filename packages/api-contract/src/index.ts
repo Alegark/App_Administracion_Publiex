@@ -147,12 +147,15 @@ export {
 } from "./export-settings-validators";
 
 export {
+  QUOTE_RETENTION_GRACE_OPTIONS,
   QUOTE_RETENTION_MONTH_OPTIONS,
   QUOTE_RETENTION_SETTINGS_ENDPOINT,
+  isQuoteRetentionGraceDays,
   isQuoteRetentionMonths,
   isQuoteRetentionSettingsResponse,
   isUpdateQuoteRetentionSettingsRequest,
   validateQuoteRetentionSettingsRequest,
+  type QuoteRetentionGraceDays,
   type QuoteRetentionMonths,
   type QuoteRetentionSettings,
   type QuoteRetentionSettingsResponse,

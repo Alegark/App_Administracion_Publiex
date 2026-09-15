@@ -48,9 +48,11 @@ const values: SettingsValues = {
   defaultExportFolder: "",
   exportRevision: 1,
   quoteRetentionMonths: "12",
+  quoteRetentionGraceDays: "30",
   quoteRetentionRevision: 1,
   quoteRetentionEligibleCount: 0,
   quoteRetentionNextExecutionAt: "2026-09-15T00:00:00.000Z",
+  quoteRetentionNextPurgeAt: null,
 };
 const noop = () => undefined;
 
@@ -102,6 +104,9 @@ describe("SettingsView", () => {
     expect(html).toContain("No se envían correos desde esta pantalla");
     expect(html).toContain("Retención de cotizaciones cerradas");
     expect(html).toContain("El borrado final es irreversible");
+    expect(html).toContain("Gracia antes de borrar");
+    expect(html).toContain("Hay dos plazos");
+    expect(html).toContain("Fecha efectiva más próxima");
     expect(html).toContain("Próxima ejecución");
     expect(html).toContain("Guardar cambios");
     expect(html).not.toContain("Servidor LAN");
@@ -334,6 +339,7 @@ describe("SettingsView", () => {
         onPaymentMethodActiveChange={noop}
         onExportFolderChange={noop}
         onQuoteRetentionChange={noop}
+        onQuoteRetentionGraceChange={noop}
         onRetry={noop}
         onSave={noop}
       />,

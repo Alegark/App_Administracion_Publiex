@@ -792,11 +792,15 @@ abiertas, convertidas o vinculadas a un pedido.
 
 La política es exclusiva del propietario y ofrece `1`, `3`, `6`, `12`, `24`
 meses o `Nunca`; el valor inicial recomendado es `12` meses. El plazo se
-calcula en UTC desde `closed_at`. Al vencer, un proceso diario marca la
-cotización como pendiente de purga y conserva una gracia visible de siete días.
-Después de la gracia, un lote transaccional de hasta 50 cotizaciones elimina
-la fila y sus dependencias comerciales. Reabrir una cotización antes de la
-purga la excluye y restaura el estado activo de retención.
+calcula en UTC desde `closed_at`. La gracia es una segunda configuración
+independiente con opciones `7`, `15`, `30` o `60` días; su valor inicial
+recomendado es `30` días. Al vencer el plazo comercial, un proceso diario marca
+la cotización como pendiente de purga y persiste `retention_purge_at` sumando la
+gracia vigente en ese momento. Después de esa fecha, un lote transaccional de
+hasta 50 cotizaciones elimina la fila y sus dependencias comerciales. Cambiar
+la gracia conserva la fecha ya fijada de las cotizaciones pendientes y solo se
+aplica a nuevas marcas. Reabrir una cotización antes de la purga la excluye,
+limpia la fecha efectiva y restaura el estado activo de retención.
 
 El proceso usa el cron existente con una guarda de una ejecución por día UTC y
 un flag independiente para detener nuevas marcas y purgas. Conserva para

@@ -530,7 +530,7 @@ export class QuoteRepository {
   ): Promise<Quote> {
     return this.transition(id, expectedRevision, "closed", actor, requestId, (transaction, now) =>
       transaction.execute(
-        "UPDATE quotes SET status = 'closed', closed_at = ?, close_reason = ?, retention_state = 'active', retention_marked_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'open'",
+        "UPDATE quotes SET status = 'closed', closed_at = ?, close_reason = ?, retention_state = 'active', retention_marked_at = NULL, retention_purge_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'open'",
         [now, nullableText(reason), actor, now, id, expectedRevision],
       ),
     );
@@ -544,7 +544,7 @@ export class QuoteRepository {
   ): Promise<Quote> {
     return this.transition(id, expectedRevision, "open", actor, requestId, (transaction, now) =>
       transaction.execute(
-        "UPDATE quotes SET status = 'open', closed_at = NULL, close_reason = NULL, retention_state = 'active', retention_marked_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'closed'",
+        "UPDATE quotes SET status = 'open', closed_at = NULL, close_reason = NULL, retention_state = 'active', retention_marked_at = NULL, retention_purge_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'closed'",
         [actor, now, id, expectedRevision],
       ),
     );
