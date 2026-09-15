@@ -16,11 +16,19 @@ verificados solo se respaldaban cuando el dueño lo solicitaba manualmente.
 
 - `main` será la fuente integrada y verificada del repositorio administrativo.
   No equivale a producción ni activa un despliegue por sí sola.
-- Cada plan o corte aprobado usa una rama corta creada desde `main` con el
-  formato `codex/<id-del-corte>-<slug>`.
+- La regla original de ramas usó el formato `codex/<id-del-corte>-<slug>`.
+  Desde 2026-09-15, por indicación del dueño, cada corte nuevo usa una rama
+  corta creada desde `main` con un nombre descriptivo y un prefijo neutral,
+  como `fix/...`, `feat/...` o `docs/...`; no se usa `codex/` en ramas nuevas.
 - La definición de terminado incluye: revisión del diff, ausencia de secretos y
   artefactos, documentación/evidencia necesaria, `pnpm check`, verificación de
   navegador cuando exista UI, commit convencional, push y pull request.
+- El cierre Git se realiza desde la terminal integrada de la app de Codex con
+  `git` y GitHub CLI (`gh`), sin abrir el navegador para redactar, crear o
+  actualizar el PR. Antes de esas operaciones se comprueba `gh auth status`; si
+  falta autenticación, se pide al dueño completar `gh auth login` y luego se
+  continúa por CLI. El navegador solo se usa para ese login si GitHub lo exige
+  o para la revisión visual de una UI.
 - Existe autorización permanente del dueño para que Luna complete commit, push,
   creación/actualización del PR, integración sin squash y eliminación de la
   rama cuando el PR corresponde exactamente al plan aprobado, no tiene
