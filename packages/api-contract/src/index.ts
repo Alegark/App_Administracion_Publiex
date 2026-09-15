@@ -147,6 +147,19 @@ export {
 } from "./export-settings-validators";
 
 export {
+  QUOTE_RETENTION_MONTH_OPTIONS,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
+  isQuoteRetentionMonths,
+  isQuoteRetentionSettingsResponse,
+  isUpdateQuoteRetentionSettingsRequest,
+  validateQuoteRetentionSettingsRequest,
+  type QuoteRetentionMonths,
+  type QuoteRetentionSettings,
+  type QuoteRetentionSettingsResponse,
+  type UpdateQuoteRetentionSettingsRequest,
+} from "./quote-retention-validators";
+
+export {
   WEBSITE_ENDPOINT,
   WEBSITE_RATE_ENDPOINT,
   WEBSITE_PUBLICATION_ENDPOINT,

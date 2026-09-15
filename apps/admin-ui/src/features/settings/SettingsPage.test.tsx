@@ -47,6 +47,10 @@ const values: SettingsValues = {
   paymentAccounts: [],
   defaultExportFolder: "",
   exportRevision: 1,
+  quoteRetentionMonths: "12",
+  quoteRetentionRevision: 1,
+  quoteRetentionEligibleCount: 0,
+  quoteRetentionNextExecutionAt: "2026-09-15T00:00:00.000Z",
 };
 const noop = () => undefined;
 
@@ -96,6 +100,9 @@ describe("SettingsView", () => {
     expect(html).toContain("Acceso y sesión");
     expect(html).toContain("/auth/logout");
     expect(html).toContain("No se envían correos desde esta pantalla");
+    expect(html).toContain("Retención de cotizaciones cerradas");
+    expect(html).toContain("El borrado final es irreversible");
+    expect(html).toContain("Próxima ejecución");
     expect(html).toContain("Guardar cambios");
     expect(html).not.toContain("Servidor LAN");
     expect(html).not.toContain("Sincronización web");
@@ -305,6 +312,37 @@ describe("SettingsView", () => {
     expect(html).toContain("Cambiar contraseña");
     expect(html).toContain("enlace de un solo uso");
     expect(html).toContain("Esta aplicación no guarda contraseñas ni tokens");
+  });
+
+  it("permite editar la retención solo en una sesión owner/admin", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={values}
+        saving={false}
+        session={{
+          status: "authorized",
+          user: { display_name: "owner", roles: ["owner_admin"], permissions: ["admin.access"] },
+        }}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onQuoteRetentionChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    const retentionStart = html.indexOf("Retención de cotizaciones cerradas");
+    const retentionEnd = html.indexOf("<section", retentionStart + 1);
+    const retention = html.slice(retentionStart, retentionEnd > 0 ? retentionEnd : undefined);
+    expect(retention).toContain('value="12"');
+    expect(retention).not.toContain('disabled=""');
   });
 });
 

@@ -106,11 +106,10 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Corte vigente:** NUM-A1 — numeración configurable y renumeración segura de
-  cotizaciones. El estado integrado anterior permanece intacto; este corte
-  tiene código integrado y staging verificado con la salvedad documentada de
-  viewport móvil. No iniciar otro corte de producto hasta cerrar esa evidencia
-  responsive pendiente.
+- **Corte vigente:** RET-A1 — retención y purga segura de cotizaciones cerradas.
+  NUM-A1 permanece integrado y verificado en staging con la salvedad
+  documentada de viewport móvil; esa evidencia no bloquea este corte de
+  retención y no se reabre su alcance.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -293,6 +292,20 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`. Falta
   únicamente repetir la captura visual 393×852 con un navegador que aplique el
   viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
+- [ ] **RET-A1 — retención y purga segura de cotizaciones cerradas (código local
+  verificado 2026-09-14):** la migración `0041_quote_retention.sql` añade una
+  política owner-only de `1`, `3`, `6`, `12`, `24` meses o `Nunca`, cálculo UTC
+  desde `closed_at`, marca `pending_purge`, gracia visible de siete días y
+  purga transaccional determinista de hasta 50 cotizaciones cerradas sin orden.
+  Conserva `quote_number_history`, ledger mínimo sin PII, agregado mensual y
+  tombstones para la limpieza R2; las cotizaciones abiertas, convertidas o
+  vinculadas a órdenes quedan fuera y una reapertura limpia la marca. Settings
+  muestra conteo, próxima ejecución y advertencia irreversible; el cron
+  existente se guarda a una ejecución diaria mediante `QUOTE_RETENTION_ENABLED`.
+  Contrato, Worker, UI, pruebas focales y typechecks locales pasan. Staging y
+  el cierre Git quedan pendientes de sus gates correspondientes. Evidencia:
+  `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md` y ADR
+  `docs/decisions/0023-closed-quote-retention.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y

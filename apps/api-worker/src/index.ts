@@ -7,6 +7,7 @@ import {
   REMINDER_SETTINGS_ENDPOINT,
   PAYMENT_METHOD_SETTINGS_ENDPOINT,
   EXPORT_SETTINGS_ENDPOINT,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
   DASHBOARD_ENDPOINT,
   CATEGORIES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
@@ -33,6 +34,8 @@ import {
   validatePaymentMethodSettingsRequest,
   isUpdateExportSettingsRequest,
   validateExportSettingsRequest,
+  isUpdateQuoteRetentionSettingsRequest,
+  validateQuoteRetentionSettingsRequest,
   isCreateCategoryRequest,
   isCreateCustomerNoteRequest,
   isCreateCustomerRequest,
@@ -207,8 +210,14 @@ import {
 } from "./payment-method-settings-repository";
 import { WebsiteRepository, WebsiteValidationError } from "./website-repository";
 import {
+  QuoteRetentionRepository,
+  QuoteRetentionValidationError,
+  QUOTE_RETENTION_SYSTEM_ACTOR,
+} from "./quote-retention-repository";
+import {
   ADMIN_ACCESS_PERMISSION,
   hasInternalPermission,
+  OWNER_ADMIN_ROLE,
   resolveInternalAuthorization,
 } from "./internal-auth";
 import type { InternalAuthorizationContext } from "./internal-auth";
@@ -588,6 +597,8 @@ export interface WorkerEnv {
   readonly MEDIA_BUCKET?: MediaObjectStore & MediaObjectReader;
   readonly MEDIA_BUCKET_SCOPE?: string;
   readonly EMAIL_DELIVERY_ENABLED?: string;
+  /** Enables the daily closed-quote retention mark/purge job. */
+  readonly QUOTE_RETENTION_ENABLED?: string;
   readonly GMAIL_OAUTH_CLIENT_ID?: string;
   readonly GMAIL_OAUTH_CLIENT_SECRET?: string;
   readonly GMAIL_OAUTH_REFRESH_TOKEN?: string;
@@ -2176,6 +2187,111 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           return errorResponse(
             "SERVICE_UNAVAILABLE",
             "No se pudo guardar el control de publicación.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      return errorResponse(
+        "METHOD_NOT_ALLOWED",
+        "Metodo no permitido para esta ruta.",
+        requestId,
+        405,
+      );
+    }
+
+    if (url.pathname === QUOTE_RETENTION_SETTINGS_ENDPOINT) {
+      const identity = await verifyConfiguredRequest();
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+
+      // Access-only deployments without the internal directory already treat
+      // the authenticated user as the owner/admin. Once the directory is
+      // enabled, only the owner-admin role may change this destructive policy.
+      const canManageRetention =
+        env.AUTH0_ENABLED === "true" ||
+        env.INTERNAL_AUTH_ENABLED !== "true" ||
+        internalAuthorization?.roles.includes(OWNER_ADMIN_ROLE) === true;
+
+      const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+      if (invalidQuery) return invalidQuery;
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+      const clock: TursoClock = deps.turso?.clock ?? {
+        nowIso: () => new Date().toISOString(),
+        uuid: () => crypto.randomUUID(),
+      };
+      const repository = new QuoteRetentionRepository(executor, clock);
+
+      if (request.method === "GET") {
+        try {
+          const value = await repository.get(requestId);
+          return json(value);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer la configuración de retención.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (request.method === "PUT") {
+        if (!canManageRetention) {
+          return errorResponse(
+            "FORBIDDEN",
+            "Solo el propietario puede cambiar la retención de cotizaciones.",
+            requestId,
+            403,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        const validationMessage = validateQuoteRetentionSettingsRequest(body);
+        if (!isUpdateQuoteRetentionSettingsRequest(body) || validationMessage) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            validationMessage ?? "La configuración de retención no es válida.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const value = await repository.put(
+            body.retention_months,
+            body.revision,
+            identity.subject,
+            requestId,
+          );
+          return json(value);
+        } catch (error) {
+          if (error instanceof QuoteRetentionValidationError) {
+            return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+          }
+          if (error instanceof RevisionConflictError) {
+            return errorResponse(
+              "REVISION_CONFLICT",
+              "La configuración de retención cambió antes de guardar.",
+              requestId,
+              409,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo guardar la configuración de retención.",
             requestId,
             503,
           );
@@ -6583,6 +6699,56 @@ export async function runScheduledDocumentFileReconciliation(
   }
 }
 
+export interface ScheduledQuoteRetentionOverrides {
+  readonly executor?: TursoExecutor;
+  readonly clock?: TursoClock;
+  readonly enabled?: boolean;
+}
+
+export async function runScheduledQuoteRetention(
+  env: WorkerEnv,
+  overrides: ScheduledQuoteRetentionOverrides = {},
+): Promise<void> {
+  const enabled = overrides.enabled ?? env.QUOTE_RETENTION_ENABLED?.trim().toLowerCase() === "true";
+  if (!enabled) {
+    console.log(JSON.stringify({ event: "quote_retention_skipped", reason: "disabled" }));
+    return;
+  }
+
+  const executor =
+    overrides.executor ??
+    (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN
+      ? createTursoExecutor(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : undefined);
+  if (!executor) {
+    console.warn(
+      JSON.stringify({ event: "quote_retention_skipped", reason: "binding_unavailable" }),
+    );
+    return;
+  }
+
+  const clock: TursoClock = overrides.clock ?? {
+    nowIso: () => new Date().toISOString(),
+    uuid: () => crypto.randomUUID(),
+  };
+  try {
+    const summary = await new QuoteRetentionRepository(executor, clock).runDaily(
+      QUOTE_RETENTION_SYSTEM_ACTOR,
+      `cron:${clock.uuid()}`,
+    );
+    console.log(JSON.stringify({ event: "quote_retention", ...summary }));
+  } catch (error) {
+    // A failed transaction rolls back the daily guard. The next cron tick can
+    // safely retry without leaving a partially marked or purged quote.
+    console.error(
+      JSON.stringify({
+        event: "quote_retention_failed",
+        reason: error instanceof Error ? error.name : "unknown",
+      }),
+    );
+  }
+}
+
 export {
   createPublicQuoteIntake,
   isPublicQuoteIntakeError,
@@ -6600,6 +6766,7 @@ export default {
         runScheduledMediaReconciliation(env),
         runScheduledDocumentFileReconciliation(env),
         runScheduledEmailDispatch(env),
+        runScheduledQuoteRetention(env),
       ]),
     );
   },

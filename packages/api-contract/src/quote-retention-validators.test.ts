@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  isQuoteRetentionMonths,
+  isQuoteRetentionSettingsResponse,
+  isUpdateQuoteRetentionSettingsRequest,
+  validateQuoteRetentionSettingsRequest,
+} from "./quote-retention-validators";
+
+describe("quote retention contract", () => {
+  it("accepts the documented month options and Never", () => {
+    expect([null, 1, 3, 6, 12, 24].every(isQuoteRetentionMonths)).toBe(true);
+    expect(isQuoteRetentionMonths(2)).toBe(false);
+    expect(isQuoteRetentionMonths("12")).toBe(false);
+  });
+
+  it("keeps request and response allowlists exact", () => {
+    expect(isUpdateQuoteRetentionSettingsRequest({ retention_months: 12, revision: 1 })).toBe(true);
+    expect(
+      isUpdateQuoteRetentionSettingsRequest({ retention_months: 12, revision: 1, extra: true }),
+    ).toBe(false);
+    expect(
+      isQuoteRetentionSettingsResponse({
+        retention_months: 12,
+        revision: 2,
+        updated_at: "2026-09-14T00:00:00.000Z",
+        eligible_count: 3,
+        next_execution_at: "2026-09-15T00:00:00.000Z",
+        request_id: "request-1",
+      }),
+    ).toBe(true);
+    expect(
+      isQuoteRetentionSettingsResponse({
+        retention_months: 12,
+        revision: 2,
+        updated_at: "2026-09-14T00:00:00.000Z",
+        eligible_count: 3,
+        next_execution_at: "2026-09-15T00:00:00.000Z",
+        request_id: "request-1",
+        actor: "owner@example.test",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns a client-safe validation message", () => {
+    expect(validateQuoteRetentionSettingsRequest({ retention_months: 2, revision: 1 })).toMatch(
+      /retención/i,
+    );
+    expect(validateQuoteRetentionSettingsRequest({ retention_months: null, revision: 1 })).toBe(
+      undefined,
+    );
+  });
+});
