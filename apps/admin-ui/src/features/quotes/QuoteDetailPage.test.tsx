@@ -15,6 +15,7 @@ import { convertQuoteToOrder } from "../orders/orders-api";
 vi.mock("./quotes-api", () => ({
   closeQuote: vi.fn(),
   getQuote: vi.fn(),
+  renumberQuote: vi.fn(),
   reopenQuote: vi.fn(),
   QuoteMutationError: class QuoteMutationError extends Error {
     readonly code = "REVISION_CONFLICT";
@@ -282,6 +283,69 @@ describe("QuoteCloseDialog", () => {
       await Promise.resolve();
     });
     expect(vi.mocked(convertQuoteToOrder)).toHaveBeenCalledWith("quote-1");
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("mantiene Cambiar número dentro del detalle", async () => {
+    vi.mocked(getQuote).mockResolvedValue(quoteFixture);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    const renumber = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Cambiar número"),
+    ) as HTMLButtonElement;
+    expect(renumber).toBeTruthy();
+    await act(async () => renumber.click());
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.textContent).toContain("Cambiar número");
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("muestra la revisión pendiente dentro del detalle de una cotización web sin cliente", async () => {
+    vi.mocked(getQuote).mockResolvedValue({
+      ...quoteFixture,
+      source: "web",
+      customer_name_snapshot: null,
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <QuoteDetailPage
+            quoteId="quote-1"
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("Pendiente de revisión");
+    expect(container.textContent).toContain("Origen: Web");
 
     await act(async () => root.unmount());
     container.remove();

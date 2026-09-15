@@ -8,7 +8,7 @@ import { closeQuote, getQuote, QuoteMutationError, renumberQuote, reopenQuote } 
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { QuotePreview } from "./QuotePreview";
 import { QuoteNumberDialog } from "./QuoteNumberDialog";
-import { formatMinor, formatPriceMinor } from "./quote-state";
+import { formatMinor, formatPriceMinor, isWebPendingReview } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
 
@@ -276,6 +276,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         </Button>
         <div className="quote-detail__badges">
           <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+          {isWebPendingReview(quote) ? <Badge tone="info">Pendiente de revisión</Badge> : null}
           <span className="page__muted">Origen: {sourceLabel(quote.source)}</span>
           <span className="page__muted">Rev. {quote.revision}</span>
         </div>
