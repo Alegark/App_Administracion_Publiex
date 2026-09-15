@@ -14,16 +14,23 @@ política explícita y reversible a nivel de proceso.
 
 ## Decisión
 
-- Solo el propietario modifica la política. Sus opciones son `1`, `3`, `6`,
-  `12`, `24` meses o `Nunca`; el valor inicial es `12` meses. El plazo se
-  calcula en UTC desde `quotes.closed_at` con ajuste calendario para fin de mes.
-- `quote_retention_settings` conserva la política, revisión y guarda diaria.
-  `quotes.retention_state` y `retention_marked_at` representan la fase de
-  gracia sin agregar un estado comercial nuevo.
+- Solo el propietario modifica la política. Sus opciones de retención son `1`,
+  `3`, `6`, `12`, `24` meses o `Nunca`; el valor inicial es `12` meses. La
+  gracia es independiente y ofrece `7`, `15`, `30` o `60` días; el valor
+  inicial es `30` días. El plazo comercial se calcula en UTC desde
+  `quotes.closed_at` con ajuste calendario para fin de mes.
+- `quote_retention_settings` conserva ambas políticas, revisión y guarda diaria.
+  `quotes.retention_state`, `retention_marked_at` y `retention_purge_at`
+  representan la fase de gracia sin agregar un estado comercial nuevo. La
+  migración aditiva `0042_quote_retention_grace.sql` añade la configuración y
+  fija para los pendientes históricos la fecha que correspondía a la gracia
+  original de siete días.
 - El cron existente `*/5 * * * *` ejecuta el trabajo como máximo una vez por
   día UTC. Primero marca como `pending_purge` las cotizaciones `closed` cuyo
-  plazo venció. La marca empieza una gracia exacta de siete días; después se
-  purgan lotes deterministas de hasta 50 filas.
+  plazo venció. La marca fija `retention_purge_at` sumando la gracia vigente al
+  instante de marcar; después de esa fecha se purgan lotes deterministas de
+  hasta 50 filas. Cambios posteriores de gracia solo afectan nuevas marcas y
+  no mueven fechas ya advertidas.
 - Cada purga ocurre dentro de la transacción Turso: vuelve a comprobar estado,
   ausencia de `orders.source_quote_id`, registra el número en el ledger,
   actualiza el agregado mensual, crea la auditoría mínima, deja los
@@ -56,8 +63,9 @@ concurrentes sean idempotentes. El proceso no auto-cierra cotizaciones, no
 procesa `open`/`converted`, no toca órdenes ni recibos y nunca purga datos de
 producción desde el corte de staging.
 
-La UI muestra el conteo de candidatas y la próxima ejecución, advierte que el
-borrado final es irreversible y explica la ventana de gracia de siete días.
+La UI muestra el conteo de candidatas, la próxima ejecución y la fecha efectiva
+más próxima, advierte que el borrado final es irreversible y explica que los
+meses desde `closed_at` y la gracia son dos plazos distintos.
 
 ## Consecuencias
 

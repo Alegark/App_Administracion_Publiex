@@ -2272,6 +2272,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         try {
           const value = await repository.put(
             body.retention_months,
+            body.grace_days,
             body.revision,
             identity.subject,
             requestId,

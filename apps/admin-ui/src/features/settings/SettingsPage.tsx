@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Input, Select, Switch, Textarea } from "@publiex/ui";
-import { QUOTE_RETENTION_MONTH_OPTIONS } from "@publiex/api-contract";
+import {
+  QUOTE_RETENTION_GRACE_OPTIONS,
+  QUOTE_RETENTION_MONTH_OPTIONS,
+} from "@publiex/api-contract";
 import type {
   CompanyProfileResponse,
   DocumentSettingsResponse,
@@ -9,6 +12,7 @@ import type {
   ExportSettingsResponse,
   PaymentCurrency,
   PaymentMethodSettingsResponse,
+  QuoteRetentionGraceDays,
   QuoteRetentionMonths,
   QuoteRetentionSettingsResponse,
   ReminderSettingsResponse,
@@ -86,9 +90,11 @@ export type SettingsValues = {
   readonly defaultExportFolder: string;
   readonly exportRevision: number;
   readonly quoteRetentionMonths: string;
+  readonly quoteRetentionGraceDays: string;
   readonly quoteRetentionRevision: number;
   readonly quoteRetentionEligibleCount: number;
   readonly quoteRetentionNextExecutionAt: string;
+  readonly quoteRetentionNextPurgeAt: string | null;
 };
 
 export type SettingsPaymentMethodForm = {
@@ -170,6 +176,7 @@ export interface SettingsViewProps {
   readonly onRemovePaymentMethod?: (code: string) => void;
   readonly onExportFolderChange: (value: string) => void;
   readonly onQuoteRetentionChange?: (value: string) => void;
+  readonly onQuoteRetentionGraceChange?: (value: string) => void;
   readonly session?: SettingsSession;
   readonly passwordChangeStatus?: PasswordChangeStatus;
   readonly onRequestPasswordChange?: () => void;
@@ -207,10 +214,27 @@ function retentionMonthsValue(value: string): QuoteRetentionMonths | undefined {
     : undefined;
 }
 
+function retentionGraceValue(days: QuoteRetentionGraceDays): string {
+  return String(days);
+}
+
+function retentionGraceDaysValue(value: string): QuoteRetentionGraceDays | undefined {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) &&
+    (QUOTE_RETENTION_GRACE_OPTIONS as readonly number[]).includes(parsed)
+    ? (parsed as QuoteRetentionGraceDays)
+    : undefined;
+}
+
 function retentionExecutionLabel(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
   return date.toISOString().replace("T", " ").replace(".000Z", " UTC");
+}
+
+function retentionPurgeLabel(value: string | null): string {
+  if (!value) return "Se fija al marcar una cotización elegible";
+  return retentionExecutionLabel(value);
 }
 
 export function SettingsView({
@@ -232,6 +256,7 @@ export function SettingsView({
   onRemovePaymentMethod = () => undefined,
   onExportFolderChange,
   onQuoteRetentionChange = () => undefined,
+  onQuoteRetentionGraceChange = () => undefined,
   session,
   passwordChangeStatus = "idle",
   onRequestPasswordChange,
@@ -243,6 +268,10 @@ export function SettingsView({
     retentionMonthsValue(values.quoteRetentionMonths) === undefined
       ? "12"
       : values.quoteRetentionMonths;
+  const retentionGraceSelection =
+    retentionGraceDaysValue(values.quoteRetentionGraceDays) === undefined
+      ? "30"
+      : values.quoteRetentionGraceDays;
 
   return (
     <div className="page settings-page">
@@ -529,19 +558,37 @@ export function SettingsView({
                 ))}
                 <option value="never">Nunca</option>
               </Select>
+              <Select
+                label="Gracia antes de borrar"
+                value={retentionGraceSelection}
+                disabled={!canManageRetention || saving}
+                hint="Se fija al marcar cada cotización elegible."
+                onChange={(event) => onQuoteRetentionGraceChange(event.target.value)}
+              >
+                {QUOTE_RETENTION_GRACE_OPTIONS.map((days) => (
+                  <option value={String(days)} key={days}>
+                    {days} días
+                  </option>
+                ))}
+              </Select>
               <div className="settings-retention-summary" role="status">
                 <strong>{values.quoteRetentionEligibleCount} cotizaciones cumplen el plazo</strong>
                 <span>
                   Próxima ejecución: {retentionExecutionLabel(values.quoteRetentionNextExecutionAt)}
+                </span>
+                <span>
+                  Fecha efectiva más próxima:{" "}
+                  {retentionPurgeLabel(values.quoteRetentionNextPurgeAt)}
                 </span>
               </div>
             </div>
             <p className="settings-note settings-note--inline" role="note">
               <strong>El borrado final es irreversible</strong>
               <span>
-                Al cumplir el plazo, la cotización queda pendiente de purga y se muestra durante 7
-                días antes del borrado. Solo se procesan cotizaciones cerradas sin pedido vinculado;
-                reabrirla antes de la purga la excluye.
+                Hay dos plazos: los meses se cuentan desde closed_at; al vencer, la cotización queda
+                pendiente y fija su fecha efectiva sumando la gracia vigente. Cambiar la gracia solo
+                afecta nuevas marcas; las pendientes conservan su fecha. Solo se procesan
+                cotizaciones cerradas sin pedido vinculado; reabrirla antes de la purga la excluye.
               </span>
             </p>
           </section>
@@ -838,9 +885,11 @@ function defaultValues(): SettingsValues {
     defaultExportFolder: "",
     exportRevision: 1,
     quoteRetentionMonths: "12",
+    quoteRetentionGraceDays: "30",
     quoteRetentionRevision: 1,
     quoteRetentionEligibleCount: 0,
     quoteRetentionNextExecutionAt: new Date().toISOString(),
+    quoteRetentionNextPurgeAt: null,
   };
 }
 
@@ -989,12 +1038,21 @@ function toExportSettingsRequest(values: SettingsValues): UpdateExportSettingsRe
   };
 }
 
-function toQuoteRetentionRequest(
-  values: SettingsValues,
-): { retention_months: QuoteRetentionMonths; revision: number } | undefined {
+function toQuoteRetentionRequest(values: SettingsValues):
+  | {
+      retention_months: QuoteRetentionMonths;
+      grace_days: QuoteRetentionGraceDays;
+      revision: number;
+    }
+  | undefined {
   const retentionMonths = retentionMonthsValue(values.quoteRetentionMonths);
-  if (retentionMonths === undefined) return undefined;
-  return { retention_months: retentionMonths, revision: values.quoteRetentionRevision };
+  const graceDays = retentionGraceDaysValue(values.quoteRetentionGraceDays);
+  if (retentionMonths === undefined || graceDays === undefined) return undefined;
+  return {
+    retention_months: retentionMonths,
+    grace_days: graceDays,
+    revision: values.quoteRetentionRevision,
+  };
 }
 
 function valuesFromResponses(
@@ -1059,9 +1117,11 @@ function valuesFromResponses(
     defaultExportFolder: exports.default_folder,
     exportRevision: exports.revision,
     quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+    quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
     quoteRetentionRevision: quoteRetention.revision,
     quoteRetentionEligibleCount: quoteRetention.eligible_count,
     quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
+    quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
   };
 }
 
@@ -1163,7 +1223,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     const canManageRetention = canManageQuoteRetention(session);
     const quoteRetentionRequest = canManageRetention ? toQuoteRetentionRequest(values) : undefined;
     if (canManageRetention && !quoteRetentionRequest) {
-      setError("Selecciona un periodo válido para la retención de cotizaciones.");
+      setError("Selecciona un periodo y una gracia válidos para la retención de cotizaciones.");
       setFeedback(undefined);
       return;
     }
@@ -1266,9 +1326,11 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
         ...(quoteRetention
           ? {
               quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+              quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
               quoteRetentionRevision: quoteRetention.revision,
               quoteRetentionEligibleCount: quoteRetention.eligible_count,
               quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
+              quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
             }
           : {}),
       }));
@@ -1365,6 +1427,9 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       }
       onQuoteRetentionChange={(quoteRetentionMonths) =>
         setValues((current) => ({ ...current, quoteRetentionMonths }))
+      }
+      onQuoteRetentionGraceChange={(quoteRetentionGraceDays) =>
+        setValues((current) => ({ ...current, quoteRetentionGraceDays }))
       }
       session={session}
       passwordChangeStatus={passwordChangeStatus}

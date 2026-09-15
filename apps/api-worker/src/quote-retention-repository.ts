@@ -1,5 +1,7 @@
 import {
+  isQuoteRetentionGraceDays,
   isQuoteRetentionMonths,
+  type QuoteRetentionGraceDays,
   type QuoteRetentionMonths,
   type QuoteRetentionSettingsResponse,
 } from "@publiex/api-contract";
@@ -8,7 +10,7 @@ import { inTransaction, RevisionConflictError, TursoUnavailableError } from "./t
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
 
 export const QUOTE_RETENTION_DEFAULT_MONTHS = 12 as const;
-export const QUOTE_RETENTION_GRACE_DAYS = 7 as const;
+export const QUOTE_RETENTION_DEFAULT_GRACE_DAYS = 30 as const;
 export const QUOTE_RETENTION_BATCH_SIZE = 50 as const;
 export const QUOTE_RETENTION_SYSTEM_ACTOR = "system:quote-retention" as const;
 
@@ -28,6 +30,7 @@ export interface QuoteRetentionRunSummary {
 
 interface StoredQuoteRetentionSettings {
   readonly retention_months: QuoteRetentionMonths;
+  readonly grace_days: QuoteRetentionGraceDays;
   readonly revision: number;
   readonly updated_at: string;
   readonly updated_by: string;
@@ -65,6 +68,12 @@ function minimizedActor(value: string | null): string | null {
 function asMonths(value: unknown): QuoteRetentionMonths {
   const normalized = value === null || value === undefined ? null : Number(value);
   if (!isQuoteRetentionMonths(normalized)) throw new TursoUnavailableError();
+  return normalized;
+}
+
+function asGraceDays(value: unknown): QuoteRetentionGraceDays {
+  const normalized = Number(value);
+  if (!isQuoteRetentionGraceDays(normalized)) throw new TursoUnavailableError();
   return normalized;
 }
 
@@ -110,8 +119,14 @@ export function addCalendarMonthsUtc(iso: string, months: number): string {
   ).toISOString();
 }
 
-export function addRetentionGraceUtc(iso: string): string {
-  return new Date(timestamp(iso) + QUOTE_RETENTION_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+export function addRetentionGraceUtc(
+  iso: string,
+  graceDays: QuoteRetentionGraceDays = QUOTE_RETENTION_DEFAULT_GRACE_DAYS,
+): string {
+  if (!isQuoteRetentionGraceDays(graceDays)) {
+    throw new QuoteRetentionValidationError("La gracia no es válida.");
+  }
+  return new Date(timestamp(iso) + graceDays * 24 * 60 * 60 * 1000).toISOString();
 }
 
 export function retentionDueAt(
@@ -122,8 +137,8 @@ export function retentionDueAt(
   return months !== null && timestamp(addCalendarMonthsUtc(closedAt, months)) <= timestamp(now);
 }
 
-export function retentionGraceElapsedAt(markedAt: string, now: string): boolean {
-  return timestamp(addRetentionGraceUtc(markedAt)) <= timestamp(now);
+export function retentionGraceElapsedAt(purgeAt: string, now: string): boolean {
+  return timestamp(purgeAt) <= timestamp(now);
 }
 
 function nextUtcDayStart(iso: string): string {
@@ -166,12 +181,16 @@ export class QuoteRetentionRepository {
 
   async put(
     retentionMonths: QuoteRetentionMonths,
+    graceDays: QuoteRetentionGraceDays,
     expectedRevision: number,
     actor: string,
     requestId: string,
   ): Promise<QuoteRetentionSettingsResponse> {
     if (!isQuoteRetentionMonths(retentionMonths)) {
       throw new QuoteRetentionValidationError();
+    }
+    if (!isQuoteRetentionGraceDays(graceDays)) {
+      throw new QuoteRetentionValidationError("La gracia no es válida.");
     }
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
       throw new QuoteRetentionValidationError("La revisión no es válida.");
@@ -186,9 +205,10 @@ export class QuoteRetentionRepository {
       if (current.revision !== expectedRevision) throw new RevisionConflictError();
       const result = await transaction.execute(
         `UPDATE quote_retention_settings
-            SET retention_months = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+            SET retention_months = ?, grace_days = ?, revision = revision + 1,
+                updated_at = ?, updated_by = ?
           WHERE id = 'default' AND revision = ?`,
-        [retentionMonths, now, normalizedActor, expectedRevision],
+        [retentionMonths, graceDays, now, normalizedActor, expectedRevision],
       );
       if (result.rowsAffected !== 1) throw new RevisionConflictError();
       await transaction.execute(
@@ -200,7 +220,7 @@ export class QuoteRetentionRepository {
           normalizedActor,
           now,
           normalizedRequestId,
-          JSON.stringify({ retention_months: retentionMonths }),
+          JSON.stringify({ retention_months: retentionMonths, grace_days: graceDays }),
         ],
       );
       return this.toResponse(await this.readView(transaction, now), normalizedRequestId);
@@ -244,6 +264,7 @@ export class QuoteRetentionRepository {
       const markedCount = await this.markEligible(
         transaction,
         settings.retention_months,
+        settings.grace_days,
         now,
         normalizedActor,
         requestId,
@@ -260,7 +281,7 @@ export class QuoteRetentionRepository {
 
   private async readSettings(executor: TursoExecutor): Promise<StoredQuoteRetentionSettings> {
     const result = await executor.execute(
-      `SELECT retention_months, revision, updated_at, updated_by, last_run_day, last_run_at
+      `SELECT retention_months, grace_days, revision, updated_at, updated_by, last_run_day, last_run_at
          FROM quote_retention_settings
         WHERE id = 'default'
         LIMIT 1`,
@@ -269,6 +290,7 @@ export class QuoteRetentionRepository {
     if (!row) throw new TursoUnavailableError();
     return {
       retention_months: asMonths(row.retention_months),
+      grace_days: asGraceDays(row.grace_days),
       revision: asPositiveInteger(row.revision),
       updated_at: rowText(row, "updated_at"),
       updated_by: rowText(row, "updated_by"),
@@ -284,11 +306,12 @@ export class QuoteRetentionRepository {
     StoredQuoteRetentionSettings & {
       readonly eligible_count: number;
       readonly next_execution_at: string;
+      readonly next_purge_at: string | null;
     }
   > {
     const settings = await this.readSettings(executor);
     const eligible = await executor.execute(
-      `SELECT q.closed_at, q.retention_state
+      `SELECT q.id, q.closed_at, q.retention_state, q.retention_purge_at
          FROM quotes q
         WHERE q.status = 'closed'
           AND q.closed_at IS NOT NULL
@@ -313,10 +336,18 @@ export class QuoteRetentionRepository {
             }
             return count;
           }, 0);
+    const nextPurgeAt = eligible.rows.reduce<string | null>((next, row) => {
+      if (row.retention_state !== "pending_purge") return next;
+      const purgeAt = rowNullableText(row, "retention_purge_at");
+      if (!purgeAt || !Number.isFinite(Date.parse(purgeAt))) return next;
+      if (next === null || timestamp(purgeAt) < timestamp(next)) return purgeAt;
+      return next;
+    }, null);
     return {
       ...settings,
       eligible_count: eligibleCount,
       next_execution_at: settings.last_run_day === utcDay(now) ? nextUtcDayStart(now) : now,
+      next_purge_at: nextPurgeAt,
     };
   }
 
@@ -324,15 +355,18 @@ export class QuoteRetentionRepository {
     view: StoredQuoteRetentionSettings & {
       readonly eligible_count: number;
       readonly next_execution_at: string;
+      readonly next_purge_at: string | null;
     },
     requestId: string,
   ): QuoteRetentionSettingsResponse {
     return {
       retention_months: view.retention_months,
+      grace_days: view.grace_days,
       revision: view.revision,
       updated_at: view.updated_at,
       eligible_count: view.eligible_count,
       next_execution_at: view.next_execution_at,
+      next_purge_at: view.next_purge_at,
       request_id: requestId,
     };
   }
@@ -340,6 +374,7 @@ export class QuoteRetentionRepository {
   private async markEligible(
     transaction: TursoExecutor,
     retentionMonths: Exclude<QuoteRetentionMonths, null>,
+    graceDays: QuoteRetentionGraceDays,
     now: string,
     actor: string,
     requestId: string,
@@ -359,15 +394,16 @@ export class QuoteRetentionRepository {
     for (const row of result.rows) {
       const item = candidate(row);
       if (!retentionDueAt(item.closed_at, now, retentionMonths)) continue;
+      const purgeAt = addRetentionGraceUtc(now, graceDays);
       const update = await transaction.execute(
         `UPDATE quotes
-            SET retention_state = 'pending_purge', retention_marked_at = ?,
+            SET retention_state = 'pending_purge', retention_marked_at = ?, retention_purge_at = ?,
                 revision = revision + 1, updated_by = ?, updated_at = ?
           WHERE id = ? AND status = 'closed' AND retention_state = 'active'
             AND revision = ? AND NOT EXISTS (
               SELECT 1 FROM orders o WHERE o.source_quote_id = quotes.id
             )`,
-        [now, actor, now, item.id, item.revision],
+        [now, purgeAt, actor, now, item.id, item.revision],
       );
       if (update.rowsAffected !== 1) continue;
       await transaction.execute(
@@ -382,7 +418,8 @@ export class QuoteRetentionRepository {
           requestId,
           JSON.stringify({
             retention_months: retentionMonths,
-            purge_after: addRetentionGraceUtc(now),
+            grace_days: graceDays,
+            purge_after: purgeAt,
           }),
         ],
       );
@@ -398,7 +435,8 @@ export class QuoteRetentionRepository {
     requestId: string,
   ): Promise<number> {
     const result = await transaction.execute(
-      `SELECT q.id, q.closed_at, q.retention_state, q.revision, q.retention_marked_at
+      `SELECT q.id, q.closed_at, q.retention_state, q.revision, q.retention_marked_at,
+              q.retention_purge_at
          FROM quotes q
         WHERE q.status = 'closed'
           AND q.closed_at IS NOT NULL
@@ -414,7 +452,8 @@ export class QuoteRetentionRepository {
       if (purgedCount >= QUOTE_RETENTION_BATCH_SIZE) break;
       const item = candidate(row);
       const markedAt = rowNullableText(row, "retention_marked_at");
-      if (!markedAt || !retentionGraceElapsedAt(markedAt, now)) continue;
+      const purgeAt = rowNullableText(row, "retention_purge_at");
+      if (!markedAt || !purgeAt || !retentionGraceElapsedAt(purgeAt, now)) continue;
 
       const quoteResult = await transaction.execute(
         `SELECT q.document_number, q.closed_at, q.total_minor, q.updated_by
@@ -442,7 +481,7 @@ export class QuoteRetentionRepository {
           ? rowNullableText(closedEvent.rows[0]!, "actor")
           : rowNullableText(quote, "updated_by"),
       );
-      const purgeAfter = addRetentionGraceUtc(markedAt);
+      const purgeAfter = purgeAt;
       const ledger = await transaction.execute(
         `INSERT INTO quote_retention_ledger
            (id, quote_id, document_number, closed_at, closed_by, total_minor, closed_month,

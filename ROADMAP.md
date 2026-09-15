@@ -293,17 +293,22 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   únicamente repetir la captura visual 393×852 con un navegador que aplique el
   viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
 - [ ] **RET-A1 — retención y purga segura de cotizaciones cerradas (código local
-  verificado 2026-09-14):** la migración `0041_quote_retention.sql` añade una
-  política owner-only de `1`, `3`, `6`, `12`, `24` meses o `Nunca`, cálculo UTC
-  desde `closed_at`, marca `pending_purge`, gracia visible de siete días y
-  purga transaccional determinista de hasta 50 cotizaciones cerradas sin orden.
-  Conserva `quote_number_history`, ledger mínimo sin PII, agregado mensual y
-  tombstones para la limpieza R2; las cotizaciones abiertas, convertidas o
-  vinculadas a órdenes quedan fuera y una reapertura limpia la marca. Settings
-  muestra conteo, próxima ejecución y advertencia irreversible; el cron
-  existente se guarda a una ejecución diaria mediante `QUOTE_RETENTION_ENABLED`.
-  Contrato, Worker, UI, pruebas focales y typechecks locales pasan. Staging y
-  el cierre Git quedan pendientes de sus gates correspondientes. Evidencia:
+  verificado 2026-09-14):** `0041_quote_retention.sql` permanece intacta y la
+  migración aditiva `0042_quote_retention_grace.sql` añade la fecha efectiva
+  persistida. La política owner-only ofrece `1`, `3`, `6`, `12`, `24` meses o
+  `Nunca` desde `closed_at`, más gracia independiente de `7`, `15`, `30` o `60`
+  días (default `12` meses y `30` días). Al marcar `pending_purge` se fija
+  `retention_purge_at`; los cambios posteriores conservan esa fecha para
+  pendientes y solo aplican a nuevas marcas. La purga transaccional procesa
+  lotes deterministas de hasta 50 cotizaciones cerradas sin orden, conserva
+  `quote_number_history`, ledger mínimo sin PII, agregado mensual y tombstones
+  para la limpieza R2; las cotizaciones abiertas, convertidas o vinculadas a
+  órdenes quedan fuera y una reapertura limpia la marca. Settings muestra los
+  dos plazos, el conteo, próxima ejecución, fecha efectiva y advertencia
+  irreversible; el cron existente se guarda a una ejecución diaria mediante
+  `QUOTE_RETENTION_ENABLED`. Contrato, Worker, UI, pruebas focales y
+  typechecks locales pasan. Staging y el cierre Git quedan pendientes de sus
+  gates correspondientes. Evidencia:
   `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md` y ADR
   `docs/decisions/0023-closed-quote-retention.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,

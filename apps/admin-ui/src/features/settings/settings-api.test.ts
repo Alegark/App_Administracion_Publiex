@@ -125,10 +125,12 @@ const exportSettingsResponse = {
 
 const quoteRetentionResponse = {
   retention_months: 12,
+  grace_days: 30,
   revision: 1,
   updated_at: "2026-09-14T12:00:00.000Z",
   eligible_count: 4,
   next_execution_at: "2026-09-15T00:00:00.000Z",
+  next_purge_at: null,
   request_id: "retention-request",
 } as const;
 
@@ -290,7 +292,7 @@ describe("settings api client", () => {
       );
 
     await expect(getQuoteRetentionSettings()).resolves.toEqual(quoteRetentionResponse);
-    const input = { retention_months: null, revision: 1 };
+    const input = { retention_months: null, grace_days: 60, revision: 1 } as const;
     await expect(putQuoteRetentionSettings(input)).resolves.toMatchObject({
       retention_months: null,
       revision: 2,
