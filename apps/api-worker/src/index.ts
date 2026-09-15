@@ -106,6 +106,23 @@ import {
   validateWebsiteRateRequest,
   type CreateReceiptRequest,
   type WebsiteBanner,
+  GOOGLE_CONTACTS_STATUS_ENDPOINT,
+  GOOGLE_CONTACTS_OAUTH_START_ENDPOINT,
+  GOOGLE_CONTACTS_DISCONNECT_ENDPOINT,
+  GOOGLE_CONTACTS_SYNC_ENDPOINT,
+  GOOGLE_CONTACTS_RUNS_ENDPOINT,
+  GOOGLE_CONTACTS_PROPOSALS_ENDPOINT,
+  GOOGLE_CONTACTS_CONFIRM_ENDPOINT,
+  GOOGLE_CONTACTS_CALLBACK_ENDPOINT,
+  isGoogleContactsDisconnectRequest,
+  isGoogleContactsConfirmRequest,
+  isGoogleContactsStatusResponse,
+  isGoogleContactsOAuthStartResponse,
+  isGoogleContactsSyncResponse,
+  isGoogleContactsRunResponse,
+  isGoogleContactsProposalListResponse,
+  isGoogleContactsConfirmResponse,
+  parseGoogleContactsProposalQuery,
 } from "@publiex/api-contract";
 import { QuoteCalculationError } from "@publiex/domain";
 import { verifyAccessRequest } from "./access-auth";
@@ -218,6 +235,7 @@ import {
   ADMIN_ACCESS_PERMISSION,
   hasInternalPermission,
   OWNER_ADMIN_ROLE,
+  isOwnerGoogleContactsContext,
   resolveInternalAuthorization,
 } from "./internal-auth";
 import type { InternalAuthorizationContext } from "./internal-auth";
@@ -248,6 +266,28 @@ import {
   reconcileDocumentFileDeletions,
 } from "./document-file-cleanup";
 import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-security";
+import {
+  clearOauthStateCookie,
+  createGoogleAuthorizationUrl,
+  createGoogleOAuthState,
+  decryptGoogleRefreshToken,
+  encryptGoogleRefreshToken,
+  exchangeGoogleOAuthCode,
+  hashGoogleOAuthState,
+  hashGoogleContactsSubject,
+  oauthStateCookie,
+  readOauthStateCookie,
+  revokeGoogleToken,
+  type FetchLike as GoogleOAuthFetchLike,
+} from "./google-contacts-oauth";
+import { GoogleContactsOAuthError } from "./google-contacts-oauth";
+import {
+  GoogleContactsProvider,
+  GoogleContactsProviderError,
+  type FetchLike as GoogleContactsFetchLike,
+} from "./google-contacts-provider";
+import { GoogleContactsRepository } from "./google-contacts-repository";
+import { GoogleContactsSyncCoordinator } from "./google-contacts-sync";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -277,6 +317,7 @@ function errorResponse(
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
     | "DOCUMENT_PERSISTENCE_DISABLED"
+    | "SYNC_ALREADY_RUNNING"
     | "UNAUTHORIZED"
     | "FORBIDDEN"
     | "SERVICE_UNAVAILABLE"
@@ -383,6 +424,61 @@ function decodePathSegment(value: string): string | undefined {
     return decodeURIComponent(value);
   } catch {
     return undefined;
+  }
+}
+
+function workerClock(clock: TursoClock | undefined): TursoClock {
+  return (
+    clock ?? {
+      nowIso: () => new Date().toISOString(),
+      uuid: () => crypto.randomUUID(),
+    }
+  );
+}
+
+function googleContactsOAuthConfig(env: WorkerEnv): {
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly redirectUri: string;
+} {
+  return {
+    clientId: env.GOOGLE_CONTACTS_OAUTH_CLIENT_ID?.trim() ?? "",
+    clientSecret: env.GOOGLE_CONTACTS_OAUTH_CLIENT_SECRET?.trim() ?? "",
+    redirectUri: env.GOOGLE_CONTACTS_OAUTH_REDIRECT_URI?.trim() ?? "",
+  };
+}
+
+function googleContactsSafeRedirect(
+  request: Request,
+  env: WorkerEnv,
+  result: "connected" | "error",
+) {
+  const base = env.APP_ORIGIN?.trim() || new URL(request.url).origin;
+  try {
+    const origin = new URL(base);
+    if (origin.protocol !== "https:" && origin.hostname !== "localhost") {
+      return new URL(`/customers?contacts=${result}`, new URL(request.url).origin).toString();
+    }
+    return new URL(`/customers?contacts=${result}`, origin).toString();
+  } catch {
+    return new URL(`/customers?contacts=${result}`, new URL(request.url).origin).toString();
+  }
+}
+
+function googleContactsErrorMessage(code: string): string {
+  switch (code) {
+    case "reauthorization_required":
+      return "La conexión de Google requiere reautorización.";
+    case "configuration":
+      return "La conexión de Google no está configurada en este entorno.";
+    case "lease_unavailable":
+      return "La sincronización no pudo reclamar su ejecución.";
+    case "temporary":
+      return "Google no respondió temporalmente. Intenta de nuevo más tarde.";
+    case "expired_sync_token":
+      return "La sincronización incremental expiró y requiere una lectura completa.";
+    default:
+      return "No se pudo completar la sincronización de Google Contacts.";
   }
 }
 
@@ -575,6 +671,11 @@ export interface WorkerDeps {
   readonly analytics?: {
     readonly trafficProvider?: Parameters<AnalyticsRepository["get"]>[1];
   };
+  /** Test/local injection points for Google Contacts OAuth and People API. */
+  readonly googleContacts?: {
+    readonly oauthFetch?: GoogleOAuthFetchLike;
+    readonly peopleFetch?: GoogleContactsFetchLike;
+  };
 }
 
 export interface WorkerEnv {
@@ -608,6 +709,13 @@ export interface WorkerEnv {
   readonly CLOUDFLARE_ANALYTICS_ACCOUNT_TAG?: string;
   readonly CLOUDFLARE_ANALYTICS_SITE_TAG?: string;
   readonly CLOUDFLARE_ANALYTICS_HOSTNAME?: string;
+  /** Google Contacts secrets are read only from the Worker environment. */
+  readonly GOOGLE_CONTACTS_SYNC_ENABLED?: string;
+  readonly GOOGLE_CONTACTS_OAUTH_CLIENT_ID?: string;
+  readonly GOOGLE_CONTACTS_OAUTH_CLIENT_SECRET?: string;
+  readonly GOOGLE_CONTACTS_OAUTH_REDIRECT_URI?: string;
+  readonly GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY?: string;
+  readonly GOOGLE_CONTACTS_SOURCE_GROUP_RESOURCE_NAME?: string;
 }
 
 export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
@@ -760,6 +868,168 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         },
         { status: 202 },
       );
+    }
+
+    if (url.pathname === GOOGLE_CONTACTS_CALLBACK_ENDPOINT) {
+      const clearState = (response: Response): Response => {
+        const headers = new Headers(response.headers);
+        headers.append("Set-Cookie", clearOauthStateCookie());
+        return new Response(response.body, { status: response.status, headers });
+      };
+      if (request.method !== "GET") {
+        return clearState(
+          errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          ),
+        );
+      }
+      // The current Auth0 cutover does not expose an owner/permission claim to
+      // the Worker. Refuse to custody a refresh token until that boundary is
+      // explicitly wired; Access + the internal owner directory is the only
+      // supported callback path in this local cut.
+      if (env.AUTH0_ENABLED === "true" || env.INTERNAL_AUTH_ENABLED !== "true") {
+        return clearState(
+          errorResponse(
+            "FORBIDDEN",
+            "La conexión de Google requiere autorización owner-only configurada.",
+            requestId,
+            403,
+          ),
+        );
+      }
+      if (!hasOnlyQueryKeys(url.searchParams, ["code", "state", "error", "error_description"])) {
+        return clearState(
+          errorResponse("VALIDATION_ERROR", "Los parametros OAuth no son validos.", requestId, 400),
+        );
+      }
+      const callbackIdentity = await verifyAccessRequest(request, accessContext);
+      if (!callbackIdentity) {
+        return clearState(errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401));
+      }
+      if (!executor) {
+        return clearState(
+          errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "La base de datos no esta configurada.",
+            requestId,
+            503,
+          ),
+        );
+      }
+      const callbackAuthorization = await resolveInternalAuthorization(executor, callbackIdentity);
+      if (callbackAuthorization.status === "unavailable") {
+        return clearState(
+          errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo validar la autorización interna.",
+            requestId,
+            503,
+          ),
+        );
+      }
+      if (
+        callbackAuthorization.status === "forbidden" ||
+        !isOwnerGoogleContactsContext(callbackAuthorization.context)
+      ) {
+        return clearState(
+          errorResponse(
+            "FORBIDDEN",
+            "No tienes permisos para conectar Google Contacts.",
+            requestId,
+            403,
+          ),
+        );
+      }
+
+      const state = url.searchParams.get("state");
+      const cookieState = readOauthStateCookie(request.headers.get("cookie"));
+      if (!state || !cookieState || state !== cookieState) {
+        return clearState(
+          errorResponse("VALIDATION_ERROR", "El estado OAuth no es válido.", requestId, 400),
+        );
+      }
+      const stateHash = await hashGoogleOAuthState(state).catch(() => undefined);
+      if (!stateHash) {
+        return clearState(
+          errorResponse("VALIDATION_ERROR", "El estado OAuth no es válido.", requestId, 400),
+        );
+      }
+      const repository = new GoogleContactsRepository(executor, workerClock(deps.turso?.clock));
+      const stateRecord = await repository.consumeOAuthState(
+        stateHash,
+        callbackIdentity.subject,
+        workerClock(deps.turso?.clock).nowIso(),
+      );
+      if (
+        !stateRecord ||
+        stateRecord.redirectUri !== env.GOOGLE_CONTACTS_OAUTH_REDIRECT_URI?.trim()
+      ) {
+        return clearState(
+          errorResponse(
+            "VALIDATION_ERROR",
+            "La sesión OAuth expiró o no coincide.",
+            requestId,
+            400,
+          ),
+        );
+      }
+      const code = url.searchParams.get("code");
+      if (!code || url.searchParams.has("error")) {
+        return clearState(
+          errorResponse("UNAUTHORIZED", "La autorización de Google fue cancelada.", requestId, 401),
+        );
+      }
+
+      const oauthConfig = googleContactsOAuthConfig(env);
+      try {
+        const tokenSet = await exchangeGoogleOAuthCode(
+          oauthConfig,
+          code,
+          deps.googleContacts?.oauthFetch,
+        );
+        const encrypted = await encryptGoogleRefreshToken(
+          tokenSet.refreshToken,
+          env.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY?.trim() ?? "",
+        );
+        await repository.saveConnected({
+          subjectHash: await hashGoogleContactsSubject(callbackIdentity.subject),
+          accountEmailMasked: null,
+          encryptedRefreshToken: encrypted.ciphertext,
+          tokenIv: encrypted.iv,
+          tokenKeyVersion: encrypted.keyVersion,
+          grantedScopes: tokenSet.grantedScopes,
+          sourceGroupResourceName: env.GOOGLE_CONTACTS_SOURCE_GROUP_RESOURCE_NAME?.trim() || null,
+          actor: callbackIdentity.subject,
+          requestId,
+        });
+        const headers = new Headers({
+          Location: googleContactsSafeRedirect(request, env, "connected"),
+          "Cache-Control": "no-store",
+        });
+        headers.append("Set-Cookie", clearOauthStateCookie());
+        return new Response(null, { status: 302, headers });
+      } catch (error) {
+        const code = error instanceof GoogleContactsOAuthError ? error.code : "configuration";
+        await repository
+          .markConnectionError(
+            code === "reauthorization_required" ? "reauthorization_required" : "error",
+            code,
+            callbackIdentity.subject,
+            requestId,
+          )
+          .catch(() => undefined);
+        return clearState(
+          errorResponse(
+            code === "configuration" ? "SERVICE_UNAVAILABLE" : "UNAUTHORIZED",
+            googleContactsErrorMessage(code),
+            requestId,
+            code === "configuration" ? 503 : 401,
+          ),
+        );
+      }
     }
 
     if (url.pathname === CATALOG_ANALYTICS_EVENTS_ENDPOINT) {
@@ -1051,6 +1321,399 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         return errorResponse("FORBIDDEN", "No tienes permisos para acceder.", requestId, 403);
       }
       internalAuthorization = resolved.context;
+    }
+
+    const isGoogleContactsApiRoute =
+      url.pathname === GOOGLE_CONTACTS_STATUS_ENDPOINT ||
+      url.pathname === GOOGLE_CONTACTS_OAUTH_START_ENDPOINT ||
+      url.pathname === GOOGLE_CONTACTS_DISCONNECT_ENDPOINT ||
+      url.pathname === GOOGLE_CONTACTS_SYNC_ENDPOINT ||
+      url.pathname === GOOGLE_CONTACTS_PROPOSALS_ENDPOINT ||
+      url.pathname === GOOGLE_CONTACTS_CONFIRM_ENDPOINT ||
+      url.pathname.startsWith(`${GOOGLE_CONTACTS_RUNS_ENDPOINT}/`);
+    if (isGoogleContactsApiRoute) {
+      const identity = await verifyConfiguredRequest();
+      if (!identity) {
+        return errorResponse("UNAUTHORIZED", "Acceso no autorizado.", requestId, 401);
+      }
+      // Owner-only is intentionally strict until Auth0 exposes the same
+      // internal permission boundary. No authenticated session alone may
+      // connect, disconnect, or confirm a Google refresh token.
+      if (!internalAuthorization || !isOwnerGoogleContactsContext(internalAuthorization)) {
+        return errorResponse(
+          "FORBIDDEN",
+          "No tienes permisos para administrar Google Contacts.",
+          requestId,
+          403,
+        );
+      }
+      if (!executor) {
+        return errorResponse(
+          "SERVICE_UNAVAILABLE",
+          "La base de datos no esta configurada.",
+          requestId,
+          503,
+        );
+      }
+      const clock = workerClock(deps.turso?.clock);
+      const repository = new GoogleContactsRepository(executor, clock);
+      const actor = identity.subject;
+
+      if (url.pathname === GOOGLE_CONTACTS_STATUS_ENDPOINT) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+        if (invalidQuery) return invalidQuery;
+        try {
+          const body = { connection: await repository.getStatus(), request_id: requestId };
+          if (!isGoogleContactsStatusResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo leer el estado de Google Contacts.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === GOOGLE_CONTACTS_OAUTH_START_ENDPOINT) {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        if (!hasOnlyQueryKeys(url.searchParams, [])) {
+          return errorResponse("VALIDATION_ERROR", "La ruta no admite parametros.", requestId, 400);
+        }
+        const state = createGoogleOAuthState();
+        const stateHash = await hashGoogleOAuthState(state);
+        const config = googleContactsOAuthConfig(env);
+        try {
+          const expiresAt = new Date(Date.parse(clock.nowIso()) + 10 * 60 * 1000).toISOString();
+          await repository.createOAuthState(stateHash, actor, null, config.redirectUri, expiresAt);
+          const authorizationUrl = createGoogleAuthorizationUrl(config, state);
+          const body = { authorization_url: authorizationUrl, request_id: requestId };
+          if (!isGoogleContactsOAuthStartResponse(body)) throw new TursoUnavailableError();
+          const headers = new Headers({ "Set-Cookie": oauthStateCookie(state) });
+          return json(body, { headers });
+        } catch (error) {
+          if (error instanceof GoogleContactsOAuthError && error.kind === "configuration") {
+            return errorResponse(
+              "SERVICE_UNAVAILABLE",
+              googleContactsErrorMessage(error.code),
+              requestId,
+              503,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo iniciar la conexión de Google Contacts.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === GOOGLE_CONTACTS_DISCONNECT_ENDPOINT) {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        if (!hasOnlyQueryKeys(url.searchParams, [])) {
+          return errorResponse("VALIDATION_ERROR", "La ruta no admite parametros.", requestId, 400);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isGoogleContactsDisconnectRequest(body)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Debes confirmar la desconexión de Google Contacts.",
+            requestId,
+            400,
+          );
+        }
+        const credentials = await repository.getConnectionCredentials().catch(() => undefined);
+        let refreshToken: string | undefined;
+        if (
+          credentials?.encryptedRefreshToken &&
+          credentials.tokenIv &&
+          env.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY
+        ) {
+          refreshToken = await decryptGoogleRefreshToken(
+            {
+              ciphertext: credentials.encryptedRefreshToken,
+              iv: credentials.tokenIv,
+              keyVersion: credentials.tokenKeyVersion,
+            },
+            env.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY,
+          ).catch(() => undefined);
+        }
+        try {
+          const result = await withIdempotency<{ readonly disconnected: true }>(
+            executor,
+            clock,
+            "google_contacts:disconnect",
+            key,
+            actor,
+            body,
+            async (transaction) => {
+              await repository.disconnectInTransaction(transaction, actor, requestId);
+              return { disconnected: true as const };
+            },
+          );
+          if (!result.replayed && refreshToken) {
+            await revokeGoogleToken(refreshToken, deps.googleContacts?.oauthFetch);
+          }
+          return json({ ...result.value, request_id: requestId });
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudo desconectar Google Contacts.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === GOOGLE_CONTACTS_SYNC_ENDPOINT) {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        if (!hasOnlyQueryKeys(url.searchParams, [])) {
+          return errorResponse("VALIDATION_ERROR", "La ruta no admite parametros.", requestId, 400);
+        }
+        const coordinator = new GoogleContactsSyncCoordinator(
+          repository,
+          new GoogleContactsProvider(
+            {
+              sourceGroupResourceName: env.GOOGLE_CONTACTS_SOURCE_GROUP_RESOURCE_NAME,
+            },
+            deps.googleContacts?.peopleFetch,
+          ),
+          {
+            enabled: env.GOOGLE_CONTACTS_SYNC_ENABLED === "true",
+            keyMaterial: env.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY,
+            oauth: googleContactsOAuthConfig(env),
+            fetchImpl: deps.googleContacts?.oauthFetch,
+            clock,
+          },
+        );
+        const outcome = await coordinator.run("manual", actor, requestId);
+        if (outcome.kind === "already_running") {
+          return errorResponse(
+            "SYNC_ALREADY_RUNNING",
+            "Ya hay una sincronización de Google Contacts en curso.",
+            requestId,
+            409,
+          );
+        }
+        if (outcome.kind !== "completed" || !outcome.run) {
+          const status = outcome.kind === "not_connected" ? 409 : 503;
+          return errorResponse(
+            outcome.errorCode === "reauthorization_required"
+              ? "UNAUTHORIZED"
+              : "SERVICE_UNAVAILABLE",
+            googleContactsErrorMessage(outcome.errorCode ?? outcome.kind),
+            requestId,
+            status,
+          );
+        }
+        const body = { run: outcome.run, request_id: requestId };
+        if (!isGoogleContactsSyncResponse(body)) {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "La respuesta de sincronización no es válida.",
+            requestId,
+            503,
+          );
+        }
+        return json(body, { status: 202 });
+      }
+
+      if (url.pathname.startsWith(`${GOOGLE_CONTACTS_RUNS_ENDPOINT}/`)) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const invalidQuery = unexpectedQueryResponse(request, url, requestId);
+        if (invalidQuery) return invalidQuery;
+        const runId = decodePathSegment(
+          url.pathname.slice(`${GOOGLE_CONTACTS_RUNS_ENDPOINT}/`.length),
+        );
+        if (!runId || runId.includes("/")) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "El identificador de ejecución no es válido.",
+            requestId,
+            400,
+          );
+        }
+        const run = await repository.getRun(runId).catch(() => undefined);
+        if (!run)
+          return errorResponse("NOT_FOUND", "La ejecución solicitada no existe.", requestId, 404);
+        const body = { run, request_id: requestId };
+        if (!isGoogleContactsRunResponse(body)) {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "La ejecución no tiene un formato válido.",
+            requestId,
+            503,
+          );
+        }
+        return json(body);
+      }
+
+      if (url.pathname === GOOGLE_CONTACTS_PROPOSALS_ENDPOINT) {
+        if (request.method !== "GET") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        const query = parseGoogleContactsProposalQuery(url.searchParams);
+        if (!query) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Los filtros de propuestas no son válidos.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const page = await repository.listProposals(query);
+          const body = { ...page, request_id: requestId };
+          if (!isGoogleContactsProposalListResponse(body)) throw new TursoUnavailableError();
+          return json(body);
+        } catch {
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron cargar las propuestas de Google Contacts.",
+            requestId,
+            503,
+          );
+        }
+      }
+
+      if (url.pathname === GOOGLE_CONTACTS_CONFIRM_ENDPOINT) {
+        if (request.method !== "POST") {
+          return errorResponse(
+            "METHOD_NOT_ALLOWED",
+            "Metodo no permitido para esta ruta.",
+            requestId,
+            405,
+          );
+        }
+        if (!hasOnlyQueryKeys(url.searchParams, [])) {
+          return errorResponse("VALIDATION_ERROR", "La ruta no admite parametros.", requestId, 400);
+        }
+        const key = request.headers.get("Idempotency-Key");
+        if (!isUuid(key)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "Falta una clave de idempotencia UUID.",
+            requestId,
+            400,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return errorResponse("VALIDATION_ERROR", "El cuerpo no es JSON valido.", requestId, 400);
+        }
+        if (!isGoogleContactsConfirmRequest(body)) {
+          return errorResponse(
+            "VALIDATION_ERROR",
+            "La confirmación de propuestas no es válida.",
+            requestId,
+            400,
+          );
+        }
+        try {
+          const result = await withIdempotency(
+            executor,
+            clock,
+            "google_contacts:proposals:confirm",
+            key,
+            actor,
+            body,
+            (transaction) =>
+              repository.confirmProposalsInTransaction(
+                transaction,
+                body.proposals,
+                actor,
+                requestId,
+              ),
+          );
+          const responseBody = { result: result.value, request_id: requestId };
+          if (!isGoogleContactsConfirmResponse(responseBody)) {
+            throw new TursoUnavailableError();
+          }
+          return json(responseBody);
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            return errorResponse(
+              "IDEMPOTENCY_CONFLICT",
+              "La clave de idempotencia no coincide.",
+              requestId,
+              409,
+            );
+          }
+          return errorResponse(
+            "SERVICE_UNAVAILABLE",
+            "No se pudieron confirmar las propuestas.",
+            requestId,
+            503,
+          );
+        }
+      }
     }
 
     if (url.pathname === SESSION_ENDPOINT) {
@@ -6570,6 +7233,123 @@ export async function runScheduledMediaReconciliation(
   }
 }
 
+export interface ScheduledGoogleContactsSyncOverrides {
+  readonly executor?: TursoExecutor;
+  readonly clock?: TursoClock;
+  readonly oauthFetch?: GoogleOAuthFetchLike;
+  readonly peopleFetch?: GoogleContactsFetchLike;
+  readonly provider?: GoogleContactsProvider;
+  readonly coordinator?: Pick<GoogleContactsSyncCoordinator, "run">;
+  readonly enabled?: boolean;
+}
+
+function googleContactsScheduleErrorKind(error: unknown): string {
+  if (error instanceof GoogleContactsOAuthError) return error.code;
+  if (error instanceof GoogleContactsProviderError) return error.code;
+  if (error instanceof TursoUnavailableError) return "temporary";
+  return "unknown";
+}
+
+/**
+ * Runs the durable twelve-hour Google Contacts guard from the existing cron.
+ * The coordinator owns lease, eligibility, cursor and token handling; this
+ * adapter only constructs its local dependencies and emits allowlisted logs.
+ */
+export async function runScheduledGoogleContactsSync(
+  env: WorkerEnv,
+  overrides: ScheduledGoogleContactsSyncOverrides = {},
+): Promise<void> {
+  const enabled =
+    overrides.enabled ?? env.GOOGLE_CONTACTS_SYNC_ENABLED?.trim().toLowerCase() === "true";
+  if (!enabled) {
+    console.log(
+      JSON.stringify({
+        event: "google_contacts_sync",
+        trigger: "scheduled",
+        status: "disabled",
+      }),
+    );
+    return;
+  }
+
+  const executor =
+    overrides.executor ??
+    (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN
+      ? createTursoExecutor(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : undefined);
+  if (!executor && !overrides.coordinator) {
+    console.warn(
+      JSON.stringify({
+        event: "google_contacts_sync",
+        trigger: "scheduled",
+        status: "skipped",
+        error_kind: "binding_unavailable",
+      }),
+    );
+    return;
+  }
+
+  const clock = workerClock(overrides.clock);
+  const requestId = `cron:${clock.uuid()}`;
+  const startedAt = Date.now();
+
+  try {
+    const coordinator =
+      overrides.coordinator ??
+      new GoogleContactsSyncCoordinator(
+        new GoogleContactsRepository(executor!, clock),
+        overrides.provider ??
+          new GoogleContactsProvider(
+            { sourceGroupResourceName: env.GOOGLE_CONTACTS_SOURCE_GROUP_RESOURCE_NAME },
+            overrides.peopleFetch,
+          ),
+        {
+          enabled,
+          keyMaterial: env.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY?.trim() || undefined,
+          oauth: googleContactsOAuthConfig(env),
+          fetchImpl: overrides.oauthFetch,
+          clock,
+        },
+      );
+    const outcome = await coordinator.run("scheduled", "system:cron", requestId);
+    const errorKind =
+      outcome.errorCode ?? (outcome.kind === "not_configured" ? "configuration" : undefined);
+    const run = outcome.run;
+    const payload = {
+      event: "google_contacts_sync",
+      trigger: "scheduled",
+      status: outcome.kind,
+      request_id: requestId,
+      duration_ms: Math.max(0, Date.now() - startedAt),
+      ...(run
+        ? {
+            run_id: run.id,
+            contacts_seen: run.contacts_seen,
+            contacts_allowed: run.contacts_allowed,
+            proposals_created: run.proposals_created,
+            invalid_count: run.invalid_count,
+            conflict_count: run.conflict_count,
+          }
+        : {}),
+      ...(errorKind ? { error_kind: errorKind } : {}),
+    };
+    const serialized = JSON.stringify(payload);
+    if (outcome.kind === "failed") console.error(serialized);
+    else console.log(serialized);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "google_contacts_sync",
+        trigger: "scheduled",
+        status: "failed",
+        request_id: requestId,
+        duration_ms: Math.max(0, Date.now() - startedAt),
+        error_kind: googleContactsScheduleErrorKind(error),
+      }),
+    );
+  }
+}
+
 export interface ScheduledDocumentFileReconciliationOverrides {
   readonly executor?: TursoExecutor;
   readonly store?: MediaObjectStore;
@@ -6768,6 +7548,7 @@ export default {
         runScheduledDocumentFileReconciliation(env),
         runScheduledEmailDispatch(env),
         runScheduledQuoteRetention(env),
+        runScheduledGoogleContactsSync(env),
       ]),
     );
   },

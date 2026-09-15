@@ -24,6 +24,10 @@ import {
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
   WEBSITE_ANALYTICS_ENDPOINT,
+  GOOGLE_CONTACTS_STATUS_ENDPOINT,
+  GOOGLE_CONTACTS_OAUTH_START_ENDPOINT,
+  isGoogleContactsStatusResponse,
+  isGoogleContactsOAuthStartResponse,
 } from "@publiex/api-contract";
 import { createWorkerRequestHandler } from "./index";
 import type { Jwk } from "./access-auth";
@@ -420,20 +424,92 @@ describe("api worker", () => {
       enabledEnv,
     );
     expect(allowed.status).toBe(200);
-    expect(await allowed.json()).toMatchObject({
+    const allowedBody = (await allowed.json()) as {
+      user: { id: string; display_name: string; roles: string[]; permissions: string[] };
+    };
+    expect(allowedBody).toMatchObject({
       user: {
         id: bootstrap.id,
         display_name: "Propietario",
         roles: ["owner_admin"],
-        permissions: ["admin.access"],
       },
     });
+    expect(allowedBody.user.permissions).toEqual(
+      expect.arrayContaining(["admin.access", "customers.contacts.manage"]),
+    );
 
     const unknownIdentity = await handler(
       requestWithToken("/api/v1/session", await signToken({ sub: "unknown-user" })),
       enabledEnv,
     );
     expect(unknownIdentity.status).toBe(403);
+  });
+
+  it("protege el estado de Google Contacts con el permiso owner-only", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await bootstrapOwnerAdmin(executor, {
+      accessSub: "user-1",
+      displayName: "Propietario",
+      emailSnapshot: "owner@publiex.test",
+    });
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const token = await signToken();
+    const response = await handler(requestWithToken(GOOGLE_CONTACTS_STATUS_ENDPOINT, token), {
+      ...authorizedEnv(),
+      INTERNAL_AUTH_ENABLED: "true",
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(isGoogleContactsStatusResponse(body)).toBe(true);
+    expect(body).not.toHaveProperty("refresh_token");
+    expect((body as { connection: { status: string } }).connection.status).toBe("disconnected");
+  });
+
+  it("crea un state OAuth de un solo uso sin exponer secretos al frontend", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await bootstrapOwnerAdmin(executor, {
+      accessSub: "user-1",
+      displayName: "Propietario",
+    });
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const response = await handler(
+      requestWithToken(GOOGLE_CONTACTS_OAUTH_START_ENDPOINT, await signToken(), { method: "POST" }),
+      {
+        ...authorizedEnv(),
+        INTERNAL_AUTH_ENABLED: "true",
+        GOOGLE_CONTACTS_OAUTH_CLIENT_ID: "client-id",
+        GOOGLE_CONTACTS_OAUTH_CLIENT_SECRET: "client-secret",
+        GOOGLE_CONTACTS_OAUTH_REDIRECT_URI: "https://publiex.test/auth/google-contacts/callback",
+      },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    if (!isGoogleContactsOAuthStartResponse(body)) throw new Error("Contrato OAuth inválido");
+    expect(body.authorization_url).toContain("contacts.readonly");
+    expect(body.authorization_url).not.toContain("client-secret");
+    expect(response.headers.get("set-cookie")).toContain("publiex_google_contacts_oauth=");
   });
 
   it("protege informes, valida sus parametros y responde con el contrato", async () => {

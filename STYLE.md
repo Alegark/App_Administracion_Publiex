@@ -867,6 +867,30 @@ Notas
 
 ---
 
+## 30.1 Bandeja de Google Contacts
+
+La revisión vive en Clientes. Ajustes solo muestra la cuenta enmascarada, el
+alcance de solo lectura, el grupo comercial (si existe), la última
+sincronización correcta, la próxima elegibilidad aproximada y las acciones
+`Conectar/Reautorizar` y `Desconectar`. Desconectar siempre pide confirmación y
+no comunica borrado de Clientes.
+
+La bandeja separa `Nuevos`, `Coincidencias`, `Conflictos`, `Inválidos` y
+`Eliminados en Google`. Cada propuesta muestra origen, valor normalizado,
+Cliente candidato y resolución explícita: teléfono canónico, nombre/tipo,
+correo, `whatsapp_available` y aceptar/rechazar. La acción de confirmar queda
+deshabilitada mientras exista una fila seleccionada sin resolución válida.
+
+En escritorio la propuesta puede usar una tabla rica sin comprimir nombres ni
+teléfonos. En 393 px las filas pasan a tarjetas apiladas, los campos ocupan el
+ancho disponible y todos los controles mantienen un objetivo mínimo de 44 px.
+Los estados de carga, sin conexión, error y reautorización son visibles en la
+misma superficie; una acción solo se presenta completada después de la
+respuesta confirmada del Worker. No se muestran tokens, respuestas crudas ni
+PII adicional.
+
+---
+
 # 31. Notas importantes
 
 Mostrar de forma visible pero discreta:

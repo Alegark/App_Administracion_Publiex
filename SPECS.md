@@ -456,10 +456,30 @@ Regla canónica de contacto V1:
 - V1 no verifica que una cuenta exista en WhatsApp: la acción solo construye el
   enlace manual aprobado cuando hay teléfono válido y disponibilidad declarada.
 
-El archivo masivo de contactos del dueño será un corte posterior, únicamente
-cuando la aplicación esté terminada. Deberá incluir preview, normalización,
-deduplicación, reporte de excepciones y confirmación explícita antes de escribir;
-no puede sobrescribir datos silenciosamente ni forma parte del corte actual.
+### Google Contacts para Clientes (GC-A1–GC-A3 local)
+
+La conexión opcional de Google Contacts usa una cuenta comercial dedicada por
+entorno cuando sea posible y, si la agenda es mixta, un grupo comercial
+seleccionado por `resourceName`. La dirección es únicamente Google Contacts →
+Publiex: People API se consulta con `contacts.readonly`, nunca se escribe en
+Google y nunca se integra la API de WhatsApp. People API no indica si un número
+fue usado en WhatsApp, por lo que `whatsapp_available` inicia en `false` y solo
+puede marcarse mediante una selección explícita dentro de la confirmación.
+
+El Worker conserva una réplica mínima, ejecuciones y propuestas; no guarda la
+respuesta cruda, fotos, notas ni campos no allowlisted. Cada alta, vínculo,
+actualización o baja de origen exige preview, normalización, deduplicación,
+revisiones actuales, idempotencia y confirmación explícita. Desconectar revoca
+si es posible y elimina material de token sin borrar Clientes, vínculos ni
+auditoría. El refresh token permanece cifrado con AES-GCM en Turso y la clave
+solo existe como secret de Worker por entorno.
+
+La capacidad está restringida inicialmente a `owner_admin` con
+`customers.contacts.manage` resuelto por el directorio interno de Access. El
+flujo Auth0 vigente no entrega aún ese permiso al Worker y debe fallar cerrado
+hasta que una decisión posterior defina esa frontera. El refresco programado
+reutiliza el cron existente y fija aproximadamente doce horas desde la última
+sincronización exitosa; nunca aplica Clientes en segundo plano.
 
 Ficha calculada:
 

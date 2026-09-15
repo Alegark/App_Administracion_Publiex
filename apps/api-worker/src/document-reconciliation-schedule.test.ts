@@ -45,7 +45,13 @@ describe("scheduled document file reconciliation", () => {
     expect(pending).toHaveLength(1);
     const completion = pending[0];
     if (!completion) throw new Error("scheduled promise is missing");
-    await expect(completion).resolves.toEqual([undefined, undefined, undefined, undefined]);
+    await expect(completion).resolves.toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
     expect(warning).toHaveBeenCalledTimes(2);
   });
 
