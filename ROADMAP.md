@@ -106,27 +106,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Corte vigente:** PROD-A1 — auditoría documental de readiness productiva.
-  RET-A2 queda cerrado como el último corte técnico de staging; sus reglas de
-  visibilidad y retención total siguen siendo las integradas.
+- **Corte vigente:** RET-A2 — visibilidad reciente y retención total de cotizaciones
+  cerradas. RET-A1 queda como contrato histórico integrado y validado; RET-A2
+  fija la semántica vigente de plazo total y aviso previo.
   NUM-A1 permanece integrado y verificado en staging con la salvedad
-  documentada de viewport móvil; esa evidencia no reabre su alcance.
-
-- [x] **PROD-A1 — auditoría documental de readiness productiva (cerrada el
-  2026-09-15, sin mutaciones externas):** la sesión Cloudflare disponible solo
-  identifica la cuenta personal y sus recursos de staging; los Workers
-  productivos `publiex-admin-production` y `publiex-web-production` no existen
-  en esa cuenta (`10007`). Turso solo expone
-  `publiex-admin-staging` y `publiex-admin-staging-v2`; no se identificó una
-  base productiva. `admin.publiexmaracaibo.com` no resuelve y
-  `www.publiexmaracaibo.com` continúa servido por Vercel como producción y
-  rollback. Solo se confirmó Turnstile de staging. No se confirmó ningún
-  huérfano; `publiex-admin-staging` no se retira hasta demostrar que no tiene
-  dependencias. El fixture `00151` no conserva filas operativas: permanecen
-  únicamente sus registros históricos requeridos. Los gates empresariales de
-  Fase 7 siguen pendientes; no se hizo backup, migración, deploy, cambio de
-  DNS, secreto, binding, flag ni limpieza. Evidencia:
-  `docs/verification/2026-09-15-prod-a1-production-readiness-audit.md`.
+  documentada de viewport móvil; esa evidencia no bloquea este corte de
+  retención y no se reabre su alcance.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
