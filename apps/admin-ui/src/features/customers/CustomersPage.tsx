@@ -8,6 +8,7 @@ import { CurrencyContext } from "../../app/currency-utils";
 import { getCustomer } from "./customers-api";
 import { CustomerDetailPage } from "./CustomerDetailPage";
 import { CustomerFormModal } from "./CustomerFormModal";
+import { GoogleContactsImportPanel } from "./GoogleContactsImportPanel";
 import type { CustomerNavigationIntent } from "./customer-navigation";
 import { createCustomerDetailCoordinator, type CustomerDetailState } from "./customer-contact";
 import {
@@ -497,6 +498,8 @@ export function CustomersPage({
           aria-label="Buscar clientes"
         />
       </div>
+
+      <GoogleContactsImportPanel />
 
       <CustomersListPanel
         status={status}

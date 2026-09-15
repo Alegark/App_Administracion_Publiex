@@ -113,6 +113,27 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   documentada de viewport móvil; esa evidencia no bloquea este corte de
   retención y no se reabre su alcance.
 
+- **Checkpoint local GC-A1 + GC-A2 mínimo + GC-A3 (2026-09-15):** contrato
+  allowlisted, permiso `customers.contacts.manage`, migración aditiva
+  `0044_google_contacts`, OAuth state/callback server-side, cifrado AES-GCM,
+  proveedor People API con fetch inyectable, conexión owner-only, réplica,
+  propuestas y confirmación transaccional están implementados en la rama
+  `codex/gc-contacts-sync`. Clientes incorpora una bandeja mínima con preview,
+  categorías, edición, resolución de conflictos, selección explícita de
+  WhatsApp y confirmación idempotente. GC-A3 agrega el coordinador al cron
+  existente, guarda durable de elegibilidad/lease y logs allowlisted; además,
+  conserva tombstones fuera del filtro de grupo, vínculos ante cambio de
+  `resourceName`, identidad de empresa en `legal_name` y campos no aplicables
+  etiquetados en `link_customer`. La frontera Auth0 permanece fail-closed
+  porque el flujo vigente no expone permisos internos. `pnpm check` pasó sobre
+  el diff final (84 contratos, 10 dominio, 24 UI, 407 pruebas de admin-ui,
+  402 del Worker, inventarios, builds, Wrangler dry-run y bundle scan). La
+  revisión visual local en 1280×720 y 393×852 confirmó ausencia de overflow y
+  errores de consola; en móvil las categorías se desplazan sin solaparse. No se
+  crearon proyectos OAuth, secretos, datos reales, migraciones remotas,
+  despliegues ni cambios en staging/producción. Evidencia:
+  `docs/verification/2026-09-15-gc-a1-a2-local-checkpoint.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

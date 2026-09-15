@@ -96,6 +96,64 @@
   color: var(--brand-blue);
 }
 
+.google-contacts-settings {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.google-contacts-settings .page__panel-head {
+  align-items: flex-start;
+}
+
+.settings-section__hint--left {
+  margin: var(--space-1) 0 0;
+  text-align: left;
+}
+
+.settings-pill--ready {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 26%, var(--border));
+  background: var(--success-subtle);
+}
+
+.settings-pill--reauthorization_required,
+.settings-pill--error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
+  background: var(--danger-subtle);
+}
+
+.google-contacts-settings__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.google-contacts-settings__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.google-contacts-settings__facts strong {
+  color: var(--text-primary);
+}
+
+.google-contacts-settings__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.google-contacts-settings__scope {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
 .settings-form__error {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -522,6 +580,23 @@
   }
 
   .settings-access-card .publiex-button {
+    width: 100%;
+  }
+
+  .google-contacts-settings__facts {
+    grid-template-columns: 1fr;
+  }
+
+  .google-contacts-settings__actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .google-contacts-settings__actions .publiex-button {
+    width: 100%;
+  }
+
+  .google-contacts-settings__actions .publiex-button[aria-label="Actualizar estado"] {
     width: 100%;
   }
 }

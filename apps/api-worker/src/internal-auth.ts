@@ -4,6 +4,7 @@ import type { TursoClock, TursoExecutor } from "./turso";
 
 export const OWNER_ADMIN_ROLE = "owner_admin" as const;
 export const ADMIN_ACCESS_PERMISSION = "admin.access" as const;
+export const GOOGLE_CONTACTS_MANAGE_PERMISSION = "customers.contacts.manage" as const;
 
 export interface InternalAuthorizationContext {
   readonly accessSub: string;
@@ -108,6 +109,18 @@ export function hasInternalPermission(
   permission: string,
 ): boolean {
   return context.permissions.includes(permission);
+}
+
+/**
+ * Google Contacts is an owner-only capability in V1. Keeping this check next
+ * to the directory resolver avoids accidentally treating an authenticated
+ * session as permission to custody an OAuth refresh token.
+ */
+export function isOwnerGoogleContactsContext(context: InternalAuthorizationContext): boolean {
+  return (
+    context.roles.includes(OWNER_ADMIN_ROLE) &&
+    hasInternalPermission(context, GOOGLE_CONTACTS_MANAGE_PERMISSION)
+  );
 }
 
 /**

@@ -44,6 +44,7 @@ import {
   SETTINGS_KEYS,
 } from "./settings-api";
 import { settleSequentially, settingsErrorMessage } from "./settings-state";
+import { GoogleContactsSettings } from "./GoogleContactsSettings";
 import "./settings.css";
 
 const DEFAULT_COMPANY_NAME = "Publiex Maracaibo";
@@ -844,6 +845,8 @@ export function SettingsView({
               sincronización local porque no forman parte de la arquitectura vigente.
             </span>
           </aside>
+
+          <GoogleContactsSettings session={session} />
 
           {error ? (
             <p className="settings-form__error" role="alert">
