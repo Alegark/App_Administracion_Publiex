@@ -15,7 +15,6 @@ import { convertQuoteToOrder } from "../orders/orders-api";
 vi.mock("./quotes-api", () => ({
   closeQuote: vi.fn(),
   getQuote: vi.fn(),
-  renumberQuote: vi.fn(),
   reopenQuote: vi.fn(),
   QuoteMutationError: class QuoteMutationError extends Error {
     readonly code = "REVISION_CONFLICT";
@@ -288,7 +287,7 @@ describe("QuoteCloseDialog", () => {
     container.remove();
   });
 
-  it("mantiene Cambiar número dentro del detalle", async () => {
+  it("no ofrece Cambiar número fuera del editor", async () => {
     vi.mocked(getQuote).mockResolvedValue(quoteFixture);
     const container = document.createElement("div");
     document.body.append(container);
@@ -308,13 +307,12 @@ describe("QuoteCloseDialog", () => {
       await Promise.resolve();
     });
 
-    const renumber = Array.from(container.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("Cambiar número"),
-    ) as HTMLButtonElement;
-    expect(renumber).toBeTruthy();
-    await act(async () => renumber.click());
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.textContent).toContain("Cambiar número");
+    expect(
+      Array.from(container.querySelectorAll("button")).some((button) =>
+        button.textContent?.includes("Cambiar número"),
+      ),
+    ).toBe(false);
+    expect(container.textContent).not.toContain("Cambiar número");
 
     await act(async () => root.unmount());
     container.remove();

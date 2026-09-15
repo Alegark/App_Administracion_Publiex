@@ -317,6 +317,7 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
           void load();
           toast("Cotización actualizada.", "success");
         }}
+        onChanged={() => void load()}
       />
     );
   }
