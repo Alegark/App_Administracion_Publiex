@@ -50,5 +50,5 @@ build/Vite, Wrangler dry-run y escaneo del bundle pasan. `pnpm check` completo
 cerró con 879 pruebas PASS (81 contrato, 10 dominio, 24 UI, 393 admin y 371
 Worker); Vite dejó únicamente el aviso conocido de chunk mayor de 500 kB. La
 revisión visual mediante navegador y los gates de staging (preflight 0001–0041,
-migración 0042, deploy apagado/encendido y smokes ficticios) se registran por
-separado cuando terminen.
+migración 0042, deploy apagado/encendido y smokes ficticios) quedaron registrados
+en `docs/verification/2026-09-14-ret-a1-closed-quote-retention-staging.md`.

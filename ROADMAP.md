@@ -292,25 +292,31 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   y `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`. Falta
   únicamente repetir la captura visual 393×852 con un navegador que aplique el
   viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
-- [ ] **RET-A1 — retención y purga segura de cotizaciones cerradas (código local
-  verificado 2026-09-14):** `0041_quote_retention.sql` permanece intacta y la
-  migración aditiva `0042_quote_retention_grace.sql` añade la fecha efectiva
-  persistida. La política owner-only ofrece `1`, `3`, `6`, `12`, `24` meses o
-  `Nunca` desde `closed_at`, más gracia independiente de `7`, `15`, `30` o `60`
-  días (default `12` meses y `30` días). Al marcar `pending_purge` se fija
-  `retention_purge_at`; los cambios posteriores conservan esa fecha para
-  pendientes y solo aplican a nuevas marcas. La purga transaccional procesa
-  lotes deterministas de hasta 50 cotizaciones cerradas sin orden, conserva
-  `quote_number_history`, ledger mínimo sin PII, agregado mensual y tombstones
-  para la limpieza R2; las cotizaciones abiertas, convertidas o vinculadas a
-  órdenes quedan fuera y una reapertura limpia la marca. Settings muestra los
-  dos plazos, el conteo, próxima ejecución, fecha efectiva y advertencia
-  irreversible; el cron existente se guarda a una ejecución diaria mediante
-  `QUOTE_RETENTION_ENABLED`. Contrato, Worker, UI, pruebas focales y
-  typechecks locales pasan. Staging y el cierre Git quedan pendientes de sus
-  gates correspondientes. Evidencia:
-  `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md` y ADR
-  `docs/decisions/0023-closed-quote-retention.md`.
+- [x] **RET-A1 — retención y purga segura de cotizaciones cerradas (integrado y
+   validado en staging 2026-09-14):** `0041_quote_retention.sql` permanece
+   intacta y la migración aditiva `0042_quote_retention_grace.sql` añade la
+   fecha efectiva persistida. La política owner-only ofrece `1`, `3`, `6`, `12`,
+   `24` meses o `Nunca` desde `closed_at`, más gracia independiente de `7`, `15`,
+   `30` o `60` días (default `12` meses y `30` días). Al marcar `pending_purge`
+   se fija `retention_purge_at`; los cambios posteriores conservan esa fecha
+   para pendientes y solo aplican a nuevas marcas. La purga transaccional
+   procesa lotes deterministas de hasta 50 cotizaciones cerradas sin orden,
+   conserva `quote_number_history`, ledger mínimo sin PII, agregado mensual y
+   tombstones para la limpieza R2; las cotizaciones abiertas, convertidas o
+   vinculadas a órdenes quedan fuera y una reapertura limpia la marca. Settings
+   muestra los dos plazos, el conteo, próxima ejecución, fecha efectiva y
+   advertencia irreversible; el cron existente se guarda a una ejecución diaria
+   mediante `QUOTE_RETENTION_ENABLED`. El PR #74 se integró sin squash en
+   `9d46eb3c0835eb42ead10ef164d47a29fec90496`; `0042` quedó aplicada sin drift
+   en Turso staging y el Worker staging se validó apagado y encendido con los
+   SHA `205cc3de-7f5d-4eff-bb9e-aa2fb798de7a` y
+   `4907b52c-30f9-491b-b75b-aff9943e8726`. El smoke ficticio confirmó marca,
+   preservación de `purge_at`, purga, historial, ledger, agregado, tombstone,
+   cron y restauración de settings; la revisión visual real cubrió `393×852` y
+   `1280×900` sin overflow. No se tocó producción, Vercel, DNS ni Supabase.
+   Evidencia: `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md`,
+   `docs/verification/2026-09-14-ret-a1-closed-quote-retention-staging.md` y
+   `docs/decisions/0023-closed-quote-retention.md`.
 - [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
   Cotizaciones y Clientes comparten una distribución reutilizable: filas
   compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
