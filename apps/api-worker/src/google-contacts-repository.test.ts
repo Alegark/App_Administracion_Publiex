@@ -420,4 +420,100 @@ describe("GoogleContactsRepository", () => {
       trade_name: null,
     });
   });
+
+  it("links by email when the phone does not match an existing customer", async () => {
+    const executor = sqliteExecutor();
+    await migrate(executor);
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, email, revision, deleted_at, created_at, updated_at
+       ) VALUES (?, 'persona', ?, ?, ?, 1, NULL, ?, ?)`,
+      [
+        "customer-email",
+        "Ada Existente",
+        "+584149999999",
+        "ada@example.test",
+        "2026-09-15T10:00:00.000Z",
+        "2026-09-15T10:00:00.000Z",
+      ],
+    );
+    const repository = new GoogleContactsRepository(executor, clock);
+    await repository.saveConnected({
+      subjectHash: "d".repeat(64),
+      accountEmailMasked: null,
+      encryptedRefreshToken: "ciphertext",
+      tokenIv: "iv",
+      tokenKeyVersion: 1,
+      grantedScopes: ["https://www.googleapis.com/auth/contacts.readonly"],
+      actor: "owner-1",
+      requestId: "request-connect",
+    });
+    const lease = await repository.claimLease("owner-1", "manual", "request-sync");
+    const run = await repository.beginRun(lease!, "manual", "owner-1", "request-sync");
+    const staged = await repository.stagePage(run, {
+      connections: [person],
+      nextPageToken: null,
+      nextSyncToken: "cursor-email",
+    });
+    await repository.finalizeRun(run, "cursor-email", staged);
+
+    const proposals = await repository.listProposals({ limit: 50, offset: 0 });
+    expect(proposals.proposals[0]).toMatchObject({
+      action: "link_customer",
+      classification: "exact_email",
+      candidate_customer_id: "customer-email",
+    });
+  });
+
+  it("flags a local conflict when phone and email match different customers", async () => {
+    const executor = sqliteExecutor();
+    await migrate(executor);
+    await executor.execute(
+      `INSERT INTO customers (
+         id, type, name, phone, email, revision, deleted_at, created_at, updated_at
+       ) VALUES
+         (?, 'persona', ?, ?, ?, 1, NULL, ?, ?),
+         (?, 'persona', ?, ?, ?, 1, NULL, ?, ?)`,
+      [
+        "customer-phone",
+        "Por Teléfono",
+        "+584141234567",
+        "phone@example.test",
+        "2026-09-15T10:00:00.000Z",
+        "2026-09-15T10:00:00.000Z",
+        "customer-email",
+        "Por Correo",
+        "+584148888888",
+        "ada@example.test",
+        "2026-09-15T10:00:00.000Z",
+        "2026-09-15T10:00:00.000Z",
+      ],
+    );
+    const repository = new GoogleContactsRepository(executor, clock);
+    await repository.saveConnected({
+      subjectHash: "e".repeat(64),
+      accountEmailMasked: null,
+      encryptedRefreshToken: "ciphertext",
+      tokenIv: "iv",
+      tokenKeyVersion: 1,
+      grantedScopes: ["https://www.googleapis.com/auth/contacts.readonly"],
+      actor: "owner-1",
+      requestId: "request-connect",
+    });
+    const lease = await repository.claimLease("owner-1", "manual", "request-sync");
+    const run = await repository.beginRun(lease!, "manual", "owner-1", "request-sync");
+    const staged = await repository.stagePage(run, {
+      connections: [person],
+      nextPageToken: null,
+      nextSyncToken: "cursor-conflict",
+    });
+    await repository.finalizeRun(run, "cursor-conflict", staged);
+
+    const proposals = await repository.listProposals({ limit: 50, offset: 0 });
+    expect(proposals.proposals[0]).toMatchObject({
+      action: "ignore",
+      classification: "local_conflict",
+      candidate_customer_id: "customer-phone",
+    });
+  });
 });

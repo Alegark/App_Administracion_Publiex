@@ -237,14 +237,6 @@ export function CustomersPage({
     void detailCoordinator.current?.load(initialCustomerId, setDetailState).catch(() => undefined);
   }, [initialCustomerId]);
 
-  const withBalance = customers.filter((customer) => customer.balance_minor > 0);
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-  const sixMonthsAgoKey = sixMonthsAgo.toISOString().slice(0, 10);
-  const inactive = customers.filter(
-    (customer) =>
-      customer.last_purchase_date === null || customer.last_purchase_date <= sixMonthsAgoKey,
-  );
   const visible = customers;
   const activeAdvancedCount = countCustomerAdvancedFilters(advancedApplied);
   const hasCustomerFilters = filter !== "todos" || activeAdvancedCount > 0;
@@ -365,10 +357,7 @@ export function CustomersPage({
       <header className="page__header">
         <div className="page__heading">
           <h1>Clientes</h1>
-          <p>
-            {customers.length} clientes · {withBalance.length} con saldo · {inactive.length} por
-            contactar
-          </p>
+          <p>{customers.length} clientes</p>
         </div>
         <div className="page__actions">
           <Button onClick={() => setCreateOpen(true)}>

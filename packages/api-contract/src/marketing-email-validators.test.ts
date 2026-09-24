@@ -90,11 +90,12 @@ describe("marketing email contracts", () => {
   it("valida resultados agregados de campaña y fechas de actividad", () => {
     const results = {
       campaign_id: "campaign-1",
-      recipient_count: 4,
+      recipient_count: 5,
       queued_count: 1,
       sending_count: 0,
       sent_count: 2,
       error_count: 1,
+      retry_count: 1,
       not_queued_count: 0,
       accepted_event_count: 2,
       temporary_failure_event_count: 1,
@@ -107,7 +108,13 @@ describe("marketing email contracts", () => {
     expect(isMarketingCampaignResultsResponse({ results, request_id: "request-4" })).toBe(true);
     expect(
       isMarketingCampaignResultsResponse({
-        results: { ...results, sent_count: 1, not_queued_count: 1 },
+        results: {
+          ...results,
+          recipient_count: 4,
+          sent_count: 1,
+          not_queued_count: 1,
+          retry_count: 0,
+        },
         request_id: "request-4",
       }),
     ).toBe(true);

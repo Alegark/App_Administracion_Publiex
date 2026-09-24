@@ -150,6 +150,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   pruebas, más 8 del inventariado). Evidencia:
   `docs/verification/2026-09-24-commercial-flow-corrections.md`.
 
+- **Corte local customers-contacts-marketing (2026-09-24):** dedup Google
+  Contacts evalúa email con teléfono no coincidente y conflictos cruzados;
+  outbox separa `error_count`/`retry_count`, alinea elegibles con
+  `next_attempt_at` y deja `terminal_outcome` nulo en reintentos; header de
+  Clientes sin contadores locales engañosos; Auth0 fail-closed en rutas GC;
+  helpers JSON compartidos. Sin migraciones, bindings, secretos ni despliegue.
+  `pnpm check` pasó (84 + 10 + 24 + 422 + 412 pruebas, más 8 del inventariado).
+  Evidencia: `docs/verification/2026-09-24-customers-contacts-marketing.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

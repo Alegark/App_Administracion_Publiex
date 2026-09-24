@@ -19,6 +19,7 @@ import {
 } from "@publiex/api-contract";
 
 import { fetchMutation } from "../../app/mutation-guard";
+import { googleContactsErrorCode, readGoogleContactsJson } from "../google-contacts-response";
 
 export class GoogleContactsCustomerApiError extends Error {
   readonly status: number;
@@ -32,22 +33,6 @@ export class GoogleContactsCustomerApiError extends Error {
   }
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function errorCode(body: unknown): string | undefined {
-  if (!body || typeof body !== "object") return undefined;
-  const error = (body as { error?: unknown }).error;
-  if (!error || typeof error !== "object") return undefined;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
-
 function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
@@ -56,12 +41,12 @@ export async function getGoogleContactsImportStatus(): Promise<GoogleContactsCon
   const response = await fetch(GOOGLE_CONTACTS_STATUS_ENDPOINT, {
     headers: { accept: "application/json" },
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsStatusResponse(body)) {
     throw new GoogleContactsCustomerApiError(
       "No se pudo cargar el estado de la importación.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body.connection;
@@ -72,12 +57,12 @@ export async function triggerGoogleContactsSync(): Promise<GoogleContactsSyncRun
     method: "POST",
     headers: { accept: "application/json" },
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsSyncResponse(body)) {
     throw new GoogleContactsCustomerApiError(
       "No se pudo iniciar la actualización de contactos.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body.run;
@@ -101,12 +86,12 @@ export async function listGoogleContactsProposals(
   const response = await fetch(`${GOOGLE_CONTACTS_PROPOSALS_ENDPOINT}?${params.toString()}`, {
     headers: { accept: "application/json" },
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsProposalListResponse(body)) {
     throw new GoogleContactsCustomerApiError(
       "No se pudieron cargar las propuestas de contactos.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body;
@@ -124,12 +109,12 @@ export async function confirmGoogleContactsProposals(
     },
     body: JSON.stringify({ proposals }),
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsConfirmResponse(body)) {
     throw new GoogleContactsCustomerApiError(
       "No se pudieron confirmar las propuestas.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body;

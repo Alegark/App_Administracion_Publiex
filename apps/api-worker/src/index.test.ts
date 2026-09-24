@@ -26,6 +26,10 @@ import {
   WEBSITE_ANALYTICS_ENDPOINT,
   GOOGLE_CONTACTS_STATUS_ENDPOINT,
   GOOGLE_CONTACTS_OAUTH_START_ENDPOINT,
+  GOOGLE_CONTACTS_DISCONNECT_ENDPOINT,
+  GOOGLE_CONTACTS_SYNC_ENDPOINT,
+  GOOGLE_CONTACTS_PROPOSALS_ENDPOINT,
+  GOOGLE_CONTACTS_CONFIRM_ENDPOINT,
   isGoogleContactsStatusResponse,
   isGoogleContactsOAuthStartResponse,
 } from "@publiex/api-contract";
@@ -474,6 +478,77 @@ describe("api worker", () => {
     expect(isGoogleContactsStatusResponse(body)).toBe(true);
     expect(body).not.toHaveProperty("refresh_token");
     expect((body as { connection: { status: string } }).connection.status).toBe("disconnected");
+  });
+
+  it("falla cerrado las rutas de Google Contacts con Auth0 sin permiso customers.contacts.manage", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const rawSession = "g".repeat(43);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawSession));
+    const sessionHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await executor.execute(
+      `INSERT INTO auth_sessions
+       (session_hash, provider, provider_subject, email_snapshot, display_name,
+        created_at, expires_at, last_seen_at)
+       VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionHash,
+        "auth0|owner-1",
+        "owner@publiex.test",
+        "Propietario Publiex",
+        "2023-11-14T22:13:20.000Z",
+        "2023-11-21T22:13:20.000Z",
+        "2023-11-14T22:13:20.000Z",
+      ],
+    );
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      auth0: { nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const cookie = `publiex_session=${rawSession}`;
+    const routes: Array<{ path: string; method: string }> = [
+      { path: GOOGLE_CONTACTS_STATUS_ENDPOINT, method: "GET" },
+      { path: GOOGLE_CONTACTS_OAUTH_START_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_DISCONNECT_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_SYNC_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_PROPOSALS_ENDPOINT, method: "GET" },
+      { path: GOOGLE_CONTACTS_CONFIRM_ENDPOINT, method: "POST" },
+    ];
+
+    for (const route of routes) {
+      const response = await handler(
+        new Request(`https://publiex.test${route.path}`, {
+          method: route.method,
+          headers: {
+            Cookie: cookie,
+            accept: "application/json",
+            ...(route.method === "POST"
+              ? { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() }
+              : {}),
+          },
+          body:
+            route.method === "POST" && route.path === GOOGLE_CONTACTS_CONFIRM_ENDPOINT
+              ? JSON.stringify({ proposals: [] })
+              : route.method === "POST" && route.path === GOOGLE_CONTACTS_DISCONNECT_ENDPOINT
+                ? JSON.stringify({ confirm: true })
+                : undefined,
+        }),
+        auth0Env(),
+      );
+      expect(response.status).toBe(403);
+      const body = (await response.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("FORBIDDEN");
+    }
   });
 
   it("crea un state OAuth de un solo uso sin exponer secretos al frontend", async () => {

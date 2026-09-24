@@ -219,7 +219,8 @@ async function countEligibleRecipients(
         AND eo.attempt_count < ?
         AND (
           eo.status = 'queued' OR
-          (eo.status = 'error' AND (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error'))
+          (eo.status = 'error' AND (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error')
+           AND eo.next_attempt_at IS NOT NULL)
         )`,
     [campaignId, EMAIL_MAX_ATTEMPTS],
   );
@@ -638,8 +639,13 @@ export class EmailOutboxRepository {
               COALESCE(SUM(CASE WHEN eo.status = 'sending' THEN 1 ELSE 0 END), 0) AS sending_count,
               COALESCE(SUM(CASE WHEN eo.status = 'sent' THEN 1 ELSE 0 END), 0) AS sent_count,
               COALESCE(SUM(CASE WHEN eo.status = 'error' AND
-                                   (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error')
+                                   (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error') AND
+                                   eo.next_attempt_at IS NULL
                                  THEN 1 ELSE 0 END), 0) AS error_count,
+              COALESCE(SUM(CASE WHEN eo.status = 'error' AND
+                                   (eo.terminal_outcome IS NULL OR eo.terminal_outcome = 'error') AND
+                                   eo.next_attempt_at IS NOT NULL
+                                 THEN 1 ELSE 0 END), 0) AS retry_count,
               COALESCE(SUM(CASE WHEN eo.status = 'error' AND eo.terminal_outcome = 'unknown'
                                  THEN 1 ELSE 0 END), 0) AS unknown_count,
               COALESCE(SUM(CASE WHEN eo.id IS NULL THEN 1 ELSE 0 END), 0) AS not_queued_count
@@ -678,6 +684,7 @@ export class EmailOutboxRepository {
       sending_count: Number(countRow.sending_count ?? 0),
       sent_count: Number(countRow.sent_count ?? 0),
       error_count: Number(countRow.error_count ?? 0),
+      retry_count: Number(countRow.retry_count ?? 0),
       unknown_count: Number(countRow.unknown_count ?? 0),
       not_queued_count: Number(countRow.not_queued_count ?? 0),
       accepted_event_count: Number(eventRow.accepted_event_count ?? 0),
@@ -892,12 +899,14 @@ export class EmailOutboxRepository {
     const nextAttemptAt =
       result.kind === "temporary" ? emailRetryAt(claimed.attempt_count, nowIso) : null;
     const deliveryStatus: EmailDeliveryStatus = nextAttemptAt ? "retry_scheduled" : "error";
+    // Terminal marker only when no further retry is scheduled; keep NULL while retrying.
+    const terminalOutcome = nextAttemptAt ? null : "error";
     return inTransaction(this.executor, async (transaction) => {
       const update = await transaction.execute(
         `UPDATE email_outbox
-         SET status = 'error', terminal_outcome = 'error', next_attempt_at = ?, last_error = ?, updated_at = ?
+         SET status = 'error', terminal_outcome = ?, next_attempt_at = ?, last_error = ?, updated_at = ?
          WHERE id = ? AND status = 'sending' AND attempt_count = ?`,
-        [nextAttemptAt, error, nowIso, claimed.id, claimed.attempt_count],
+        [terminalOutcome, nextAttemptAt, error, nowIso, claimed.id, claimed.attempt_count],
       );
       if (update.rowsAffected !== 1) throw new TursoUnavailableError();
       await this.insertEvent(

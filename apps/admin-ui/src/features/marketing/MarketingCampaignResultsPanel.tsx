@@ -121,6 +121,10 @@ export function MarketingCampaignResultsPanel({
               <strong>{countLabel(results.error_count, "con error", "con errores")}</strong>
             </article>
             <article>
+              <span>En reintento</span>
+              <strong>{countLabel(results.retry_count ?? 0, "mensaje")}</strong>
+            </article>
+            <article>
               <span>Resultado desconocido</span>
               <strong>{countLabel(results.unknown_count ?? 0, "mensaje")}</strong>
             </article>
