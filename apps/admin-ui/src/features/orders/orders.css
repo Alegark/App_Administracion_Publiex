@@ -76,6 +76,19 @@
   font-size: 0.9rem;
 }
 
+.order-deliver-balance {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.order-deliver-balance p {
+  margin: 0;
+}
+
+.order-deliver-balance__question {
+  font-weight: 700;
+}
+
 @container operational-list (min-width: 960px) {
   .data-list__head.orders-list__row {
     display: grid;

@@ -1,4 +1,5 @@
 import type { CreateQuoteRequest, Quote, QuoteStatus, QuoteSummary } from "@publiex/api-contract";
+import { calculateQuote } from "@publiex/domain";
 
 import {
   commercialIdentityFromSnapshot,
@@ -17,6 +18,13 @@ export function isLatestRequest(requestId: number, latestRequestId: number): boo
   return requestId === latestRequestId;
 }
 
+/** Tier shape used to resolve quantity discounts the same way the Worker does. */
+export interface QuantityDiscountTier {
+  readonly minimum_quantity: number;
+  readonly amount_off_minor_usd: number;
+  readonly is_active?: boolean;
+}
+
 export interface QuoteEditorLineDraft {
   sortOrder: number;
   productId: string | null;
@@ -30,6 +38,10 @@ export interface QuoteEditorLineDraft {
   appliedPrice: string;
   manualDiscount: string;
   custom: boolean;
+  /** Active catalog tiers; when empty, falls back to quantityDiscountPerUnitMinor. */
+  quantityDiscountTiers: QuantityDiscountTier[];
+  /** Snapshot from a saved quote/order when tiers are not yet loaded. */
+  quantityDiscountPerUnitMinor: number;
 }
 
 export interface QuoteEditorDraft {
@@ -125,6 +137,8 @@ export function draftFromQuote(quote: Quote): QuoteEditorDraft {
       appliedPrice: minorToDecimal(item.applied_unit_price_minor),
       manualDiscount: minorToDecimal(item.manual_line_discount_minor),
       custom: item.is_custom,
+      quantityDiscountTiers: [],
+      quantityDiscountPerUnitMinor: item.quantity_discount_per_unit_minor,
     })),
   };
 }
@@ -169,19 +183,79 @@ function previewMinor(value: string): number {
   }
 }
 
+/**
+ * Mirrors Worker SQL: highest minimum_quantity <= qty among active tiers.
+ * `SELECT ... WHERE minimum_quantity <= ? AND is_active = 1 ORDER BY minimum_quantity DESC LIMIT 1`
+ */
+export function resolveQuantityDiscountPerUnit(
+  tiers: readonly QuantityDiscountTier[],
+  quantity: number,
+  fallbackPerUnit = 0,
+): number {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) return 0;
+  const active = tiers.filter(
+    (tier) =>
+      tier.is_active !== false &&
+      Number.isSafeInteger(tier.minimum_quantity) &&
+      tier.minimum_quantity > 0 &&
+      tier.minimum_quantity <= quantity &&
+      Number.isSafeInteger(tier.amount_off_minor_usd) &&
+      tier.amount_off_minor_usd >= 0,
+  );
+  if (active.length === 0) {
+    return Number.isSafeInteger(fallbackPerUnit) && fallbackPerUnit >= 0 ? fallbackPerUnit : 0;
+  }
+  return active.reduce((best, tier) =>
+    tier.minimum_quantity > best.minimum_quantity ? tier : best,
+  ).amount_off_minor_usd;
+}
+
 export function estimateQuoteTotals(draft: QuoteEditorDraft): QuoteEstimate {
-  const subtotal = draft.items.reduce((sum, item) => {
-    const gross = previewMinor(item.appliedPrice) * (Number(item.quantity) || 0);
-    const manual = Math.min(previewMinor(item.manualDiscount), gross);
-    return sum + gross - manual;
-  }, 0);
-  const generalDiscount = Math.min(previewMinor(draft.generalDiscount), subtotal);
-  const taxable = subtotal - generalDiscount;
+  const lines = draft.items.flatMap((item, index) => {
+    const quantity = Number(item.quantity);
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) return [];
+    const applied = previewMinor(item.appliedPrice);
+    const listed = previewMinor(item.listedPrice);
+    return [
+      {
+        sort_order: Number.isSafeInteger(item.sortOrder) ? item.sortOrder : index,
+        listed_unit_price_minor: listed,
+        applied_unit_price_minor: applied,
+        quantity,
+        quantity_discount_per_unit_minor: resolveQuantityDiscountPerUnit(
+          item.quantityDiscountTiers,
+          quantity,
+          item.quantityDiscountPerUnitMinor,
+        ),
+        manual_line_discount_minor: previewMinor(item.manualDiscount),
+      },
+    ];
+  });
+
+  if (lines.length === 0) {
+    return { subtotal: 0, generalDiscount: 0, tax: 0, total: 0 };
+  }
+
   const taxRate = /^\d+$/.test(draft.taxRateBasisPoints.trim())
     ? Number(draft.taxRateBasisPoints)
     : 0;
-  const tax = draft.taxEnabled ? Math.floor((taxable * taxRate) / 10_000) : 0;
-  return { subtotal, generalDiscount, tax, total: taxable + tax };
+
+  try {
+    const result = calculateQuote({
+      lines,
+      general_discount_minor: previewMinor(draft.generalDiscount),
+      tax_enabled: draft.taxEnabled,
+      tax_rate_basis_points: taxRate > 10_000 ? 0 : taxRate,
+    });
+    return {
+      subtotal: result.items_subtotal_minor,
+      generalDiscount: result.general_discount_minor,
+      tax: result.tax_minor,
+      total: result.total_minor,
+    };
+  } catch {
+    return { subtotal: 0, generalDiscount: 0, tax: 0, total: 0 };
+  }
 }
 
 function integer(value: string, minimum = 1): number {

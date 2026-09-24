@@ -31,10 +31,21 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
+  width: 100%;
 }
 
 .register-payment__footer .publiex-button {
   min-height: 44px;
+}
+
+.order-payment-modal-shell {
+  width: min(520px, 100%);
+}
+
+.order-payment-modal-shell .publiex-modal__footer {
+  display: block;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
 }
 
 .register-payment__field {

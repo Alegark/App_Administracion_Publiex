@@ -14,6 +14,7 @@ import { Check, ChevronDown } from "lucide-react";
 
 import { EXCHANGE_RATE } from "../../app/currency-utils";
 import { mutationErrorMessage } from "../../app/mutation-guard";
+import { getWebsiteRate } from "../web/web-api";
 import { PaymentApiError } from "./payments-api";
 import "./register-payment.css";
 
@@ -40,6 +41,12 @@ const vesFormatter = new Intl.NumberFormat("es-VE", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+
+const FALLBACK_EXCHANGE_RATE = EXCHANGE_RATE.toFixed(2);
+
+function formatRateFromMinor(vesMinorPerUsd: number): string {
+  return (vesMinorPerUsd / 100).toFixed(2);
+}
 
 function parseMinor(value: string): number | null {
   const normalized = value.trim().replace(",", ".");
@@ -121,8 +128,7 @@ export function OrderPaymentModal({
   const [currency, setCurrency] = useState<PaymentCurrency>(firstCurrency);
   const [methodCode, setMethodCode] = useState("");
   const [amount, setAmount] = useState("");
-  const [amountEdited, setAmountEdited] = useState(false);
-  const [exchangeRate, setExchangeRate] = useState(EXCHANGE_RATE.toFixed(2));
+  const [exchangeRate, setExchangeRate] = useState(FALLBACK_EXCHANGE_RATE);
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [methodOpen, setMethodOpen] = useState(false);
@@ -135,6 +141,9 @@ export function OrderPaymentModal({
   const methodTriggerRef = useRef<HTMLButtonElement>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const idempotencyFingerprintRef = useRef<string | null>(null);
+  const amountEditedRef = useRef(false);
+  const rateEditedRef = useRef(false);
+  const currencyRef = useRef<PaymentCurrency>(firstCurrency);
 
   const currencyMethods = useMemo(
     () => methods.filter((method) => method.currency === currency),
@@ -149,11 +158,14 @@ export function OrderPaymentModal({
     if (!open) return;
     const initialCurrency = availableCurrencies[0] ?? "USD";
     const initialMethods = methods.filter((method) => method.currency === initialCurrency);
+    const initialRate = FALLBACK_EXCHANGE_RATE;
+    amountEditedRef.current = false;
+    rateEditedRef.current = false;
+    currencyRef.current = initialCurrency;
     setCurrency(initialCurrency);
     setMethodCode(initialMethods[0]?.code ?? "");
-    setAmount(suggestedAmount(balance.balance_minor, initialCurrency, EXCHANGE_RATE.toFixed(2)));
-    setAmountEdited(false);
-    setExchangeRate(EXCHANGE_RATE.toFixed(2));
+    setAmount(suggestedAmount(balance.balance_minor, initialCurrency, initialRate));
+    setExchangeRate(initialRate);
     setReference("");
     setNote("");
     setMethodOpen(false);
@@ -163,6 +175,26 @@ export function OrderPaymentModal({
     setError(null);
     idempotencyKeyRef.current = null;
     idempotencyFingerprintRef.current = null;
+
+    let cancelled = false;
+    void getWebsiteRate()
+      .then((response) => {
+        if (cancelled || !response.current) return;
+        const rate = formatRateFromMinor(response.current.ves_minor_per_usd);
+        if (!rateEditedRef.current) {
+          setExchangeRate(rate);
+        }
+        if (!amountEditedRef.current && !rateEditedRef.current && currencyRef.current === "VES") {
+          setAmount(suggestedAmount(balance.balance_minor, "VES", rate));
+        }
+      })
+      .catch(() => {
+        // Fallback EXCHANGE_RATE already applied as initial value.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [availableCurrencies, balance.balance_minor, methods, open]);
 
   useEffect(() => {
@@ -189,11 +221,12 @@ export function OrderPaymentModal({
 
   const selectCurrency = (next: PaymentCurrency) => {
     setCurrency(next);
+    currencyRef.current = next;
     const nextMethod = methods.find((method) => method.currency === next);
     setMethodCode(nextMethod?.code ?? "");
     setActiveMethodIndex(0);
     setAmount(suggestedAmount(balance.balance_minor, next, exchangeRate));
-    setAmountEdited(false);
+    amountEditedRef.current = false;
     setMethodOpen(false);
     setError(null);
   };
@@ -333,7 +366,22 @@ export function OrderPaymentModal({
   };
 
   return (
-    <Modal open={open} onClose={submitting ? () => undefined : onClose} title="Registrar pago">
+    <Modal
+      open={open}
+      onClose={submitting ? () => undefined : onClose}
+      title="Registrar pago"
+      className="order-payment-modal-shell"
+      footer={
+        <div className="register-payment__footer">
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Cancelar
+          </Button>
+          <Button onClick={() => void submit()} disabled={submitting || methods.length === 0}>
+            {submitting ? "Guardando…" : "Registrar pago"}
+          </Button>
+        </div>
+      }
+    >
       <div className="order-payment-modal">
         <div className="order-payment-modal__order">
           <span className="register-payment__label">Pedido</span>
@@ -374,7 +422,7 @@ export function OrderPaymentModal({
           value={amount}
           onChange={(event) => {
             setAmount(event.target.value);
-            setAmountEdited(true);
+            amountEditedRef.current = true;
           }}
           hint="Se aceptan hasta dos decimales."
           disabled={submitting || balance.balance_minor <= 0}
@@ -388,7 +436,8 @@ export function OrderPaymentModal({
             value={exchangeRate}
             onChange={(event) => {
               setExchangeRate(event.target.value);
-              if (amountEdited) return;
+              rateEditedRef.current = true;
+              if (amountEditedRef.current) return;
               const next = suggestedAmount(balance.balance_minor, "VES", event.target.value);
               if (next !== "") setAmount(next);
             }}
@@ -484,15 +533,6 @@ export function OrderPaymentModal({
             {error}
           </p>
         ) : null}
-
-        <div className="register-payment__footer">
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
-            Cancelar
-          </Button>
-          <Button onClick={() => void submit()} disabled={submitting || methods.length === 0}>
-            {submitting ? "Guardando…" : "Registrar pago"}
-          </Button>
-        </div>
       </div>
     </Modal>
   );

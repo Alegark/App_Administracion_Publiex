@@ -68,6 +68,8 @@ const draft: QuoteEditorDraft = {
       appliedPrice: "9.50",
       manualDiscount: "0.50",
       custom: true,
+      quantityDiscountTiers: [],
+      quantityDiscountPerUnitMinor: 0,
     },
   ],
 };
@@ -87,6 +89,56 @@ describe("quote state helpers", () => {
       items: [{ ...draft.items[0]!, quantity: "2", appliedPrice: "10.00", manualDiscount: "3.00" }],
     });
     expect(result).toEqual({ subtotal: 17_00, generalDiscount: 2_00, tax: 2_40, total: 17_40 });
+  });
+
+  it("estima con descuento por cantidad alineado a calculateQuote del dominio", () => {
+    const result = estimateQuoteTotals({
+      ...draft,
+      generalDiscount: "0.00",
+      taxEnabled: false,
+      taxRateBasisPoints: "0",
+      items: [
+        {
+          ...draft.items[0]!,
+          quantity: "10",
+          appliedPrice: "10.00",
+          listedPrice: "10.00",
+          manualDiscount: "0.00",
+          custom: false,
+          quantityDiscountTiers: [
+            { minimum_quantity: 5, amount_off_minor_usd: 50, is_active: true },
+            { minimum_quantity: 10, amount_off_minor_usd: 150, is_active: true },
+          ],
+          quantityDiscountPerUnitMinor: 0,
+        },
+      ],
+    });
+    // 10 × ($10.00 − $1.50) = $85.00
+    expect(result).toEqual({ subtotal: 85_00, generalDiscount: 0, tax: 0, total: 85_00 });
+  });
+
+  it("elige el tramo vigente más alto y ignora inactivos", () => {
+    const result = estimateQuoteTotals({
+      ...draft,
+      generalDiscount: "0.00",
+      taxEnabled: false,
+      items: [
+        {
+          ...draft.items[0]!,
+          quantity: "8",
+          appliedPrice: "10.00",
+          manualDiscount: "0.00",
+          quantityDiscountTiers: [
+            { minimum_quantity: 5, amount_off_minor_usd: 100, is_active: true },
+            { minimum_quantity: 10, amount_off_minor_usd: 250, is_active: true },
+            { minimum_quantity: 8, amount_off_minor_usd: 999, is_active: false },
+          ],
+          quantityDiscountPerUnitMinor: 0,
+        },
+      ],
+    });
+    // 8 × ($10.00 − $1.00) = $72.00
+    expect(result).toEqual({ subtotal: 72_00, generalDiscount: 0, tax: 0, total: 72_00 });
   });
 
   it("no lanza durante preview con importes incompletos o inválidos", () => {

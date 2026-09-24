@@ -294,6 +294,16 @@ export class ReceiptRepository {
     if (sequenceUpdate.rowsAffected !== 1) throw new RevisionConflictError();
 
     const receiptId = this.clock.uuid();
+    const previous = await transaction.execute(
+      `SELECT id FROM receipts
+       WHERE order_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 1`,
+      [orderId],
+    );
+    const supersedesReceiptId = previous.rows[0]
+      ? requiredRowText(previous.rows[0], "id", 200)
+      : null;
     const insert = await transaction.execute(
       `INSERT INTO receipts (
          id, document_number, order_id, order_document_number, order_status,
@@ -302,7 +312,7 @@ export class ReceiptRepository {
          business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
          tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor,
          generated_for_payment_id, supersedes_receipt_id, created_by, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         receiptId,
         documentNumber,
@@ -325,6 +335,7 @@ export class ReceiptRepository {
         rowInteger(order, "paid_minor"),
         rowInteger(order, "balance_minor"),
         paymentId,
+        supersedesReceiptId,
         actor,
         now,
       ],
