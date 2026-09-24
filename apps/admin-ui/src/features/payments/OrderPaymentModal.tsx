@@ -142,6 +142,8 @@ export function OrderPaymentModal({
   const idempotencyKeyRef = useRef<string | null>(null);
   const idempotencyFingerprintRef = useRef<string | null>(null);
   const amountEditedRef = useRef(false);
+  const rateEditedRef = useRef(false);
+  const currencyRef = useRef<PaymentCurrency>(firstCurrency);
 
   const currencyMethods = useMemo(
     () => methods.filter((method) => method.currency === currency),
@@ -158,6 +160,8 @@ export function OrderPaymentModal({
     const initialMethods = methods.filter((method) => method.currency === initialCurrency);
     const initialRate = FALLBACK_EXCHANGE_RATE;
     amountEditedRef.current = false;
+    rateEditedRef.current = false;
+    currencyRef.current = initialCurrency;
     setCurrency(initialCurrency);
     setMethodCode(initialMethods[0]?.code ?? "");
     setAmount(suggestedAmount(balance.balance_minor, initialCurrency, initialRate));
@@ -177,9 +181,11 @@ export function OrderPaymentModal({
       .then((response) => {
         if (cancelled || !response.current) return;
         const rate = formatRateFromMinor(response.current.ves_minor_per_usd);
-        setExchangeRate(rate);
-        if (!amountEditedRef.current) {
-          setAmount(suggestedAmount(balance.balance_minor, initialCurrency, rate));
+        if (!rateEditedRef.current) {
+          setExchangeRate(rate);
+        }
+        if (!amountEditedRef.current && !rateEditedRef.current && currencyRef.current === "VES") {
+          setAmount(suggestedAmount(balance.balance_minor, "VES", rate));
         }
       })
       .catch(() => {
@@ -215,6 +221,7 @@ export function OrderPaymentModal({
 
   const selectCurrency = (next: PaymentCurrency) => {
     setCurrency(next);
+    currencyRef.current = next;
     const nextMethod = methods.find((method) => method.currency === next);
     setMethodCode(nextMethod?.code ?? "");
     setActiveMethodIndex(0);
@@ -429,6 +436,7 @@ export function OrderPaymentModal({
             value={exchangeRate}
             onChange={(event) => {
               setExchangeRate(event.target.value);
+              rateEditedRef.current = true;
               if (amountEditedRef.current) return;
               const next = suggestedAmount(balance.balance_minor, "VES", event.target.value);
               if (next !== "") setAmount(next);

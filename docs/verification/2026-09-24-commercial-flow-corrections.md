@@ -29,6 +29,10 @@
    `Modal` (fuera del cuerpo con scroll). En BsF, Referencia/Nota pueden
    desplazarse; Cancelar/Registrar permanecen a la vista en 1440×900 y
    393×852.
+6. **Carrera de precarga de tasa.** La respuesta de `getWebsiteRate` no
+   sobrescribe una tasa escrita a mano (`rateEditedRef`) ni recalcula el monto
+   con la moneda inicial: usa `currencyRef` y solo sugiere BsF si la moneda
+   actual es VES y el monto no fue editado.
 
 ## TODO/DECISION
 

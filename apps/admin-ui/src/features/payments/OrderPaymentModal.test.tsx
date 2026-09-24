@@ -360,4 +360,73 @@ describe("OrderPaymentModal", () => {
     expect(modal.decimalInputs()[0]?.value).toBe("3650.00");
     await modal.cleanup();
   });
+
+  it("aplica la tasa remota al monto BsF si el usuario ya cambió a BsF", async () => {
+    let resolveRate!: (value: unknown) => void;
+    websiteMocks.getWebsiteRate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRate = resolve;
+      }),
+    );
+
+    const modal = await renderModal(1000);
+    await act(async () => modal.button("BsF").click());
+    expect(modal.decimalInputs()[0]?.value).toBe("1005.00");
+    expect(modal.decimalInputs()[1]?.value).toBe("100.50");
+
+    await act(async () => {
+      resolveRate({
+        current: {
+          id: "rate-late",
+          ves_minor_per_usd: 36_500,
+          source: "manual",
+          effective_at: "2026-09-24T00:00:00.000Z",
+          revision: 4,
+          created_at: "2026-09-24T00:00:00.000Z",
+        },
+        history: [],
+        request_id: "req-late",
+      });
+      await Promise.resolve();
+    });
+
+    expect(modal.decimalInputs()[1]?.value).toBe("365.00");
+    expect(modal.decimalInputs()[0]?.value).toBe("3650.00");
+    await modal.cleanup();
+  });
+
+  it("no sobrescribe una tasa escrita a mano cuando llega la respuesta remota", async () => {
+    let resolveRate!: (value: unknown) => void;
+    websiteMocks.getWebsiteRate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRate = resolve;
+      }),
+    );
+
+    const modal = await renderModal(1000);
+    await act(async () => modal.button("BsF").click());
+    await act(async () => setInputValue(modal.decimalInputs()[1]!, "750.50"));
+    expect(modal.decimalInputs()[1]?.value).toBe("750.50");
+    expect(modal.decimalInputs()[0]?.value).toBe("7505.00");
+
+    await act(async () => {
+      resolveRate({
+        current: {
+          id: "rate-late",
+          ves_minor_per_usd: 36_500,
+          source: "manual",
+          effective_at: "2026-09-24T00:00:00.000Z",
+          revision: 4,
+          created_at: "2026-09-24T00:00:00.000Z",
+        },
+        history: [],
+        request_id: "req-late",
+      });
+      await Promise.resolve();
+    });
+
+    expect(modal.decimalInputs()[1]?.value).toBe("750.50");
+    expect(modal.decimalInputs()[0]?.value).toBe("7505.00");
+    await modal.cleanup();
+  });
 });
