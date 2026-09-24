@@ -119,7 +119,7 @@ export async function getOrderPaymentBalance(orderId: string): Promise<OrderBala
 }
 
 export async function createPayment(
-  input: CreatePaymentRequest,
+  input: Omit<CreatePaymentRequest, "idempotency_key"> & { readonly idempotency_key?: string },
   idempotencyKey = input.idempotency_key ?? crypto.randomUUID(),
 ): Promise<Payment> {
   const payload = { ...input, idempotency_key: undefined };

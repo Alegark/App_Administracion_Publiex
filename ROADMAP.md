@@ -134,6 +134,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   despliegues ni cambios en staging/producción. Evidencia:
   `docs/verification/2026-09-15-gc-a1-a2-local-checkpoint.md`.
 
+- **Corte local worker-security-hardening (2026-09-24):** Access JWT fail-closed
+  por `kid`, PKCE S256 en Google Contacts (verifier en cookie HttpOnly),
+  recalculo/tope de `amount_usd_minor` en analytics público, upload multipart
+  con tope de stream/413/411, e `idempotency_key` obligatorio en pagos. Sin
+  migraciones, bindings, secretos ni despliegue. Rate limit distribuido del
+  intake analytics y mutaciones admin quedan como TODO/DECISION. Evidencia:
+  `docs/verification/2026-09-24-worker-security-hardening.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

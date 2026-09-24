@@ -269,10 +269,12 @@ import { API_SECURITY_HEADERS, isMutationOriginAllowed } from "./request-securit
 import {
   clearOauthStateCookie,
   createGoogleAuthorizationUrl,
+  createGoogleOAuthPkceVerifier,
   createGoogleOAuthState,
   decryptGoogleRefreshToken,
   encryptGoogleRefreshToken,
   exchangeGoogleOAuthCode,
+  googleOAuthPkceChallenge,
   hashGoogleOAuthState,
   hashGoogleContactsSubject,
   oauthStateCookie,
@@ -492,6 +494,33 @@ function isFileFormEntry(value: FormDataEntryValue | null): value is File {
   );
 }
 
+async function readUploadBodyBounded(request: Request, maxBytes: number): Promise<Uint8Array> {
+  if (!request.body) {
+    throw new MediaUploadValidationError("La carga requiere Content-Length.", 411);
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new MediaUploadValidationError("La carga supera el límite permitido de 5 MiB.", 413);
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
 async function parseMediaUpload(
   request: Request,
   entity: MediaUploadInput["entity"],
@@ -501,16 +530,30 @@ async function parseMediaUpload(
   if (!contentType.startsWith("multipart/form-data;")) {
     throw new MediaUploadValidationError("La carga debe usar un formulario multipart.");
   }
+  const maxFormBytes = MEDIA_UPLOAD_MAX_BYTES + 256 * 1024;
   const contentLength = request.headers.get("content-length");
-  if (contentLength) {
+  if (contentLength !== null) {
     const length = Number(contentLength);
-    if (!Number.isSafeInteger(length) || length > MEDIA_UPLOAD_MAX_BYTES + 256 * 1024) {
-      throw new MediaUploadValidationError("La carga supera el límite permitido de 5 MiB.");
+    if (!Number.isSafeInteger(length) || length < 0) {
+      throw new MediaUploadValidationError("Content-Length no es válido.");
+    }
+    if (length > maxFormBytes) {
+      throw new MediaUploadValidationError("La carga supera el límite permitido de 5 MiB.", 413);
     }
   }
+  const bodyBytes = await readUploadBodyBounded(request, maxFormBytes);
+  const headers = new Headers(request.headers);
+  headers.set("content-length", String(bodyBytes.byteLength));
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await new Request(request.url, {
+      method: request.method,
+      headers,
+      body: bodyBytes.buffer.slice(
+        bodyBytes.byteOffset,
+        bodyBytes.byteOffset + bodyBytes.byteLength,
+      ) as ArrayBuffer,
+    }).formData();
   } catch {
     throw new MediaUploadValidationError("El formulario de imagen no es válido.");
   }
@@ -946,7 +989,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       const state = url.searchParams.get("state");
       const cookieState = readOauthStateCookie(request.headers.get("cookie"));
-      if (!state || !cookieState || state !== cookieState) {
+      if (!state || !cookieState || state !== cookieState.state) {
         return clearState(
           errorResponse("VALIDATION_ERROR", "El estado OAuth no es válido.", requestId, 400),
         );
@@ -988,6 +1031,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
         const tokenSet = await exchangeGoogleOAuthCode(
           oauthConfig,
           code,
+          cookieState.codeVerifier,
           deps.googleContacts?.oauthFetch,
         );
         const encrypted = await encryptGoogleRefreshToken(
@@ -1070,6 +1114,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
 
       try {
         let snapshot;
+        let product;
         if (body.event_type === "product_view" || body.event_type === "add_to_cart") {
           const slug = body.product_slug;
           if (!slug) {
@@ -1080,7 +1125,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               400,
             );
           }
-          const product = await new CatalogRepository(executor).getProductBySlug(slug);
+          product = await new CatalogRepository(executor).getProductBySlug(slug);
           if (!product) {
             return errorResponse(
               "VALIDATION_ERROR",
@@ -1095,7 +1140,11 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             category_name: product.category_name,
           };
         }
-        await new AnalyticsRepository(executor, deps.turso?.clock).recordEvent(body, snapshot);
+        await new AnalyticsRepository(executor, deps.turso?.clock).recordEvent(
+          body,
+          snapshot,
+          product,
+        );
         const responseBody = { accepted: true as const, request_id: requestId };
         if (!isCatalogAnalyticsEventResponse(responseBody)) throw new TursoUnavailableError();
         return json(responseBody, { status: 202 });
@@ -1397,15 +1446,20 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
           return errorResponse("VALIDATION_ERROR", "La ruta no admite parametros.", requestId, 400);
         }
         const state = createGoogleOAuthState();
+        const codeVerifier = createGoogleOAuthPkceVerifier();
         const stateHash = await hashGoogleOAuthState(state);
         const config = googleContactsOAuthConfig(env);
         try {
           const expiresAt = new Date(Date.parse(clock.nowIso()) + 10 * 60 * 1000).toISOString();
           await repository.createOAuthState(stateHash, actor, null, config.redirectUri, expiresAt);
-          const authorizationUrl = createGoogleAuthorizationUrl(config, state);
+          const authorizationUrl = createGoogleAuthorizationUrl(
+            config,
+            state,
+            await googleOAuthPkceChallenge(codeVerifier),
+          );
           const body = { authorization_url: authorizationUrl, request_id: requestId };
           if (!isGoogleContactsOAuthStartResponse(body)) throw new TursoUnavailableError();
-          const headers = new Headers({ "Set-Cookie": oauthStateCookie(state) });
+          const headers = new Headers({ "Set-Cookie": oauthStateCookie(state, codeVerifier) });
           return json(body, { headers });
         } catch (error) {
           if (error instanceof GoogleContactsOAuthError && error.kind === "configuration") {
@@ -2178,7 +2232,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             metadata = await prepareMediaUpload(input);
           } catch (error) {
             if (error instanceof MediaUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, error.status);
             }
             return errorResponse(
               "SERVICE_UNAVAILABLE",
@@ -2275,7 +2329,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               );
             }
             if (error instanceof MediaUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, error.status);
             }
             if (error instanceof RecordNotFoundError) {
               return errorResponse("NOT_FOUND", "El banner solicitado no existe.", requestId, 404);
@@ -3782,7 +3836,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
             metadata = await prepareMediaUpload(input);
           } catch (error) {
             if (error instanceof MediaUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, error.status);
             }
             return errorResponse(
               "SERVICE_UNAVAILABLE",
@@ -3866,7 +3920,7 @@ export function createWorkerRequestHandler(deps: WorkerDeps = {}) {
               );
             }
             if (error instanceof MediaUploadValidationError) {
-              return errorResponse("VALIDATION_ERROR", error.message, requestId, 400);
+              return errorResponse("VALIDATION_ERROR", error.message, requestId, error.status);
             }
             if (error instanceof RecordNotFoundError) {
               return errorResponse("NOT_FOUND", "La imagen solicitada no existe.", requestId, 404);

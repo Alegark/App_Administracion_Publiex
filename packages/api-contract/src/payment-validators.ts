@@ -34,7 +34,8 @@ export interface CreatePaymentRequest {
   readonly reference?: string | null;
   readonly note?: string | null;
   readonly exchange_rate_minor_per_usd?: number | null;
-  readonly idempotency_key?: string | null;
+  /** Required for create; the HTTP route also requires Idempotency-Key. */
+  readonly idempotency_key: string;
 }
 
 export interface PaymentListResponse {
@@ -244,11 +245,9 @@ export function isCreatePaymentRequest(value: unknown): value is CreatePaymentRe
     return false;
   }
   if (
-    candidate.idempotency_key !== undefined &&
-    candidate.idempotency_key !== null &&
-    (typeof candidate.idempotency_key !== "string" ||
-      candidate.idempotency_key.length === 0 ||
-      candidate.idempotency_key.length > PAYMENT_STRING_LIMITS.idempotency_key)
+    typeof candidate.idempotency_key !== "string" ||
+    candidate.idempotency_key.length === 0 ||
+    candidate.idempotency_key.length > PAYMENT_STRING_LIMITS.idempotency_key
   ) {
     return false;
   }

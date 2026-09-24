@@ -72,10 +72,12 @@ export interface MediaUploadPersistence<T> {
 
 export class MediaUploadValidationError extends Error {
   readonly code = "MEDIA_UPLOAD_INVALID" as const;
+  readonly status: number;
 
-  constructor(message: string) {
+  constructor(message: string, status = 400) {
     super(message);
     this.name = "MediaUploadValidationError";
+    this.status = status;
   }
 }
 
