@@ -11,6 +11,7 @@ import {
   emptyCommercialIdentity,
   type CommercialIdentityValue,
 } from "../customers/commercial-identity";
+import { businessDateIso } from "../../app/business-date";
 import { getProduct, listProducts } from "../products/products-api";
 import { resolveQuantityDiscountPerUnit, type QuantityDiscountTier } from "../quotes/quote-state";
 import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
@@ -103,7 +104,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [customQuantity, setCustomQuantity] = useState("1");
   const [generalDiscount, setGeneralDiscount] = useState("0.00");
   const [tax, setTax] = useState({ enabled: false, rateBasisPoints: 0 });
-  const [businessDate, setBusinessDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [businessDate, setBusinessDate] = useState(() => businessDateIso());
   const hydrationSequence = useRef(0);
 
   const loadResources = useCallback(async () => {

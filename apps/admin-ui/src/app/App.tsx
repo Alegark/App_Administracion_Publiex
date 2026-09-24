@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 import {
   BarChart3,
@@ -37,7 +37,6 @@ import { QuoteEditorPage } from "../features/quotes/QuoteEditorPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { WebPage } from "../features/web/WebPage";
-import { PublicCatalogApp } from "../features/public-catalog/PublicCatalogApp";
 import { ModulePlaceholder } from "./ModulePlaceholder";
 import { SessionGate } from "./SessionGate";
 import { QuickMenu } from "./QuickMenu";
@@ -49,6 +48,11 @@ import { useServiceHealth } from "./useServiceHealth";
 import { adminModuleFromPath, adminPathForModule, isPublicCatalogPath } from "./app-routes";
 import "./App.css";
 import "../features/page.css";
+
+const PublicCatalogApp = lazy(async () => {
+  const module = await import("../features/public-catalog/PublicCatalogApp");
+  return { default: module.PublicCatalogApp };
+});
 
 const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
   checking: "Verificando sesión",
@@ -343,5 +347,18 @@ function AdminApp() {
 
 export function App() {
   const pathname = typeof window === "undefined" ? "" : window.location.pathname;
-  return isPublicCatalogPath(pathname) ? <PublicCatalogApp /> : <AdminApp />;
+  if (isPublicCatalogPath(pathname)) {
+    return (
+      <Suspense
+        fallback={
+          <div className="app-shell" role="status" aria-live="polite">
+            Cargando catálogo…
+          </div>
+        }
+      >
+        <PublicCatalogApp />
+      </Suspense>
+    );
+  }
+  return <AdminApp />;
 }

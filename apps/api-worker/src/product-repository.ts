@@ -304,7 +304,7 @@ export class ProductRepository {
       `SELECT p.id, p.category_id, p.name, p.slug, p.base_price_minor_usd,
               p.is_active, p.is_web_visible, p.web_available_quantity,
               p.revision, p.created_at, p.updated_at,
-              COUNT(v.id) AS variant_count
+              COUNT(CASE WHEN v.is_active = 1 THEN v.id END) AS variant_count
        FROM products p
        LEFT JOIN product_variants v ON v.product_id = p.id
        WHERE ${predicate}

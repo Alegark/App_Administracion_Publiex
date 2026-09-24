@@ -386,6 +386,28 @@ describe("ProductRepository", () => {
     expect(hidden.products.map((product) => product.name)).toEqual(["Hablador Oculto"]);
   });
 
+  it("cuenta solo variantes activas en el resumen de lista", async () => {
+    const { repository: repo } = await repository();
+    await repo.create(
+      {
+        name: "Producto con variantes mixtas",
+        category_id: "category-1",
+        base_price_minor_usd: 1000,
+        variants: [
+          { sort_order: 1, name: "Activa", price_minor_usd: 1000, is_active: true },
+          { sort_order: 2, name: "Inactiva", price_minor_usd: 800, is_active: false },
+          { sort_order: 3, name: "Otra activa", price_minor_usd: 900, is_active: true },
+        ],
+      },
+      "owner",
+      "req-variant-count",
+    );
+
+    const page = await repo.list({ q: "mixtas", limit: 10, offset: 0 });
+    expect(page.products).toHaveLength(1);
+    expect(page.products[0]?.variant_count).toBe(2);
+  });
+
   it("elige la portada activa y no expone la clave interna de R2", async () => {
     const { executor, repository: repo } = await repository();
     const product = await repo.create(

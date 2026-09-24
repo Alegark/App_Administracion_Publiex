@@ -14,10 +14,16 @@ import { Badge, Button, Input, Select, Tabs } from "@publiex/ui";
 import { BarChart3, Boxes, CreditCard, Download, FileText, Receipt, Users } from "lucide-react";
 
 import { useCurrency } from "../../app/currency-utils";
+import {
+  addBusinessMonths,
+  businessDateIso,
+  endOfBusinessMonth,
+  startOfBusinessMonth,
+  startOfBusinessWeek,
+  startOfBusinessYear,
+} from "../../app/business-date";
 import { useReport } from "./reports-state";
 import { downloadReportCsv, type ReportMoneyFormatter } from "./reports-export";
-import { downloadReportPdf } from "./reports-pdf";
-import { downloadReportXlsx } from "./reports-xlsx";
 import { getPaymentMethodSettings } from "../settings/settings-api";
 
 import "./reports.css";
@@ -47,43 +53,17 @@ const REPORT_META: Record<ReportKind, { label: string; icon: typeof BarChart3 }>
   payments: { label: "Pagos", icon: CreditCard },
 };
 
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function startOfMonth(date: Date): string {
-  return isoDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)));
-}
-
-function endOfMonth(date: Date): string {
-  return isoDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)));
-}
-
-function startOfWeek(date: Date): string {
-  const result = new Date(date);
-  const day = result.getUTCDay();
-  result.setUTCDate(result.getUTCDate() - (day === 0 ? 6 : day - 1));
-  return isoDate(result);
-}
-
-function addMonths(date: Date, months: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, date.getUTCDate()));
-}
-
 function initialRange(preset: Preset): { from: string; to: string } {
   const today = new Date();
-  if (preset === "today") return { from: isoDate(today), to: isoDate(today) };
-  if (preset === "week") return { from: startOfWeek(today), to: isoDate(today) };
+  if (preset === "today") return { from: businessDateIso(today), to: businessDateIso(today) };
+  if (preset === "week") return { from: startOfBusinessWeek(today), to: businessDateIso(today) };
   if (preset === "recent_months") {
-    return { from: startOfMonth(addMonths(today, -2)), to: isoDate(today) };
+    return { from: startOfBusinessMonth(addBusinessMonths(today, -2)), to: businessDateIso(today) };
   }
   if (preset === "year") {
-    return {
-      from: isoDate(new Date(Date.UTC(today.getUTCFullYear(), 0, 1))),
-      to: isoDate(today),
-    };
+    return { from: startOfBusinessYear(today), to: businessDateIso(today) };
   }
-  return { from: startOfMonth(today), to: endOfMonth(today) };
+  return { from: startOfBusinessMonth(today), to: endOfBusinessMonth(today) };
 }
 
 function formatMinor(formatMoney: (value: number) => string, value: number): string {
@@ -298,6 +278,35 @@ export function ReportsView({
   const Icon = meta.icon;
   const formatReportMoney: ReportMoneyFormatter = (minor, currency) =>
     currency ? formatPaymentMinor(minor, currency) : formatMinor(formatMoney, minor);
+  const [exportState, setExportState] = useState<
+    | { status: "idle" }
+    | { status: "loading"; format: "pdf" | "xlsx" }
+    | { status: "error"; message: string }
+  >({ status: "idle" });
+
+  const runExport = async (format: "pdf" | "xlsx") => {
+    setExportState({ status: "loading", format });
+    try {
+      if (format === "pdf") {
+        const { downloadReportPdf } = await import("./reports-pdf");
+        downloadReportPdf(report, formatReportMoney);
+      } else {
+        const { downloadReportXlsx } = await import("./reports-xlsx");
+        downloadReportXlsx(report, formatReportMoney);
+      }
+      setExportState({ status: "idle" });
+    } catch (error) {
+      setExportState({
+        status: "error",
+        message:
+          error instanceof Error && error.message.trim()
+            ? error.message
+            : format === "pdf"
+              ? "No se pudo exportar el PDF."
+              : "No se pudo exportar el Excel.",
+      });
+    }
+  };
 
   return (
     <>
@@ -334,12 +343,21 @@ export function ReportsView({
         )}
 
         <div className="reports-export" aria-label="Exportación del informe">
-          <span>Vista previa lista</span>
+          <span>
+            {exportState.status === "loading"
+              ? exportState.format === "pdf"
+                ? "Preparando PDF…"
+                : "Preparando Excel…"
+              : exportState.status === "error"
+                ? exportState.message
+                : "Vista previa lista"}
+          </span>
           <div className="reports-export__actions">
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => downloadReportPdf(report, formatReportMoney)}
+              disabled={exportState.status === "loading"}
+              onClick={() => void runExport("pdf")}
               title="Descarga el informe visible como PDF"
             >
               <Download size={14} aria-hidden="true" />
@@ -348,7 +366,8 @@ export function ReportsView({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => downloadReportXlsx(report, formatReportMoney)}
+              disabled={exportState.status === "loading"}
+              onClick={() => void runExport("xlsx")}
               title="Descarga los datos visibles en formato Excel"
             >
               <FileText size={14} aria-hidden="true" />
@@ -357,6 +376,7 @@ export function ReportsView({
             <Button
               size="sm"
               variant="secondary"
+              disabled={exportState.status === "loading"}
               onClick={() => downloadReportCsv(report, formatReportMoney)}
               title="Descarga los datos visibles en CSV"
             >

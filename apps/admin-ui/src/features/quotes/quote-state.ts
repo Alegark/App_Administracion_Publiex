@@ -5,6 +5,7 @@ import {
   commercialIdentityFromSnapshot,
   type CommercialIdentityMode,
 } from "../customers/commercial-identity";
+import { businessDateIso } from "../../app/business-date";
 
 export type QuoteFilter = QuoteStatus | "all" | "web_pending";
 
@@ -66,7 +67,7 @@ export interface QuoteEditorDraft {
 }
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function minorToDecimal(value: number): string {
