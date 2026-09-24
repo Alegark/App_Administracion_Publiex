@@ -1578,8 +1578,11 @@ Gate:
 - [x] Gate restante de staging Auth0: cerrado por confirmación explícita del
   dueño el 2026-09-10. La configuración básica, el owner y el smoke del
   Universal Login tienen evidencia en
-  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; los controles
-  de hardening y producción permanecen en sus gates separados.
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; el smoke de
+  login/logout, el rechazo de `state` manipulado y el rollback remoto con
+  `AUTH0_ENABLED` constan en
+  `docs/verification/2026-09-09-auth0-staging-gate.md`. Los controles de
+  hardening y producción permanecen en sus gates separados.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.
