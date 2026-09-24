@@ -453,6 +453,20 @@
   max-width: 100%;
 }
 
+@media (max-width: 900px) {
+  .google-contacts-import__tabs.publiex-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    overflow-y: visible;
+  }
+
+  .google-contacts-import__tabs .publiex-tabs__tab {
+    flex: 1 1 auto;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
 @media (max-width: 393px) {
   .customers-search {
     max-width: none;

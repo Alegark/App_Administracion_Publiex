@@ -161,6 +161,7 @@
 
   .order-payments__header-actions .publiex-button {
     flex: 1 1 auto;
+    min-height: 44px;
   }
 
   .order-payments__table-head {

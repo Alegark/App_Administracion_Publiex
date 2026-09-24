@@ -71,4 +71,8 @@
   .publiex-button {
     min-height: 44px;
   }
+
+  .publiex-button.publiex-button--sm {
+    min-height: 44px;
+  }
 }

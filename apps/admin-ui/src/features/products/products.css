@@ -197,6 +197,12 @@
   }
 }
 
+@media (max-width: 900px) {
+  .product-card__actions {
+    scroll-margin-bottom: var(--mobile-nav-scroll-inset, calc(56px + 8px));
+  }
+}
+
 @media (max-width: 800px) {
   .product-card__switches .publiex-switch {
     min-height: 44px;
