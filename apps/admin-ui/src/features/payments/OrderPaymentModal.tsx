@@ -49,6 +49,24 @@ function parseMinor(value: string): number | null {
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
+function minorToDecimal(value: bigint | number): string {
+  const minor = BigInt(value);
+  return `${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`;
+}
+
+// Ceil VES cents: Worker credits floor(VES * 100 / rate) USD; floor here would leave 1¢ unpaid.
+function suggestedAmount(
+  balanceMinorUsd: number,
+  currency: PaymentCurrency,
+  exchangeRate: string,
+): string {
+  if (balanceMinorUsd <= 0) return "";
+  if (currency === "USD") return minorToDecimal(balanceMinorUsd);
+  const rateMinor = parseMinor(exchangeRate);
+  if (rateMinor === null || rateMinor <= 0) return "";
+  return minorToDecimal((BigInt(balanceMinorUsd) * BigInt(rateMinor) + 99n) / 100n);
+}
+
 function formatMinor(value: number, currency: PaymentCurrency): string {
   if (!Number.isSafeInteger(value) || value < 0) return "—";
   return currency === "VES"
@@ -103,6 +121,7 @@ export function OrderPaymentModal({
   const [currency, setCurrency] = useState<PaymentCurrency>(firstCurrency);
   const [methodCode, setMethodCode] = useState("");
   const [amount, setAmount] = useState("");
+  const [amountEdited, setAmountEdited] = useState(false);
   const [exchangeRate, setExchangeRate] = useState(EXCHANGE_RATE.toFixed(2));
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
@@ -132,7 +151,8 @@ export function OrderPaymentModal({
     const initialMethods = methods.filter((method) => method.currency === initialCurrency);
     setCurrency(initialCurrency);
     setMethodCode(initialMethods[0]?.code ?? "");
-    setAmount(balance.balance_minor > 0 ? (balance.balance_minor / 100).toFixed(2) : "");
+    setAmount(suggestedAmount(balance.balance_minor, initialCurrency, EXCHANGE_RATE.toFixed(2)));
+    setAmountEdited(false);
     setExchangeRate(EXCHANGE_RATE.toFixed(2));
     setReference("");
     setNote("");
@@ -172,12 +192,8 @@ export function OrderPaymentModal({
     const nextMethod = methods.find((method) => method.currency === next);
     setMethodCode(nextMethod?.code ?? "");
     setActiveMethodIndex(0);
-    const rateMinor = parseMinor(exchangeRate);
-    if (next === "VES" && rateMinor !== null) {
-      setAmount(((balance.balance_minor * rateMinor) / 100).toFixed(2));
-    } else if (next === "USD") {
-      setAmount((balance.balance_minor / 100).toFixed(2));
-    }
+    setAmount(suggestedAmount(balance.balance_minor, next, exchangeRate));
+    setAmountEdited(false);
     setMethodOpen(false);
     setError(null);
   };
@@ -356,7 +372,10 @@ export function OrderPaymentModal({
           placeholder="0.00"
           inputMode="decimal"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onChange={(event) => {
+            setAmount(event.target.value);
+            setAmountEdited(true);
+          }}
           hint="Se aceptan hasta dos decimales."
           disabled={submitting || balance.balance_minor <= 0}
         />
@@ -367,7 +386,12 @@ export function OrderPaymentModal({
             placeholder="100.50"
             inputMode="decimal"
             value={exchangeRate}
-            onChange={(event) => setExchangeRate(event.target.value)}
+            onChange={(event) => {
+              setExchangeRate(event.target.value);
+              if (amountEdited) return;
+              const next = suggestedAmount(balance.balance_minor, "VES", event.target.value);
+              if (next !== "") setAmount(next);
+            }}
             hint="Se guarda como snapshot histórico de este pago."
             disabled={submitting}
           />

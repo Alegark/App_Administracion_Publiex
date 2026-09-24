@@ -90,6 +90,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [customPrice, setCustomPrice] = useState("0.00");
   const [customQuantity, setCustomQuantity] = useState("1");
   const [generalDiscount, setGeneralDiscount] = useState("0.00");
+  const [tax, setTax] = useState({ enabled: false, rateBasisPoints: 0 });
   const [businessDate, setBusinessDate] = useState(() => new Date().toISOString().slice(0, 10));
   const hydrationSequence = useRef(0);
 
@@ -125,6 +126,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       setRevision(order.revision);
       setBusinessDate(order.business_date);
       setGeneralDiscount(minorToDecimal(order.general_discount_minor));
+      setTax({ enabled: order.tax_enabled, rateBasisPoints: order.tax_rate_basis_points });
       setIdentity(
         commercialIdentityFromSnapshot({
           customerId: order.customer_id,
@@ -188,7 +190,9 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       return 0;
     }
   })();
-  const total = Math.max(0, subtotal - generalDiscountMinor);
+  const taxable = Math.max(0, subtotal - generalDiscountMinor);
+  const taxMinor = tax.enabled ? Math.floor((taxable * tax.rateBasisPoints) / 10_000) : 0;
+  const total = taxable + taxMinor;
 
   const updateLine = (id: string, patch: Partial<OrderLineDraft>) =>
     setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
@@ -274,8 +278,8 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
         conditions_snapshot: null,
         notes: null,
         general_discount_minor: generalDiscountMinor,
-        tax_enabled: false,
-        tax_rate_basis_points: 0,
+        tax_enabled: tax.enabled,
+        tax_rate_basis_points: tax.rateBasisPoints,
         items: lines.map((line, sort_order) => ({
           sort_order,
           product_id: line.custom ? null : line.productId,
@@ -654,6 +658,12 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
                   />
                 </dd>
               </div>
+              {tax.enabled ? (
+                <div>
+                  <dt>IVA estimado</dt>
+                  <dd>{formatOrderMoney(taxMinor)}</dd>
+                </div>
+              ) : null}
               <div className="order-summary__total">
                 <dt>Total estimado</dt>
                 <dd>{formatOrderMoney(total)}</dd>

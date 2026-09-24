@@ -8,6 +8,7 @@ import type { Order } from "@publiex/api-contract";
 
 import { NewOrderPage } from "./NewOrderPage";
 import { getOrder, OrderMutationError, updateOrder } from "./orders-api";
+import { formatOrderMoney } from "./orders-data";
 import { listProducts } from "../products/products-api";
 
 vi.mock("./orders-api", async () => {
@@ -210,6 +211,51 @@ describe("NewOrderPage real editor", () => {
     await act(async () => reload?.click());
     await act(async () => undefined);
     expect(getOrder).toHaveBeenCalledTimes(2);
+    root.unmount();
+    container.remove();
+  });
+
+  it("conserva el IVA del pedido al editarlo y guardarlo", async () => {
+    vi.mocked(getOrder).mockResolvedValue({
+      ...order,
+      tax_enabled: true,
+      tax_rate_basis_points: 1600,
+      tax_minor: 160,
+      total_minor: 1160,
+      balance_minor: 1160,
+    });
+    vi.mocked(updateOrder).mockResolvedValue(order);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage orderId="order-1" mode="pedido" onBack={vi.fn()} onSaved={vi.fn()} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const summary = container.querySelector(".order-summary")?.textContent ?? "";
+    expect(summary).toContain("IVA estimado");
+    expect(summary).toContain(formatOrderMoney(160));
+    expect(summary).toContain(formatOrderMoney(1160));
+
+    const save = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Guardar pedido"),
+    );
+    await act(async () => {
+      (save as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    expect(updateOrder).toHaveBeenCalledWith(
+      "order-1",
+      2,
+      expect.objectContaining({ tax_enabled: true, tax_rate_basis_points: 1600 }),
+    );
     root.unmount();
     container.remove();
   });
