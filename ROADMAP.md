@@ -61,6 +61,12 @@
 
 ## Estado vigente y siguiente corte
 
+- [x] Touch targets móvil administrativo (2026-09-24): padding/scroll bajo nav,
+  moneda 44px, `sm` 44px, pagos/resumen de pedido y pestañas Google Contacts
+  en wrap; evidencia en
+  [`docs/verification/2026-09-24-admin-mobile-touch-targets.md`](docs/verification/2026-09-24-admin-mobile-touch-targets.md).
+  Solo CSS local; sin deploy.
+
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las

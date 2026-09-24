@@ -411,6 +411,17 @@
 }
 
 @media (max-width: 900px) {
+  :root {
+    --mobile-nav-height: 56px;
+    --mobile-nav-scroll-inset: calc(
+      var(--mobile-nav-height) + 8px + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  html {
+    scroll-padding-bottom: var(--mobile-nav-scroll-inset);
+  }
+
   .app-shell {
     display: block;
   }
@@ -420,7 +431,8 @@
   }
 
   .main-content {
-    padding: var(--space-4) var(--space-4) calc(72px + var(--space-8));
+    padding: var(--space-4) var(--space-4) calc(var(--mobile-nav-scroll-inset) + var(--space-8));
+    scroll-padding-bottom: var(--mobile-nav-scroll-inset);
   }
 
   .topbar {
@@ -463,6 +475,11 @@
     margin-left: auto;
   }
 
+  .topbar__currency-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .topbar__sync-desktop {
     display: none;
   }
@@ -495,6 +512,8 @@
     z-index: 40;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
+    min-height: var(--mobile-nav-height);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
