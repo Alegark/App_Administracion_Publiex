@@ -14,6 +14,7 @@ import {
 import { businessDateIso } from "../../app/business-date";
 import { getProduct, listProducts } from "../products/products-api";
 import { resolveQuantityDiscountPerUnit, type QuantityDiscountTier } from "../quotes/quote-state";
+import { getDocumentSettings } from "../settings/settings-api";
 import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
 import { formatOrderMoney, formatOrderPrice, isValidOrderQuantity } from "./orders-data";
 import "./new-order.css";
@@ -54,6 +55,18 @@ function decimalToMinor(value: string): number {
 
 function minorToDecimal(value: number): string {
   return (value / 100).toFixed(2);
+}
+
+function basisPointsToPercent(value: number): string {
+  return (value / 100).toFixed(2);
+}
+
+function percentToBasisPoints(value: string): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+  const percent = Number(normalized);
+  if (percent < 0 || percent > 100) return null;
+  return Math.round(percent * 100);
 }
 
 function productLine(product: ProductSummary, detail?: Product): OrderLineDraft {
@@ -104,6 +117,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
   const [customQuantity, setCustomQuantity] = useState("1");
   const [generalDiscount, setGeneralDiscount] = useState("0.00");
   const [tax, setTax] = useState({ enabled: false, rateBasisPoints: 0 });
+  const [taxRateInput, setTaxRateInput] = useState("0.00");
   const [businessDate, setBusinessDate] = useState(() => businessDateIso());
   const hydrationSequence = useRef(0);
 
@@ -111,14 +125,27 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
     setLoading(true);
     setResourceError(null);
     try {
-      const result = await listProducts({ is_active: true, limit: 50 });
+      const [result] = await Promise.all([
+        listProducts({ is_active: true, limit: 50 }),
+        !orderId
+          ? getDocumentSettings()
+              .then((settings) => {
+                setTax({
+                  enabled: settings.tax_enabled,
+                  rateBasisPoints: settings.tax_rate_basis_points,
+                });
+                setTaxRateInput(basisPointsToPercent(settings.tax_rate_basis_points));
+              })
+              .catch(() => undefined)
+          : Promise.resolve(),
+      ]);
       setProducts(result.products);
     } catch {
       setResourceError("No se pudieron cargar los productos.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [orderId]);
 
   useEffect(() => {
     void loadResources();
@@ -140,6 +167,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       setBusinessDate(order.business_date);
       setGeneralDiscount(minorToDecimal(order.general_discount_minor));
       setTax({ enabled: order.tax_enabled, rateBasisPoints: order.tax_rate_basis_points });
+      setTaxRateInput(basisPointsToPercent(order.tax_rate_basis_points));
       setIdentity(
         commercialIdentityFromSnapshot({
           customerId: order.customer_id,
@@ -319,7 +347,20 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       );
       return;
     }
+    if (tax.enabled) {
+      const rateBasisPoints = percentToBasisPoints(taxRateInput);
+      if (rateBasisPoints === null) {
+        setValidationError("La tasa de IVA debe estar entre 0% y 100%.");
+        return;
+      }
+      if (rateBasisPoints !== tax.rateBasisPoints) {
+        setTax((current) => ({ ...current, rateBasisPoints }));
+      }
+    }
     setValidationError(null);
+    const taxRateBasisPoints = tax.enabled
+      ? (percentToBasisPoints(taxRateInput) ?? tax.rateBasisPoints)
+      : tax.rateBasisPoints;
     try {
       const input = {
         currency: "USD" as const,
@@ -338,7 +379,7 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
         notes: null,
         general_discount_minor: generalDiscountMinor,
         tax_enabled: tax.enabled,
-        tax_rate_basis_points: tax.rateBasisPoints,
+        tax_rate_basis_points: taxRateBasisPoints,
         items: lines.map((line, sort_order) => ({
           sort_order,
           product_id: line.custom ? null : line.productId,
@@ -723,6 +764,39 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
                     value={generalDiscount}
                     onChange={(event) => setGeneralDiscount(event.target.value)}
                   />
+                </dd>
+              </div>
+              <div className="order-summary__tax-row">
+                <dt id="order-summary-tax-label" className="order-summary__tax-label">
+                  IVA
+                </dt>
+                <dd className="order-summary__tax-controls">
+                  <label className="order-summary__toggle">
+                    <input
+                      type="checkbox"
+                      aria-labelledby="order-summary-tax-label"
+                      checked={tax.enabled}
+                      onChange={(event) =>
+                        setTax((current) => ({ ...current, enabled: event.target.checked }))
+                      }
+                    />
+                  </label>
+                  {tax.enabled ? (
+                    <Input
+                      className="order-summary__tax-rate"
+                      label="Tasa IVA (%)"
+                      inputMode="decimal"
+                      value={taxRateInput}
+                      onChange={(event) => {
+                        const next = event.target.value.replace(",", ".");
+                        setTaxRateInput(next);
+                        const basisPoints = percentToBasisPoints(next);
+                        if (basisPoints !== null) {
+                          setTax((current) => ({ ...current, rateBasisPoints: basisPoints }));
+                        }
+                      }}
+                    />
+                  ) : null}
                 </dd>
               </div>
               {tax.enabled ? (

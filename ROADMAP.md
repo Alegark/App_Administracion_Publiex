@@ -167,6 +167,12 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   informe de productos queda como TODO/DECISION (sin `category_id_snapshot`).
   Evidencia: `docs/verification/2026-09-24-products-reports-bundle.md`.
 
+- **Corte order-tax-controls (2026-09-24, local):** checkbox IVA y tasa en el
+  resumen de `NewOrderPage`, precarga desde configuración de documentos en altas,
+  validación 0–100 % y envío de `tax_enabled`/`tax_rate_basis_points` al
+  guardar. Evidencia:
+  `docs/verification/2026-09-24-order-tax-controls.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

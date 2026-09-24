@@ -6,14 +6,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@publiex/ui";
 import type { Order } from "@publiex/api-contract";
 
+import type { DocumentSettingsResponse } from "@publiex/api-contract";
+
 import { NewOrderPage } from "./NewOrderPage";
-import { getOrder, OrderMutationError, updateOrder } from "./orders-api";
+import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
 import { formatOrderMoney } from "./orders-data";
 import { listProducts } from "../products/products-api";
+import { getDocumentSettings } from "../settings/settings-api";
 
 vi.mock("./orders-api", async () => {
   const actual = await vi.importActual<typeof import("./orders-api")>("./orders-api");
-  return { ...actual, getOrder: vi.fn(), updateOrder: vi.fn() };
+  return { ...actual, createOrder: vi.fn(), getOrder: vi.fn(), updateOrder: vi.fn() };
+});
+vi.mock("../settings/settings-api", async () => {
+  const actual = await vi.importActual<typeof import("../settings/settings-api")>(
+    "../settings/settings-api",
+  );
+  return { ...actual, getDocumentSettings: vi.fn() };
 });
 vi.mock("../products/products-api", async () => {
   const actual = await vi.importActual<typeof import("../products/products-api")>(
@@ -84,9 +93,77 @@ const order: Order = {
   ],
 };
 
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const documentSettings: DocumentSettingsResponse = {
+  tax_enabled: true,
+  tax_rate_basis_points: 1600,
+  default_payment_method: "Transferencia bancaria",
+  default_delivery_note: "Entrega estimada según producción.",
+  default_terms: "Presupuesto válido por 15 días.",
+  revision: 3,
+  sequences: [
+    {
+      document_type: "quote",
+      prefix: "",
+      next_value: 9,
+      padding: 5,
+      revision: 1,
+      updated_at: "2026-08-27T12:00:00.000Z",
+      has_issued_documents: true,
+    },
+    {
+      document_type: "order",
+      prefix: "",
+      next_value: 16,
+      padding: 5,
+      revision: 2,
+      updated_at: "2026-08-27T12:00:00.000Z",
+      has_issued_documents: true,
+    },
+    {
+      document_type: "receipt",
+      prefix: "",
+      next_value: 4,
+      padding: 5,
+      revision: 1,
+      updated_at: "2026-08-27T12:00:00.000Z",
+      has_issued_documents: false,
+    },
+  ],
+  request_id: "request-documents",
+};
+
+async function addCustomLine(container: HTMLElement, name = "Línea prueba") {
+  const customButton = [...container.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Personalizado"),
+  );
+  await act(async () => {
+    (customButton as HTMLButtonElement | undefined)?.click();
+    await Promise.resolve();
+  });
+  const nameInput = container.querySelector(".order-custom input");
+  expect(nameInput).toBeTruthy();
+  await act(async () => {
+    setInputValue(nameInput as HTMLInputElement, name);
+  });
+  const addLine = [...container.querySelectorAll(".order-custom button")].find((button) =>
+    button.textContent?.includes("Agregar línea"),
+  );
+  await act(async () => {
+    (addLine as HTMLButtonElement | undefined)?.click();
+    await Promise.resolve();
+  });
+}
+
 afterEach(() => {
   vi.clearAllMocks();
   vi.mocked(listProducts).mockResolvedValue({ products: [], total: 0 });
+  vi.mocked(getDocumentSettings).mockRejectedValue(new Error("settings unavailable"));
 });
 
 describe("NewOrderPage real editor", () => {
@@ -242,6 +319,10 @@ describe("NewOrderPage real editor", () => {
     expect(summary).toContain("IVA estimado");
     expect(summary).toContain(formatOrderMoney(160));
     expect(summary).toContain(formatOrderMoney(1160));
+    const taxCheckbox = container.querySelector(
+      '.order-summary input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+    expect(taxCheckbox?.checked).toBe(true);
 
     const save = [...container.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("Guardar pedido"),
@@ -256,6 +337,121 @@ describe("NewOrderPage real editor", () => {
       2,
       expect.objectContaining({ tax_enabled: true, tax_rate_basis_points: 1600 }),
     );
+    root.unmount();
+    container.remove();
+  });
+
+  it("precarga el IVA de documentos al crear y lo envía al guardar", async () => {
+    vi.mocked(getDocumentSettings).mockResolvedValue(documentSettings);
+    vi.mocked(createOrder).mockResolvedValue(order);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage mode="pedido" onBack={vi.fn()} onSaved={vi.fn()} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const taxCheckbox = container.querySelector(
+      '.order-summary input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+    expect(taxCheckbox?.checked).toBe(true);
+    expect(container.textContent).toContain("Tasa IVA (%)");
+
+    await addCustomLine(container);
+    const save = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Guardar pedido"),
+    );
+    await act(async () => {
+      save?.click();
+      await Promise.resolve();
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ tax_enabled: true, tax_rate_basis_points: 1600 }),
+    );
+    root.unmount();
+    container.remove();
+  });
+
+  it("guarda sin IVA si falla la configuración de documentos", async () => {
+    vi.mocked(getDocumentSettings).mockRejectedValue(new Error("offline"));
+    vi.mocked(createOrder).mockResolvedValue(order);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage mode="pedido" onBack={vi.fn()} onSaved={vi.fn()} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const taxCheckbox = container.querySelector(
+      '.order-summary input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+    expect(taxCheckbox?.checked).toBe(false);
+
+    await addCustomLine(container);
+    const save = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Guardar pedido"),
+    );
+    await act(async () => {
+      save?.click();
+      await Promise.resolve();
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ tax_enabled: false, tax_rate_basis_points: 0 }),
+    );
+    root.unmount();
+    container.remove();
+  });
+
+  it("bloquea guardar cuando la tasa de IVA supera 100%", async () => {
+    vi.mocked(getDocumentSettings).mockResolvedValue(documentSettings);
+    vi.mocked(createOrder).mockResolvedValue(order);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NewOrderPage mode="pedido" onBack={vi.fn()} onSaved={vi.fn()} />
+        </ToastProvider>,
+      );
+    });
+    await act(async () => undefined);
+
+    const rateInput = [...container.querySelectorAll("input")].find((input) => {
+      const label = input.closest(".publiex-field")?.querySelector("label");
+      return label?.textContent?.includes("Tasa IVA");
+    }) as HTMLInputElement | undefined;
+    expect(rateInput).toBeTruthy();
+    await act(async () => {
+      setInputValue(rateInput!, "101.00");
+    });
+
+    await addCustomLine(container);
+    const save = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Guardar pedido"),
+    );
+    await act(async () => {
+      save?.click();
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("La tasa de IVA debe estar entre 0% y 100%.");
+    expect(createOrder).not.toHaveBeenCalled();
     root.unmount();
     container.remove();
   });

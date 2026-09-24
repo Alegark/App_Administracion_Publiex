@@ -428,6 +428,42 @@
   width: 110px;
 }
 
+.order-summary__tax-row {
+  align-items: flex-start;
+}
+
+.order-summary__tax-label {
+  padding-top: 10px;
+}
+
+.order-summary__tax-controls {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: end;
+  min-width: 0;
+}
+
+.order-summary__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.order-summary__toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.order-summary__tax-rate {
+  width: 110px;
+}
+
 .order-summary__total {
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
