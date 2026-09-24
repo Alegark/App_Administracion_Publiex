@@ -9,9 +9,13 @@ const AES_GCM_ALGORITHM = "AES-GCM" as const;
 const TOKEN_KEY_VERSION = 1;
 const TOKEN_IV_BYTES = 12;
 const STATE_BYTES = 32;
+const PKCE_VERIFIER_BYTES = 32;
 const MAX_OAUTH_RESPONSE_BYTES = 32_768;
 const MAX_REFRESH_TOKEN_LENGTH = 4_096;
 const STATE_COOKIE = "publiex_google_contacts_oauth" as const;
+const OAUTH_STATE_PATTERN = /^[A-Za-z0-9_-]{32,200}$/;
+const OAUTH_VERIFIER_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+const OAUTH_COOKIE_PATTERN = /^([A-Za-z0-9_-]{32,200})\.([A-Za-z0-9_-]{43,128})$/;
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -113,8 +117,19 @@ export function createGoogleOAuthState(): string {
   return base64UrlEncode(randomBytes(STATE_BYTES));
 }
 
+/** High-entropy PKCE code_verifier kept only in the HttpOnly state cookie. */
+export function createGoogleOAuthPkceVerifier(): string {
+  return base64UrlEncode(randomBytes(PKCE_VERIFIER_BYTES));
+}
+
+export async function googleOAuthPkceChallenge(verifier: string): Promise<string> {
+  if (!OAUTH_VERIFIER_PATTERN.test(verifier)) throw new Error("OAuth PKCE verifier inválido.");
+  const digest = await crypto.subtle.digest("SHA-256", bufferSource(textBytes(verifier)));
+  return base64UrlEncode(new Uint8Array(digest));
+}
+
 export async function hashGoogleOAuthState(state: string): Promise<string> {
-  if (!/^[A-Za-z0-9_-]{32,200}$/.test(state)) throw new Error("OAuth state inválido.");
+  if (!OAUTH_STATE_PATTERN.test(state)) throw new Error("OAuth state inválido.");
   const digest = await crypto.subtle.digest("SHA-256", bufferSource(textBytes(state)));
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -133,13 +148,21 @@ export async function hashGoogleContactsSubject(subject: string): Promise<string
 export function createGoogleAuthorizationUrl(
   config: GoogleContactsOAuthConfig,
   state: string,
+  codeChallenge: string,
 ): string {
   assertConfiguration(config);
-  if (!/^[A-Za-z0-9_-]{32,200}$/.test(state)) {
+  if (!OAUTH_STATE_PATTERN.test(state)) {
     throw new GoogleContactsOAuthError(
       "configuration",
       "configuration",
       "El estado OAuth no es válido.",
+    );
+  }
+  if (!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge)) {
+    throw new GoogleContactsOAuthError(
+      "configuration",
+      "configuration",
+      "El desafío PKCE no es válido.",
     );
   }
   const url = new URL(GOOGLE_OAUTH_AUTHORIZE_ENDPOINT);
@@ -151,27 +174,40 @@ export function createGoogleAuthorizationUrl(
     access_type: "offline",
     prompt: "consent",
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
   }).toString();
   return url.toString();
 }
 
-export function oauthStateCookie(state: string, maxAgeSeconds = 600): string {
-  if (!/^[A-Za-z0-9_-]{32,200}$/.test(state)) throw new Error("OAuth state inválido.");
+export interface GoogleOAuthStateCookie {
+  readonly state: string;
+  readonly codeVerifier: string;
+}
+
+export function oauthStateCookie(state: string, codeVerifier: string, maxAgeSeconds = 600): string {
+  if (!OAUTH_STATE_PATTERN.test(state) || !OAUTH_VERIFIER_PATTERN.test(codeVerifier)) {
+    throw new Error("OAuth state inválido.");
+  }
   const maxAge = Number.isSafeInteger(maxAgeSeconds) && maxAgeSeconds > 0 ? maxAgeSeconds : 600;
-  return `${STATE_COOKIE}=${state}; Max-Age=${maxAge}; Path=/auth/google-contacts; HttpOnly; SameSite=Lax; Secure`;
+  return `${STATE_COOKIE}=${state}.${codeVerifier}; Max-Age=${maxAge}; Path=/auth/google-contacts; HttpOnly; SameSite=Lax; Secure`;
 }
 
 export function clearOauthStateCookie(): string {
   return `${STATE_COOKIE}=; Max-Age=0; Path=/auth/google-contacts; HttpOnly; SameSite=Lax; Secure`;
 }
 
-export function readOauthStateCookie(cookieHeader: string | null): string | undefined {
+export function readOauthStateCookie(
+  cookieHeader: string | null,
+): GoogleOAuthStateCookie | undefined {
   if (!cookieHeader) return undefined;
   for (const part of cookieHeader.split(";")) {
     const [name, ...rest] = part.trim().split("=");
     if (name === STATE_COOKIE) {
       const value = rest.join("=");
-      return /^[A-Za-z0-9_-]{32,200}$/.test(value) ? value : undefined;
+      const match = OAUTH_COOKIE_PATTERN.exec(value);
+      if (!match) return undefined;
+      return { state: match[1]!, codeVerifier: match[2]! };
     }
   }
   return undefined;
@@ -248,6 +284,7 @@ function fetcherOrGlobal(fetchImpl?: FetchLike): FetchLike {
 export async function exchangeGoogleOAuthCode(
   config: GoogleContactsOAuthConfig,
   code: string,
+  codeVerifier: string,
   fetchImpl?: FetchLike,
 ): Promise<GoogleOAuthTokenSet> {
   assertConfiguration(config);
@@ -256,6 +293,13 @@ export async function exchangeGoogleOAuthCode(
       "permanent",
       "authorization",
       "El código OAuth no es válido.",
+    );
+  }
+  if (!OAUTH_VERIFIER_PATTERN.test(codeVerifier)) {
+    throw new GoogleContactsOAuthError(
+      "permanent",
+      "authorization",
+      "El verificador PKCE no es válido.",
     );
   }
   let response: Response;
@@ -269,6 +313,7 @@ export async function exchangeGoogleOAuthCode(
         client_secret: config.clientSecret.trim(),
         redirect_uri: config.redirectUri,
         grant_type: "authorization_code",
+        code_verifier: codeVerifier,
       }),
     });
   } catch {

@@ -133,4 +133,40 @@ describe("verifyAccessRequest", () => {
       verifyAccessRequest(requestWithToken(`${header}.${forgedPayload}.${signature}`), context()),
     ).resolves.toBeUndefined();
   });
+
+  it("rechaza un token con kid desconocido sin caer en jwks[0]", async () => {
+    const otherPair = await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["sign", "verify"],
+    );
+    const otherPublic = await crypto.subtle.exportKey("jwk", otherPair.publicKey);
+    const otherJwk: Jwk = { ...otherPublic, kid: "other-key" };
+
+    const header = { alg: "RS256", typ: "JWT", kid: "unknown-kid" };
+    const payload = {
+      sub: "user-1",
+      email: "owner@publiex.test",
+      iss: ISSUER,
+      aud: AUD,
+      type: "app",
+      exp: NOW_SECONDS + 300,
+    };
+    const headerB64 = b64urlEncode(JSON.stringify(header));
+    const payloadB64 = b64urlEncode(JSON.stringify(payload));
+    const data = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+    const signature = new Uint8Array(
+      await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, data),
+    );
+    const token = `${headerB64}.${payloadB64}.${b64urlEncode(signature)}`;
+
+    await expect(
+      verifyAccessRequest(requestWithToken(token), context({ jwks: [publicJwk, otherJwk] })),
+    ).resolves.toBeUndefined();
+  });
 });

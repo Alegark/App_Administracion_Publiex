@@ -102,7 +102,9 @@ async function fetchJwks(issuer: string): Promise<Jwk[]> {
 }
 
 async function verifySignature(jwt: ParsedJwt, jwks: readonly Jwk[]): Promise<boolean> {
-  const key = jwks.find((candidate) => candidate.kid === jwt.header.kid) ?? jwks[0];
+  // Fail closed: never fall back to jwks[0] when kid is missing or unknown.
+  if (typeof jwt.header.kid !== "string" || jwt.header.kid.length === 0) return false;
+  const key = jwks.find((candidate) => candidate.kid === jwt.header.kid);
   if (!key) return false;
 
   const cryptoKey = await crypto.subtle.importKey(

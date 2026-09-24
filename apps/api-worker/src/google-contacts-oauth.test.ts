@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   clearOauthStateCookie,
   createGoogleAuthorizationUrl,
+  createGoogleOAuthPkceVerifier,
   createGoogleOAuthState,
   decryptGoogleRefreshToken,
   encryptGoogleRefreshToken,
   exchangeGoogleOAuthCode,
+  googleOAuthPkceChallenge,
   hashGoogleOAuthState,
   oauthStateCookie,
   readOauthStateCookie,
@@ -29,25 +31,35 @@ function json(body: unknown, status = 200): Response {
 }
 
 describe("google contacts oauth", () => {
-  it("creates a high-entropy state, binds it to a cookie and hashes it", async () => {
+  it("creates a high-entropy state, binds PKCE to a cookie and hashes it", async () => {
     const state = createGoogleOAuthState();
+    const verifier = createGoogleOAuthPkceVerifier();
     expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const hash = await hashGoogleOAuthState(state);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(readOauthStateCookie(oauthStateCookie(state))).toBe(state);
+    expect(readOauthStateCookie(oauthStateCookie(state, verifier))).toEqual({
+      state,
+      codeVerifier: verifier,
+    });
     expect(clearOauthStateCookie()).toContain("Max-Age=0");
   });
 
-  it("builds an exact readonly offline authorization request", () => {
-    const url = new URL(createGoogleAuthorizationUrl(config, createGoogleOAuthState()));
+  it("builds an exact readonly offline authorization request with PKCE S256", async () => {
+    const state = createGoogleOAuthState();
+    const verifier = createGoogleOAuthPkceVerifier();
+    const challenge = await googleOAuthPkceChallenge(verifier);
+    const url = new URL(createGoogleAuthorizationUrl(config, state, challenge));
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(url.searchParams.get("scope")).toBe(GOOGLE_CONTACTS_SCOPE);
     expect(url.searchParams.get("access_type")).toBe("offline");
     expect(url.searchParams.get("prompt")).toBe("consent");
     expect(url.searchParams.get("redirect_uri")).toBe(config.redirectUri);
+    expect(url.searchParams.get("code_challenge")).toBe(challenge);
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
   });
 
-  it("exchanges a code only when offline readonly scope is granted", async () => {
+  it("exchanges a code only with PKCE verifier when offline readonly scope is granted", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       json({
         access_token: "access",
@@ -56,21 +68,31 @@ describe("google contacts oauth", () => {
         scope: GOOGLE_CONTACTS_SCOPE,
       }),
     );
-    await expect(exchangeGoogleOAuthCode(config, "code", fetchMock)).resolves.toMatchObject({
+    const verifier = createGoogleOAuthPkceVerifier();
+    await expect(
+      exchangeGoogleOAuthCode(config, "code", verifier, fetchMock),
+    ).resolves.toMatchObject({
       accessToken: "access",
       refreshToken: "refresh",
       grantedScopes: [GOOGLE_CONTACTS_SCOPE],
     });
-    expect(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)).toContain(
-      "grant_type=authorization_code",
-    );
+    const body = String((fetchMock.mock.calls[0]?.[1] as RequestInit).body);
+    expect(body).toContain("grant_type=authorization_code");
+    expect(body).toContain(`code_verifier=${encodeURIComponent(verifier)}`);
     await expect(
       exchangeGoogleOAuthCode(
         config,
         "code",
+        verifier,
         vi.fn<typeof fetch>().mockResolvedValue(json({ access_token: "a", refresh_token: "r" })),
       ),
     ).rejects.toMatchObject({ code: "reauthorization_required" });
+  });
+
+  it("rejects token exchange without a valid PKCE verifier", async () => {
+    await expect(exchangeGoogleOAuthCode(config, "code", "short", vi.fn())).rejects.toMatchObject({
+      code: "authorization",
+    });
   });
 
   it("classifies invalid_grant as reauthorization without leaking the provider body", async () => {

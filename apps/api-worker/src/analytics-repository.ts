@@ -1,4 +1,5 @@
 import type {
+  CatalogProductDetail,
   CreateCatalogAnalyticsEventRequest,
   WebsiteAnalyticsCommerce,
   WebsiteAnalyticsDailyPoint,
@@ -9,6 +10,7 @@ import type {
   WebsiteAnalyticsTopProduct,
   WebsiteAnalyticsTraffic,
 } from "@publiex/api-contract";
+import { ANALYTICS_LIMITS } from "@publiex/api-contract";
 
 import { systemClock, TursoUnavailableError } from "./turso";
 import type { SqlRow, TursoClock, TursoExecutor } from "./turso";
@@ -28,6 +30,80 @@ export class AnalyticsValidationError extends Error {
     super(message);
     this.name = "AnalyticsValidationError";
   }
+}
+
+/** Hard cap per cart unit for anonymous whatsapp_checkout intents without line items. */
+const WHATSAPP_MAX_USD_MINOR_PER_ITEM = 10_000_000;
+
+type AnalyticsPricingProduct = Pick<
+  CatalogProductDetail,
+  "base_price_minor_usd" | "variants" | "quantity_discounts"
+>;
+
+/**
+ * Server-trusted amount for public analytics. `add_to_cart` is recomputed from
+ * Turso catalog prices; `product_view` is always zero; `whatsapp_checkout` keeps
+ * the client total but rejects values above a per-item ceiling until the public
+ * payload can include priced lines (TODO/DECISION).
+ */
+export function resolveTrustedAnalyticsAmount(
+  input: CreateCatalogAnalyticsEventRequest,
+  product?: AnalyticsPricingProduct,
+): number {
+  if (input.event_type === "product_view") return 0;
+
+  if (input.event_type === "add_to_cart") {
+    if (!product) {
+      throw new AnalyticsValidationError("El producto de la métrica no está disponible.");
+    }
+    const quantity = input.quantity;
+    if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new AnalyticsValidationError("La cantidad de la métrica no es válida.");
+    }
+    let unitPrice = product.base_price_minor_usd;
+    if (product.variants.length > 0) {
+      if (input.variant_name) {
+        const match = product.variants.find((variant) => variant.name === input.variant_name);
+        if (!match) {
+          throw new AnalyticsValidationError("La variante de la métrica no es válida.");
+        }
+        unitPrice = match.price_minor_usd;
+      } else {
+        unitPrice = product.variants[0]?.price_minor_usd ?? product.base_price_minor_usd;
+      }
+    } else if (input.variant_name) {
+      throw new AnalyticsValidationError("La variante de la métrica no es válida.");
+    }
+    const discount =
+      product.quantity_discounts
+        .filter((candidate) => candidate.minimum_quantity <= quantity)
+        .sort((left, right) => left.minimum_quantity - right.minimum_quantity)
+        .at(-1) ?? null;
+    const discountedUnit = Math.max(0, unitPrice - (discount?.amount_off_minor_usd ?? 0));
+    const total = discountedUnit * quantity;
+    if (!Number.isSafeInteger(total) || total > ANALYTICS_LIMITS.max_amount_usd_minor) {
+      throw new AnalyticsValidationError("El importe de la métrica no es válido.");
+    }
+    return total;
+  }
+
+  const itemCount = input.item_count;
+  if (typeof itemCount !== "number" || !Number.isSafeInteger(itemCount) || itemCount <= 0) {
+    throw new AnalyticsValidationError("El conteo de artículos no es válido.");
+  }
+  const maxAllowed = Math.min(
+    ANALYTICS_LIMITS.max_amount_usd_minor,
+    itemCount * WHATSAPP_MAX_USD_MINOR_PER_ITEM,
+  );
+  if (
+    typeof input.amount_usd_minor !== "number" ||
+    !Number.isSafeInteger(input.amount_usd_minor) ||
+    input.amount_usd_minor < 0 ||
+    input.amount_usd_minor > maxAllowed
+  ) {
+    throw new AnalyticsValidationError("El importe de la métrica no es válido.");
+  }
+  return input.amount_usd_minor;
 }
 
 type AnalyticsPayload = Omit<WebsiteAnalyticsResponse, "request_id">;
@@ -157,12 +233,14 @@ export class AnalyticsRepository {
   async recordEvent(
     input: CreateCatalogAnalyticsEventRequest,
     snapshot?: AnalyticsProductSnapshot,
+    product?: AnalyticsPricingProduct,
   ): Promise<void> {
     const isProductEvent =
       input.event_type === "product_view" || input.event_type === "add_to_cart";
     if (isProductEvent && !snapshot) {
       throw new AnalyticsValidationError("El producto de la métrica no está disponible.");
     }
+    const amountUsdMinor = resolveTrustedAnalyticsAmount(input, product);
     const isAddToCart = input.event_type === "add_to_cart";
     await this.executor.execute(
       `INSERT OR IGNORE INTO analytics_events
@@ -184,7 +262,7 @@ export class AnalyticsRepository {
           : input.event_type === "whatsapp_checkout"
             ? (input.item_count ?? null)
             : null,
-        input.amount_usd_minor,
+        amountUsdMinor,
       ],
     );
   }

@@ -508,8 +508,12 @@ describe("api worker", () => {
     const body = await response.json();
     if (!isGoogleContactsOAuthStartResponse(body)) throw new Error("Contrato OAuth inválido");
     expect(body.authorization_url).toContain("contacts.readonly");
+    expect(body.authorization_url).toContain("code_challenge_method=S256");
+    expect(body.authorization_url).toContain("code_challenge=");
     expect(body.authorization_url).not.toContain("client-secret");
-    expect(response.headers.get("set-cookie")).toContain("publiex_google_contacts_oauth=");
+    expect(response.headers.get("set-cookie")).toMatch(
+      /publiex_google_contacts_oauth=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
+    );
   });
 
   it("protege informes, valida sus parametros y responde con el contrato", async () => {
@@ -3505,6 +3509,34 @@ describe("product routes (Turso)", () => {
     expect(await invalid.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
     expect(puts).toHaveLength(1);
 
+    const missingLength = await handler(
+      request("/api/v1/products/product-upload-1/media", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "19191919-1919-4191-8191-191919191919",
+          "content-type": "multipart/form-data; boundary=publiex",
+        },
+      }),
+      authorizedEnv(),
+    );
+    expect(missingLength.status).toBe(411);
+    expect(await missingLength.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const tooLarge = await handler(
+      request("/api/v1/products/product-upload-1/media", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "20202020-2020-4202-8202-202020202020",
+          "content-type": "multipart/form-data; boundary=publiex",
+          "content-length": String(6 * 1024 * 1024),
+        },
+        body: "x",
+      }),
+      authorizedEnv(),
+    );
+    expect(tooLarge.status).toBe(413);
+    expect(await tooLarge.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
     const unavailableHandler = createWorkerRequestHandler({
       version: "test",
       accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
@@ -5661,7 +5693,7 @@ describe("WEB-A3 — analíticas comerciales", () => {
       source: "catalog",
       variant_name: null,
       quantity: 2,
-      amount_usd_minor: 3000,
+      amount_usd_minor: 999_999,
     };
     const eventRequest = () =>
       new Request(`https://publiex.test${CATALOG_ANALYTICS_EVENTS_ENDPOINT}`, {
@@ -5688,8 +5720,11 @@ describe("WEB-A3 — analíticas comerciales", () => {
         top_products: [{ product_slug: "hablador", units_added: 2 }],
       },
     });
-    const rows = await executor.execute("SELECT COUNT(*) AS count FROM analytics_events");
+    const rows = await executor.execute(
+      "SELECT amount_usd_minor, COUNT(*) AS count FROM analytics_events",
+    );
     expect(rows.rows[0]?.count).toBe(1);
+    expect(rows.rows[0]?.amount_usd_minor).toBe(3000);
   });
 
   it("no requiere Access para escribir, pero protege la consulta privada", async () => {
