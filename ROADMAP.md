@@ -1,12 +1,12 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-15, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local y staging, RET-A1 en verificación local y staging, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
-> (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
-> política, outbox, consentimiento y preparación local de correo),
-> Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
-> Marketing, el contrato F2 residual, WEB-A1, F5-B2e, F3-A Comercial, F6-A
-> Dashboard, F6-B Informes, F6-C exportación CSV/XLSX local y
-> SET-A1/SET-A2/SET-A3/SET-A4 Configuración, en la rama de integración.
+> Última revisión: 2026-09-24, después de desplegar en staging el SHA
+> `6ce1b87c7488983f404fdaf90858dca85579fdcc` (PR #48: cierre documental del
+> gate Auth0 y enrutado `/healthz` en Static Assets; incluye PR #84–#88) con
+> smoke de solo lectura y sin migraciones remotas;
+> y de arrastrar el historial previo ya verificado localmente o en staging
+> según sus notas (UI-LISTS, WEB-A*, F4/F5/F6/F8, COT/NUM/RET, MKT, Shell,
+> SET, etc.).
 > Decisión vigente: web pública y administrativo son aplicaciones, Workers,
 > orígenes y pipelines separados; cada frontend comparte origen solo con su
 > propio Worker/API. Turso Cloud es la base única y Cloudflare R2 almacena
@@ -106,67 +106,66 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Corte vigente:** RET-A2 — visibilidad reciente y retención total de cotizaciones
-  cerradas. RET-A1 queda como contrato histórico integrado y validado; RET-A2
-  fija la semántica vigente de plazo total y aviso previo.
-  NUM-A1 permanece integrado y verificado en staging con la salvedad
-  documentada de viewport móvil; esa evidencia no bloquea este corte de
-  retención y no se reabre su alcance.
+- **Estado de cortes recientes:** RET-A2 quedó cerrado e integrado (visibilidad
+  reciente y retención total de cotizaciones cerradas; RET-A1 permanece como
+  contrato histórico). NUM-A1 permanece integrado y verificado en staging con
+  la salvedad documentada de viewport móvil. **TODO/DECISION: siguiente corte.**
 
-- **Checkpoint local GC-A1 + GC-A2 mínimo + GC-A3 (2026-09-15):** contrato
+- **GC-A1 + GC-A2 mínimo + GC-A3 (integrado en `main`, PR #82):** contrato
   allowlisted, permiso `customers.contacts.manage`, migración aditiva
   `0044_google_contacts`, OAuth state/callback server-side, cifrado AES-GCM,
   proveedor People API con fetch inyectable, conexión owner-only, réplica,
-  propuestas y confirmación transaccional están implementados en la rama
-  `codex/gc-contacts-sync`. Clientes incorpora una bandeja mínima con preview,
-  categorías, edición, resolución de conflictos, selección explícita de
-  WhatsApp y confirmación idempotente. GC-A3 agrega el coordinador al cron
-  existente, guarda durable de elegibilidad/lease y logs allowlisted; además,
-  conserva tombstones fuera del filtro de grupo, vínculos ante cambio de
-  `resourceName`, identidad de empresa en `legal_name` y campos no aplicables
-  etiquetados en `link_customer`. La frontera Auth0 permanece fail-closed
-  porque el flujo vigente no expone permisos internos. `pnpm check` pasó sobre
-  el diff final (84 contratos, 10 dominio, 24 UI, 407 pruebas de admin-ui,
-  402 del Worker, inventarios, builds, Wrangler dry-run y bundle scan). La
-  revisión visual local en 1280×720 y 393×852 confirmó ausencia de overflow y
-  errores de consola; en móvil las categorías se desplazan sin solaparse. No se
-  crearon proyectos OAuth, secretos, datos reales, migraciones remotas,
-  despliegues ni cambios en staging/producción. Evidencia:
+  propuestas y confirmación transaccional están en `main` (rama histórica
+  `codex/gc-contacts-sync` ya integrada). Clientes incorpora una bandeja mínima
+  con preview, categorías, edición, resolución de conflictos, selección
+  explícita de WhatsApp y confirmación idempotente. GC-A3 agrega el coordinador
+  al cron existente, guarda durable de elegibilidad/lease y logs allowlisted.
+  Staging sigue **sin** `0044` aplicada ni OAuth de contactos activado; el código
+  GC puede estar en el Worker con el sync apagado. Evidencia local:
   `docs/verification/2026-09-15-gc-a1-a2-local-checkpoint.md`.
 
-- **Corte local worker-security-hardening (2026-09-24):** Access JWT fail-closed
-  por `kid`, PKCE S256 en Google Contacts (verifier en cookie HttpOnly),
-  recalculo/tope de `amount_usd_minor` en analytics público, upload multipart
-  con tope de stream/413/411, e `idempotency_key` obligatorio en pagos. Sin
-  migraciones, bindings, secretos ni despliegue. Rate limit distribuido del
-  intake analytics y mutaciones admin quedan como TODO/DECISION. Evidencia:
+- **Staging 2026-09-24 (hardening + Auth0 gate, PR #84–#88 y #48):** el Worker
+  `publiex-admin` de staging corre el SHA
+  `6ce1b87c7488983f404fdaf90858dca85579fdcc` como versión
+  `7d63ddc4-578d-4229-a4c5-d75adb771daa` (rollback
+  `228c65cf-bb52-4891-8a73-3ad97d2bb693`, SHA `83d7c8e`). Incluye
+  payment-ves-amount-order-tax (#84), worker-security-hardening (#85),
+  commercial-flow-corrections (#86), customers-contacts-marketing (#87),
+  products-reports-bundle (#88) y auth0-staging-gate-closeout (#48). Sin
+  migraciones remotas (`0001`–`0043` intactas; `0044` no aplicada). Smoke de
+  solo lectura OK (`GET /healthz` → `404` esperado: ruta en
+  `run_worker_first` sin handler en el Worker). Evidencia:
+  `docs/verification/2026-09-24-staging-deploy-hardening-cuts.md`.
+
+- **Corte worker-security-hardening (2026-09-24, desplegado en staging):** Access
+  JWT fail-closed por `kid`, PKCE S256 en Google Contacts (verifier en cookie
+  HttpOnly), recalculo/tope de `amount_usd_minor` en analytics público, upload
+  multipart con tope de stream/413/411, e `idempotency_key` obligatorio en
+  pagos. Rate limit distribuido del intake analytics y mutaciones admin quedan
+  como TODO/DECISION. Evidencia:
   `docs/verification/2026-09-24-worker-security-hardening.md`.
 
-- **Corte local commercial-flow-corrections (2026-09-24):** advertencia al
-  entregar con saldo, precarga de tasa desde `GET /api/v1/web/rate`, preview de
-  totales con `quantity_discounts` vía `@publiex/domain`, encadenado de
-  `supersedes_receipt_id` y pie fijo del modal de pago. Sin migraciones,
-  bindings, secretos ni despliegue. `pnpm check` pasó (84 + 10 + 24 + 417 + 408
-  pruebas, más 8 del inventariado). Evidencia:
+- **Corte commercial-flow-corrections (2026-09-24, desplegado en staging):**
+  advertencia al entregar con saldo, precarga de tasa desde
+  `GET /api/v1/web/rate`, preview de totales con `quantity_discounts` vía
+  `@publiex/domain`, encadenado de `supersedes_receipt_id` y pie fijo del modal
+  de pago. Evidencia:
   `docs/verification/2026-09-24-commercial-flow-corrections.md`.
 
-- **Corte local customers-contacts-marketing (2026-09-24):** dedup Google
-  Contacts evalúa email con teléfono no coincidente y conflictos cruzados;
-  outbox separa `error_count`/`retry_count`, alinea elegibles con
+- **Corte customers-contacts-marketing (2026-09-24, desplegado en staging):**
+  dedup Google Contacts evalúa email con teléfono no coincidente y conflictos
+  cruzados; outbox separa `error_count`/`retry_count`, alinea elegibles con
   `next_attempt_at` y deja `terminal_outcome` nulo en reintentos; header de
   Clientes sin contadores locales engañosos; Auth0 fail-closed en rutas GC;
-  helpers JSON compartidos. Sin migraciones, bindings, secretos ni despliegue.
-  `pnpm check` pasó (84 + 10 + 24 + 422 + 412 pruebas, más 8 del inventariado).
-  Evidencia: `docs/verification/2026-09-24-customers-contacts-marketing.md`.
+  helpers JSON compartidos. Evidencia:
+  `docs/verification/2026-09-24-customers-contacts-marketing.md`.
 
-- **Corte local products-reports-bundle (2026-09-24):** `variant_count` solo
-  activas; soft-delete de media elimina `product_media` en la misma
-  transacción; fecha de negocio `America/Caracas`; exportadores PDF/XLSX e
-  `/catalog` por import dinámico/lazy; filtro de categoría en informe de
-  productos queda como TODO/DECISION (sin `category_id_snapshot`). Sin
-  migraciones, bindings, secretos ni despliegue. `pnpm check` pasó
-  (84 + 10 + 24 + 428 + 413 pruebas, más 8 del inventariado). Evidencia:
-  `docs/verification/2026-09-24-products-reports-bundle.md`.
+- **Corte products-reports-bundle (2026-09-24, desplegado en staging):**
+  `variant_count` solo activas; soft-delete de media elimina `product_media` en
+  la misma transacción; fecha de negocio `America/Caracas`; exportadores
+  PDF/XLSX e `/catalog` por import dinámico/lazy; filtro de categoría en
+  informe de productos queda como TODO/DECISION (sin `category_id_snapshot`).
+  Evidencia: `docs/verification/2026-09-24-products-reports-bundle.md`.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
