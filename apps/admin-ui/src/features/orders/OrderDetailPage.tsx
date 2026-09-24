@@ -37,6 +37,7 @@ import {
 import { OrderPaymentModal } from "../payments/OrderPaymentModal";
 import { OrderPaymentsSection, type OrderPaymentsState } from "../payments/OrderPaymentsSection";
 import { ReceiptPreview } from "./ReceiptPreview";
+import { OrderDeliverBalanceDialog } from "./OrderDeliverBalanceDialog";
 import { OrderDoneReminderDialog } from "./OrderDoneReminderDialog";
 import {
   formatOrderMoney,
@@ -325,6 +326,7 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [doneReminderOpen, setDoneReminderOpen] = useState(false);
+  const [deliverBalanceOpen, setDeliverBalanceOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -500,6 +502,10 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
             setDoneReminderOpen(true);
             return;
           }
+          if (status === "delivered" && paymentBalance.balance_minor > 0) {
+            setDeliverBalanceOpen(true);
+            return;
+          }
           void mutate(
             () => setOrderStatus(order.id, order.revision, status),
             status === "pending" ? "Pedido devuelto a pendiente." : "Pedido entregado.",
@@ -535,6 +541,24 @@ export function OrderDetailPage({ orderId, onBack, onEdit, onChanged }: OrderDet
         }}
         onCancel={() => {
           if (!saving) setDoneReminderOpen(false);
+        }}
+      />
+      <OrderDeliverBalanceDialog
+        open={deliverBalanceOpen}
+        orderLabel={order.document_number}
+        balanceMinor={paymentBalance.balance_minor}
+        saving={saving}
+        onConfirm={() => {
+          if (saving) return;
+          void mutate(
+            () => setOrderStatus(order.id, order.revision, "delivered"),
+            "Pedido entregado.",
+          ).then((success) => {
+            if (success) setDeliverBalanceOpen(false);
+          });
+        }}
+        onCancel={() => {
+          if (!saving) setDeliverBalanceOpen(false);
         }}
       />
       <OrderPaymentModal

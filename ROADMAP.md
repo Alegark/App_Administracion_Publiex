@@ -142,6 +142,14 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   intake analytics y mutaciones admin quedan como TODO/DECISION. Evidencia:
   `docs/verification/2026-09-24-worker-security-hardening.md`.
 
+- **Corte local commercial-flow-corrections (2026-09-24):** advertencia al
+  entregar con saldo, precarga de tasa desde `GET /api/v1/web/rate`, preview de
+  totales con `quantity_discounts` vía `@publiex/domain`, encadenado de
+  `supersedes_receipt_id` y pie fijo del modal de pago. Sin migraciones,
+  bindings, secretos ni despliegue. `pnpm check` pasó (84 + 10 + 24 + 417 + 408
+  pruebas, más 8 del inventariado). Evidencia:
+  `docs/verification/2026-09-24-commercial-flow-corrections.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

@@ -47,6 +47,9 @@ importers:
       '@publiex/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@publiex/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@publiex/ui':
         specifier: workspace:*
         version: link:../../packages/ui

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, Input, SearchInput, useToast } from "@publiex/ui";
+import { calculateQuote } from "@publiex/domain";
 import { ArrowLeft, Minus, PackagePlus, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Product, ProductSummary } from "@publiex/api-contract";
 
@@ -11,6 +12,7 @@ import {
   type CommercialIdentityValue,
 } from "../customers/commercial-identity";
 import { getProduct, listProducts } from "../products/products-api";
+import { resolveQuantityDiscountPerUnit, type QuantityDiscountTier } from "../quotes/quote-state";
 import { createOrder, getOrder, OrderMutationError, updateOrder } from "./orders-api";
 import { formatOrderMoney, formatOrderPrice, isValidOrderQuantity } from "./orders-data";
 import "./new-order.css";
@@ -34,6 +36,8 @@ interface OrderLineDraft {
   readonly appliedPrice: string;
   readonly discount: string;
   readonly custom: boolean;
+  readonly quantityDiscountTiers: QuantityDiscountTier[];
+  readonly quantityDiscountPerUnitMinor: number;
 }
 
 function decimalToMinor(value: string): number {
@@ -53,6 +57,12 @@ function minorToDecimal(value: number): string {
 
 function productLine(product: ProductSummary, detail?: Product): OrderLineDraft {
   const activeVariant = detail?.variants.find((variant) => variant.is_active) ?? null;
+  const tiers =
+    detail?.quantity_discounts.map((tier) => ({
+      minimum_quantity: tier.minimum_quantity,
+      amount_off_minor_usd: tier.amount_off_minor_usd,
+      is_active: tier.is_active,
+    })) ?? [];
   return {
     id: crypto.randomUUID(),
     productId: product.id,
@@ -65,6 +75,8 @@ function productLine(product: ProductSummary, detail?: Product): OrderLineDraft 
     appliedPrice: minorToDecimal(activeVariant?.price_minor_usd ?? product.base_price_minor_usd),
     discount: "0.00",
     custom: false,
+    quantityDiscountTiers: tiers,
+    quantityDiscountPerUnitMinor: 0,
   };
 }
 
@@ -138,19 +150,31 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
         }),
       );
       setLines(
-        order.items.map((item) => ({
-          id: item.id,
-          productId: item.product_id,
-          variantId: item.product_variant_id,
-          productName: item.product_name_snapshot,
-          categoryName: item.category_name_snapshot,
-          variantName: item.variant_name_snapshot ?? "",
-          quantity: String(item.quantity),
-          listedPrice: minorToDecimal(item.listed_unit_price_minor),
-          appliedPrice: minorToDecimal(item.applied_unit_price_minor),
-          discount: minorToDecimal(item.manual_line_discount_minor),
-          custom: item.is_custom,
-        })),
+        order.items.map((item) => {
+          const detail = item.product_id
+            ? details.find((product) => product.id === item.product_id)
+            : undefined;
+          return {
+            id: item.id,
+            productId: item.product_id,
+            variantId: item.product_variant_id,
+            productName: item.product_name_snapshot,
+            categoryName: item.category_name_snapshot,
+            variantName: item.variant_name_snapshot ?? "",
+            quantity: String(item.quantity),
+            listedPrice: minorToDecimal(item.listed_unit_price_minor),
+            appliedPrice: minorToDecimal(item.applied_unit_price_minor),
+            discount: minorToDecimal(item.manual_line_discount_minor),
+            custom: item.is_custom,
+            quantityDiscountTiers:
+              detail?.quantity_discounts.map((tier) => ({
+                minimum_quantity: tier.minimum_quantity,
+                amount_off_minor_usd: tier.amount_off_minor_usd,
+                is_active: tier.is_active,
+              })) ?? [],
+            quantityDiscountPerUnitMinor: item.quantity_discount_per_unit_minor,
+          };
+        }),
       );
       setProductDetails(Object.fromEntries(details.map((detail) => [detail.id, detail])));
     } catch {
@@ -175,24 +199,56 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
       .slice(0, 8);
   }, [products, productQuery]);
 
-  const subtotal = lines.reduce((sum, line) => {
-    try {
-      const gross = decimalToMinor(line.appliedPrice) * Number(line.quantity || 0);
-      return sum + Math.max(0, gross - Math.min(decimalToMinor(line.discount), gross));
-    } catch {
-      return sum;
+  const { subtotal, generalDiscountMinor, taxMinor, total } = useMemo(() => {
+    const linesForCalc = lines.flatMap((line, index) => {
+      try {
+        const quantity = Number(line.quantity);
+        if (!Number.isSafeInteger(quantity) || quantity <= 0) return [];
+        return [
+          {
+            sort_order: index,
+            listed_unit_price_minor: decimalToMinor(line.listedPrice),
+            applied_unit_price_minor: decimalToMinor(line.appliedPrice),
+            quantity,
+            quantity_discount_per_unit_minor: resolveQuantityDiscountPerUnit(
+              line.quantityDiscountTiers,
+              quantity,
+              line.quantityDiscountPerUnitMinor,
+            ),
+            manual_line_discount_minor: decimalToMinor(line.discount),
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+    if (linesForCalc.length === 0) {
+      return { subtotal: 0, generalDiscountMinor: 0, taxMinor: 0, total: 0 };
     }
-  }, 0);
-  const generalDiscountMinor = (() => {
     try {
-      return Math.min(decimalToMinor(generalDiscount), subtotal);
+      const general = (() => {
+        try {
+          return decimalToMinor(generalDiscount);
+        } catch {
+          return 0;
+        }
+      })();
+      const result = calculateQuote({
+        lines: linesForCalc,
+        general_discount_minor: general,
+        tax_enabled: tax.enabled,
+        tax_rate_basis_points: tax.rateBasisPoints,
+      });
+      return {
+        subtotal: result.items_subtotal_minor,
+        generalDiscountMinor: result.general_discount_minor,
+        taxMinor: result.tax_minor,
+        total: result.total_minor,
+      };
     } catch {
-      return 0;
+      return { subtotal: 0, generalDiscountMinor: 0, taxMinor: 0, total: 0 };
     }
-  })();
-  const taxable = Math.max(0, subtotal - generalDiscountMinor);
-  const taxMinor = tax.enabled ? Math.floor((taxable * tax.rateBasisPoints) / 10_000) : 0;
-  const total = taxable + taxMinor;
+  }, [generalDiscount, lines, tax.enabled, tax.rateBasisPoints]);
 
   const updateLine = (id: string, patch: Partial<OrderLineDraft>) =>
     setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
@@ -232,6 +288,8 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
         appliedPrice: customPrice || "0.00",
         discount: "0.00",
         custom: true,
+        quantityDiscountTiers: [],
+        quantityDiscountPerUnitMinor: 0,
       },
     ]);
     setCustomName("");
@@ -601,28 +659,36 @@ export function NewOrderPage({ orderId, onBack, onSaved }: NewOrderPageProps) {
                         <span className="order-line__caption">Total estimado</span>
                         <strong className="order-line__amount">
                           {formatOrderMoney(
-                            Math.max(
-                              0,
-                              (Number(line.quantity) || 0) *
-                                (() => {
-                                  try {
-                                    return decimalToMinor(line.appliedPrice);
-                                  } catch {
-                                    return 0;
-                                  }
-                                })() -
-                                (() => {
-                                  try {
-                                    return Math.min(
-                                      decimalToMinor(line.discount),
-                                      (Number(line.quantity) || 0) *
-                                        decimalToMinor(line.appliedPrice),
-                                    );
-                                  } catch {
-                                    return 0;
-                                  }
-                                })(),
-                            ),
+                            (() => {
+                              try {
+                                const quantity = Number(line.quantity);
+                                if (!Number.isSafeInteger(quantity) || quantity <= 0) return 0;
+                                const applied = decimalToMinor(line.appliedPrice);
+                                const qtyDiscount = resolveQuantityDiscountPerUnit(
+                                  line.quantityDiscountTiers,
+                                  quantity,
+                                  line.quantityDiscountPerUnitMinor,
+                                );
+                                const result = calculateQuote({
+                                  lines: [
+                                    {
+                                      sort_order: 0,
+                                      listed_unit_price_minor: decimalToMinor(line.listedPrice),
+                                      applied_unit_price_minor: applied,
+                                      quantity,
+                                      quantity_discount_per_unit_minor: qtyDiscount,
+                                      manual_line_discount_minor: decimalToMinor(line.discount),
+                                    },
+                                  ],
+                                  general_discount_minor: 0,
+                                  tax_enabled: false,
+                                  tax_rate_basis_points: 0,
+                                });
+                                return result.items_subtotal_minor;
+                              } catch {
+                                return 0;
+                              }
+                            })(),
                           )}
                         </strong>
                       </div>

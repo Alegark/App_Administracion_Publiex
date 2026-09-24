@@ -51,6 +51,8 @@ const emptyLine = (sortOrder: number): QuoteEditorLineDraft => ({
   appliedPrice: "0.00",
   manualDiscount: "0.00",
   custom: true,
+  quantityDiscountTiers: [],
+  quantityDiscountPerUnitMinor: 0,
 });
 
 function updateLine(
@@ -109,7 +111,6 @@ export function QuoteEditorPage({
         if (!active) return;
         if (quote) {
           setQuote(quote);
-          setDraft(draftFromQuote(quote));
           setRevision(quote.revision);
           const linkedIds = [
             ...new Set(
@@ -130,6 +131,24 @@ export function QuoteEditorPage({
           if (!active) return;
           const details = detailResults.filter((product): product is Product => product !== null);
           setProductDetails(Object.fromEntries(details.map((product) => [product.id, product])));
+          const byId = Object.fromEntries(details.map((product) => [product.id, product]));
+          const base = draftFromQuote(quote);
+          setDraft({
+            ...base,
+            items: base.items.map((item) => {
+              if (!item.productId || item.custom) return item;
+              const product = byId[item.productId];
+              if (!product) return item;
+              return {
+                ...item,
+                quantityDiscountTiers: product.quantity_discounts.map((tier) => ({
+                  minimum_quantity: tier.minimum_quantity,
+                  amount_off_minor_usd: tier.amount_off_minor_usd,
+                  is_active: tier.is_active,
+                })),
+              };
+            }),
+          });
           if (details.length !== linkedIds.length)
             toast(
               "Algunos productos no pudieron actualizar sus variantes; se conservaron los snapshots.",
@@ -233,6 +252,12 @@ export function QuoteEditorPage({
             ).toFixed(2),
             manualDiscount: "0.00",
             custom: false,
+            quantityDiscountTiers: product.quantity_discounts.map((tier) => ({
+              minimum_quantity: tier.minimum_quantity,
+              amount_off_minor_usd: tier.amount_off_minor_usd,
+              is_active: tier.is_active,
+            })),
+            quantityDiscountPerUnitMinor: 0,
           },
         ],
       }));

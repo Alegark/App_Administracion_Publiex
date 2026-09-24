@@ -3,12 +3,20 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CreatePaymentRequest, Order, Payment, PaymentMethod } from "@publiex/api-contract";
 import { ToastProvider } from "@publiex/ui";
 
 import { OrderPaymentModal } from "./OrderPaymentModal";
+
+const websiteMocks = vi.hoisted(() => ({
+  getWebsiteRate: vi.fn(),
+}));
+
+vi.mock("../web/web-api", () => ({
+  getWebsiteRate: websiteMocks.getWebsiteRate,
+}));
 
 const order: Pick<Order, "id" | "document_number" | "customer_name_snapshot"> = {
   id: "order-1",
@@ -90,6 +98,11 @@ afterAll(() => {
 });
 
 describe("OrderPaymentModal", () => {
+  beforeEach(() => {
+    websiteMocks.getWebsiteRate.mockReset();
+    websiteMocks.getWebsiteRate.mockRejectedValue(new Error("offline"));
+  });
+
   it("presenta moneda, monto, método y campos opcionales sin select nativo", () => {
     const html = renderToStaticMarkup(
       <ToastProvider>
@@ -317,6 +330,34 @@ describe("OrderPaymentModal", () => {
     const vesOnly = methods.filter((method) => method.currency === "VES");
     const modal = await renderModal(1000, vesOnly);
     expect(modal.decimalInputs()[0]?.value).toBe("1005.00");
+    await modal.cleanup();
+  });
+
+  it("precarga la tasa vigente del Worker y sugiere el monto BsF", async () => {
+    websiteMocks.getWebsiteRate.mockResolvedValue({
+      current: {
+        id: "rate-1",
+        ves_minor_per_usd: 36_500,
+        source: "manual",
+        effective_at: "2026-09-24T00:00:00.000Z",
+        revision: 3,
+        created_at: "2026-09-24T00:00:00.000Z",
+      },
+      history: [],
+      request_id: "req-1",
+    });
+
+    const modal = await renderModal(1000);
+    await act(async () => {
+      await Promise.all(
+        websiteMocks.getWebsiteRate.mock.results
+          .map((entry) => entry.value)
+          .filter((value): value is Promise<unknown> => value != null),
+      );
+    });
+    await act(async () => modal.button("BsF").click());
+    expect(modal.decimalInputs()[1]?.value).toBe("365.00");
+    expect(modal.decimalInputs()[0]?.value).toBe("3650.00");
     await modal.cleanup();
   });
 });
