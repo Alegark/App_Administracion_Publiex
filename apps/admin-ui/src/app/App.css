@@ -64,20 +64,70 @@
   min-height: 46px;
 }
 
-.login-card__error {
+.login-card__feedback {
   margin-bottom: var(--space-2);
   padding: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
   border-radius: var(--radius-sm);
+  line-height: 1.5;
+}
+
+.login-card__feedback--error {
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
   color: var(--danger);
   background: var(--danger-subtle);
-  line-height: 1.5;
+}
+
+.login-card__feedback--success {
+  border: 1px solid color-mix(in srgb, var(--success) 28%, var(--border));
+  color: var(--success);
+  background: var(--success-subtle);
 }
 
 .login-card__note {
   margin: 0;
   font-size: 0.78rem;
   text-align: center;
+}
+
+.login-redirect {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background:
+    radial-gradient(
+      circle at 15% 15%,
+      color-mix(in srgb, var(--brand-yellow) 16%, transparent),
+      transparent 34%
+    ),
+    var(--surface-subtle);
+}
+
+.login-redirect__message {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.login-redirect__fallback {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.auth-checking {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--surface-subtle);
+}
+
+.auth-checking__message {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
 }
 
 .sidebar {

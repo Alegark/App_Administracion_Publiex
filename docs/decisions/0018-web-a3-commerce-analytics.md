@@ -2,9 +2,10 @@
 
 ## Estado
 
-Aceptada para el corte local WEB-A3 (2026-09-04). La integración de la fuente
-técnica de Cloudflare Web Analytics y cualquier promoción remota permanecen
-pendientes de sus gates respectivos.
+Aceptada para el corte local WEB-A3 (2026-09-04) y ampliada para la
+instrumentación pública de intención comercial (2026-09-09). La integración de
+la fuente técnica de Cloudflare Web Analytics y cualquier promoción remota
+permanecen pendientes de sus gates respectivos.
 
 ## Contexto
 
@@ -16,7 +17,8 @@ directamente a Turso.
 ## Decisión
 
 - El catálogo envía eventos anónimos confirmados al endpoint público
-  `POST /api/v1/catalog/analytics/events`.
+  `POST /api/v1/catalog/analytics/events`, servido por el Worker público y
+  validado con el mismo contrato que el administrativo.
 - El Worker valida una allowlist de eventos y campos, resuelve el snapshot del
   producto para `add_to_cart` y persiste en Turso mediante la migración aditiva
   `0029_analytics_events.sql`.
@@ -29,14 +31,18 @@ directamente a Turso.
   visitas y vistas de página conservan `null` con estado `not_configured` hasta
   conectar Cloudflare Web Analytics. No se copian eventos históricos de
   Supabase ni se inventan métricas de conversión.
+- `amount_usd_minor` de los agregados diarios y de
+  `potential_value_usd_minor` solo suma `whatsapp_checkout`: representa el
+  valor potencial de los carritos enviados a WhatsApp, no ventas ni ganancias
+  confirmadas.
 
 ## Consecuencias
 
 El panel puede mostrar eventos comerciales y agregaciones reproducibles aun
 cuando la fuente de tráfico técnico no esté conectada. La atribución de
-cotización/compra, la integración de Web Analytics, la instrumentación del
-Worker público definitivo y la promoción a staging/producción siguen siendo
-cortes independientes.
+cotización/compra y la integración de Web Analytics siguen siendo cortes
+independientes. La instrumentación del Worker público queda implementada
+localmente; su despliegue y smoke de staging se registran por separado.
 
 ## Verificación y rollback
 

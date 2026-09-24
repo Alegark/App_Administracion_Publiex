@@ -50,7 +50,13 @@ export interface QuoteInput {
   readonly tax_enabled: boolean;
   readonly tax_rate_basis_points: number;
   readonly items: readonly QuoteItemInput[];
+  /** Admin-created quotes default to admin; public intake persists web. */
+  readonly source?: QuoteSource;
+  /** Restrict linked items to the currently published web catalog. */
+  readonly public_catalog_only?: boolean;
 }
+
+export type QuoteSource = "admin" | "web";
 
 export interface QuoteItem {
   readonly id: string;
@@ -96,12 +102,14 @@ export interface QuoteSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  readonly customer_name_snapshot?: string | null;
+  readonly source: QuoteSource;
 }
 
 export interface Quote extends QuoteSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -146,6 +154,13 @@ export class ConvertedOrderConflictError extends Error {
   }
 }
 
+export class QuoteNumberConflictError extends Error {
+  constructor() {
+    super("El numero de cotizacion ya fue utilizado.");
+    this.name = "QuoteNumberConflictError";
+  }
+}
+
 function text(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim();
@@ -170,6 +185,40 @@ function safePositive(value: unknown, field: string): number {
   return value;
 }
 
+function safeDocumentNumber(value: unknown): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value <= 0 ||
+    value >= Number.MAX_SAFE_INTEGER
+  ) {
+    throw new QuoteValidationError("El numero de cotizacion debe ser un entero seguro positivo.");
+  }
+  return value;
+}
+
+function documentNumber(prefix: unknown, value: number, padding: unknown): string {
+  const width = safePositive(Number(padding), "padding");
+  if (width > 12) throw new QuoteValidationError("padding no es valido.");
+  return `${String(prefix ?? "")}${String(value).padStart(width, "0")}`;
+}
+
+function renumberReason(value: unknown): string {
+  if (typeof value !== "string") throw new QuoteValidationError("La razon es obligatoria.");
+  const reason = value.trim();
+  if (
+    !reason ||
+    reason.length > 1000 ||
+    [...reason].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || codePoint === 0x7f;
+    })
+  ) {
+    throw new QuoteValidationError("La razon debe ser valida y no contener controles.");
+  }
+  return reason;
+}
+
 function validateBaseInput(input: QuoteInput): void {
   if (!input || input.currency !== "USD") throw new QuoteValidationError("La moneda debe ser USD.");
   if (!text(input.business_date)) throw new QuoteValidationError("business_date es obligatorio.");
@@ -182,6 +231,12 @@ function validateBaseInput(input: QuoteInput): void {
   const taxRate = safeNonNegative(input.tax_rate_basis_points, "tax_rate_basis_points");
   if (taxRate > 10_000)
     throw new QuoteValidationError("tax_rate_basis_points debe estar entre 0 y 10000.");
+  if (input.source !== undefined && input.source !== "admin" && input.source !== "web") {
+    throw new QuoteValidationError("source no es valido.");
+  }
+  if (input.public_catalog_only !== undefined && typeof input.public_catalog_only !== "boolean") {
+    throw new QuoteValidationError("public_catalog_only no es valido.");
+  }
   const seen = new Set<number>();
   for (const item of input.items) {
     safeNonNegative(item.sort_order, "sort_order");
@@ -252,9 +307,10 @@ function rowQuote(row: SqlRow, items: readonly QuoteItem[]): Quote {
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     item_count: items.length,
+    source: row.source === "web" ? "web" : "admin",
     expires_at: rowString(row, "expires_at"),
     customer_id: rowString(row, "customer_id"),
-    customer_name_snapshot: String(row.customer_name_snapshot),
+    customer_name_snapshot: rowString(row, "customer_name_snapshot"),
     contact_phone_snapshot: rowString(row, "contact_phone_snapshot"),
     contact_email_snapshot: rowString(row, "contact_email_snapshot"),
     document_snapshot: rowString(row, "document_snapshot"),
@@ -274,7 +330,7 @@ function rowQuote(row: SqlRow, items: readonly QuoteItem[]): Quote {
 
 interface ResolvedCustomer {
   readonly id: string | null;
-  readonly name: string;
+  readonly name: string | null;
   readonly phone: string | null;
   readonly email: string | null;
   readonly document: string | null;
@@ -295,9 +351,24 @@ interface ResolvedItem {
   readonly is_custom: boolean;
 }
 
+export interface PreparedQuote {
+  readonly resolved: {
+    readonly customer: ResolvedCustomer;
+    readonly items: readonly ResolvedItem[];
+  };
+  readonly calculation: QuoteCalculation;
+}
+
 function isConvertedOrderUniqueViolation(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /unique constraint failed:\s*quotes\.converted_order_id/i.test(message);
+}
+
+function isQuoteNumberUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /unique constraint failed:\s*(?:quote_number_history\.document_number|quotes\.document_number)/i.test(
+    message,
+  );
 }
 
 export class QuoteRepository {
@@ -338,6 +409,13 @@ export class QuoteRepository {
     const customerId = query.customer_id?.trim();
     if (query.customer_id !== undefined && !customerId) return [];
     const searchTerm = query.q?.trim().toLowerCase();
+    const createdFrom = query.created_from?.trim();
+    if (
+      query.created_from !== undefined &&
+      (!createdFrom || createdFrom.length > 64 || !Number.isFinite(Date.parse(createdFrom)))
+    ) {
+      return [];
+    }
     const predicates: string[] = [];
     const args: unknown[] = [];
     if (customerId) {
@@ -355,11 +433,17 @@ export class QuoteRepository {
       );
       args.push(pattern, pattern, pattern, pattern, pattern, pattern);
     }
+    if (createdFrom) {
+      predicates.push("q.created_at >= ?");
+      args.push(new Date(Date.parse(createdFrom)).toISOString());
+    }
     const where = predicates.length > 0 ? `WHERE ${predicates.join(" AND ")}` : "";
     const result = await this.executor.execute(
       `SELECT q.id, q.document_number, q.status, q.currency, q.business_date,
+              q.customer_name_snapshot,
               q.items_subtotal_minor, q.general_discount_minor, q.tax_minor, q.total_minor,
               q.revision, q.created_by, q.updated_by, q.created_at, q.updated_at,
+              q.source,
               COUNT(i.id) AS item_count
        FROM quotes q LEFT JOIN quote_items i ON i.quote_id = q.id
        ${where}
@@ -382,6 +466,8 @@ export class QuoteRepository {
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
       item_count: Number(row.item_count),
+      customer_name_snapshot: rowString(row, "customer_name_snapshot"),
+      source: row.source === "web" ? "web" : "admin",
     }));
   }
 
@@ -455,7 +541,7 @@ export class QuoteRepository {
   ): Promise<Quote> {
     return this.transition(id, expectedRevision, "closed", actor, requestId, (transaction, now) =>
       transaction.execute(
-        "UPDATE quotes SET status = 'closed', closed_at = ?, close_reason = ?, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'open'",
+        "UPDATE quotes SET status = 'closed', closed_at = ?, close_reason = ?, retention_state = 'active', retention_marked_at = NULL, retention_purge_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'open'",
         [now, nullableText(reason), actor, now, id, expectedRevision],
       ),
     );
@@ -469,7 +555,7 @@ export class QuoteRepository {
   ): Promise<Quote> {
     return this.transition(id, expectedRevision, "open", actor, requestId, (transaction, now) =>
       transaction.execute(
-        "UPDATE quotes SET status = 'open', closed_at = NULL, close_reason = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'closed'",
+        "UPDATE quotes SET status = 'open', closed_at = NULL, close_reason = NULL, retention_state = 'active', retention_marked_at = NULL, retention_purge_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = ? AND revision = ? AND status = 'closed'",
         [actor, now, id, expectedRevision],
       ),
     );
@@ -565,8 +651,27 @@ export class QuoteRepository {
     actor: string,
     requestId: string,
   ): Promise<Quote> {
+    const prepared = await this.prepareForCreate(transaction, input);
+    return this.createPreparedWithin(transaction, input, actor, requestId, prepared);
+  }
+
+  /** Resolve published catalog data and calculate money without consuming a sequence. */
+  async prepareForCreate(transaction: TursoExecutor, input: QuoteInput): Promise<PreparedQuote> {
+    validateBaseInput(input);
     const resolved = await this.resolveInput(transaction, input);
     const calculation = calculateQuote(this.calculationInput(resolved, input));
+    return { resolved, calculation };
+  }
+
+  /** Persist a previously prepared quote in the caller's transaction. */
+  async createPreparedWithin(
+    transaction: TursoExecutor,
+    input: QuoteInput,
+    actor: string,
+    requestId: string,
+    prepared: PreparedQuote,
+  ): Promise<Quote> {
+    const { resolved, calculation } = prepared;
     const now = this.clock.nowIso();
     const sequence = await transaction.execute(
       "SELECT prefix, next_value, padding FROM document_sequences WHERE document_type = 'quote'",
@@ -592,8 +697,8 @@ export class QuoteRepository {
          currency, business_date, expires_at, items_subtotal_minor, general_discount_minor,
          tax_enabled, tax_rate_basis_points, tax_minor, total_minor, payment_terms_snapshot,
          delivery_terms_snapshot, conditions_snapshot, notes, revision, created_by, updated_by,
-         created_at, updated_at
-       ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+         created_at, updated_at, source
+       ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
       [
         id,
         documentNumber,
@@ -619,14 +724,128 @@ export class QuoteRepository {
         actor,
         now,
         now,
+        input.source ?? "admin",
       ],
     );
     if (insert.rowsAffected !== 1) throw new TursoUnavailableError();
     await this.insertItems(transaction, id, resolved.items, calculation, now);
+    try {
+      const history = await transaction.execute(
+        `INSERT INTO quote_number_history
+           (id, quote_id, document_number, assigned_at, actor, request_id, reason, change_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'issued')`,
+        [
+          this.clock.uuid(),
+          id,
+          documentNumber,
+          now,
+          actor,
+          requestId,
+          "Emisión inicial de cotización",
+        ],
+      );
+      if (history.rowsAffected !== 1) throw new TursoUnavailableError();
+    } catch (error) {
+      if (isQuoteNumberUniqueViolation(error)) throw new QuoteNumberConflictError();
+      throw error;
+    }
     await this.eventAndAudit(transaction, id, "created", actor, requestId, now, calculation);
     const created = await this.getWithin(transaction, id);
     if (!created) throw new TursoUnavailableError();
     return created;
+  }
+
+  async renumber(
+    id: string,
+    expectedRevision: number,
+    newNumber: number,
+    reason: string,
+    actor: string,
+    requestId: string,
+  ): Promise<Quote> {
+    const numericNumber = safeDocumentNumber(newNumber);
+    const normalizedReason = renumberReason(reason);
+    return inTransaction(this.executor, async (transaction) => {
+      const current = await this.getWithin(transaction, id);
+      if (!current) throw new RecordNotFoundError();
+      if (current.revision !== expectedRevision) throw new RevisionConflictError();
+
+      const sequence = await transaction.execute(
+        "SELECT prefix, next_value, padding FROM document_sequences WHERE document_type = 'quote'",
+      );
+      const sequenceRow = sequence.rows[0];
+      if (!sequenceRow) throw new TursoUnavailableError();
+      const nextValue = safePositive(Number(sequenceRow.next_value), "next_value");
+      const formattedNumber = documentNumber(
+        sequenceRow.prefix,
+        numericNumber,
+        sequenceRow.padding,
+      );
+      if (formattedNumber === current.document_number) throw new QuoteNumberConflictError();
+
+      const existing = await transaction.execute(
+        "SELECT document_number FROM quote_number_history WHERE document_number = ? LIMIT 1",
+        [formattedNumber],
+      );
+      if (existing.rows.length > 0) throw new QuoteNumberConflictError();
+
+      const now = this.clock.nowIso();
+      try {
+        const history = await transaction.execute(
+          `INSERT INTO quote_number_history
+             (id, quote_id, document_number, assigned_at, actor, request_id, reason, change_type)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'renumbered')`,
+          [this.clock.uuid(), id, formattedNumber, now, actor, requestId, normalizedReason],
+        );
+        if (history.rowsAffected !== 1) throw new TursoUnavailableError();
+      } catch (error) {
+        if (isQuoteNumberUniqueViolation(error)) throw new QuoteNumberConflictError();
+        throw error;
+      }
+
+      const quoteUpdate = await transaction.execute(
+        `UPDATE quotes
+            SET document_number = ?, revision = revision + 1, updated_by = ?, updated_at = ?
+          WHERE id = ? AND revision = ?`,
+        [formattedNumber, actor, now, id, expectedRevision],
+      );
+      if (quoteUpdate.rowsAffected !== 1) throw new RevisionConflictError();
+
+      if (numericNumber >= nextValue) {
+        if (numericNumber >= Number.MAX_SAFE_INTEGER - 1)
+          throw new QuoteValidationError("La secuencia excede el rango seguro.");
+        const sequenceUpdate = await transaction.execute(
+          `UPDATE document_sequences
+              SET next_value = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+            WHERE document_type = 'quote' AND next_value = ?`,
+          [numericNumber + 1, now, actor, nextValue],
+        );
+        if (sequenceUpdate.rowsAffected !== 1) throw new RevisionConflictError();
+      }
+
+      await this.updatePublicQuoteReplayReference(transaction, id, formattedNumber);
+      await this.eventAndAudit(
+        transaction,
+        id,
+        "edited",
+        actor,
+        requestId,
+        now,
+        undefined,
+        {
+          event: "renumbered",
+          old_document_number: current.document_number,
+          new_document_number: formattedNumber,
+          old_number: current.document_number,
+          new_number: numericNumber,
+          reason: normalizedReason,
+        },
+        "renumber",
+      );
+      const updated = await this.getWithin(transaction, id);
+      if (!updated) throw new TursoUnavailableError();
+      return updated;
+    });
   }
 
   private calculationInput(
@@ -668,8 +887,8 @@ export class QuoteRepository {
       const name = text(row.name) ?? text(row.legal_name) ?? text(row.trade_name);
       const phone = text(row.phone);
       const email = text(row.email);
-      if (!name || (!phone && !email))
-        throw new QuoteValidationError("El cliente no tiene contacto valido.");
+      if (!name || !validEmail(email))
+        throw new QuoteValidationError("El cliente no tiene datos identificables validos.");
       customer = {
         id: String(row.id),
         name,
@@ -682,16 +901,23 @@ export class QuoteRepository {
       const name = text(input.customer_name_snapshot);
       const phone = text(input.contact_phone_snapshot);
       const email = text(input.contact_email_snapshot);
-      if (!name || (!phone && !email) || !validEmail(email)) {
-        throw new QuoteValidationError("La cotizacion exige nombre y telefono o email valido.");
+      const document = nullableText(input.document_snapshot);
+      const address = nullableText(input.address_snapshot);
+      if (!name && (phone || email || document || address)) {
+        throw new QuoteValidationError(
+          "Un registro sin cliente no debe incluir datos de identidad.",
+        );
+      }
+      if (!validEmail(email)) {
+        throw new QuoteValidationError("El email del contacto temporal no es valido.");
       }
       customer = {
         id: null,
         name,
         phone,
         email,
-        document: nullableText(input.document_snapshot),
-        address: nullableText(input.address_snapshot),
+        document,
+        address,
       };
     }
 
@@ -733,7 +959,8 @@ export class QuoteRepository {
                 v.id AS variant_id, v.name AS variant_name, v.price_minor_usd AS variant_price
          FROM products p JOIN categories c ON c.id = p.category_id
          LEFT JOIN product_variants v ON v.product_id = p.id AND v.id = ? AND v.is_active = 1
-         WHERE p.id = ? AND p.is_active = 1`,
+         WHERE p.id = ? AND p.is_active = 1
+           ${input.public_catalog_only ? "AND p.is_web_visible = 1" : ""}`,
         [item.product_variant_id ?? null, productId],
       );
       const row = product.rows[0];
@@ -830,6 +1057,8 @@ export class QuoteRepository {
     requestId: string,
     now: string,
     calculation?: QuoteCalculation,
+    additionalMeta?: Readonly<Record<string, unknown>>,
+    actionOverride?: string,
   ): Promise<void> {
     const meta = JSON.stringify({
       event: eventType,
@@ -839,6 +1068,7 @@ export class QuoteRepository {
             revision: eventType === "created" ? 1 : undefined,
           }
         : {}),
+      ...additionalMeta,
     });
     await transaction.execute(
       "INSERT INTO quote_events (id, quote_id, event_type, actor, request_id, occurred_at, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -850,12 +1080,46 @@ export class QuoteRepository {
         this.clock.uuid(),
         actor,
         id,
-        eventType === "created" ? "create" : eventType,
+        actionOverride ?? (eventType === "created" ? "create" : eventType),
         now,
         requestId,
         meta,
       ],
     );
+  }
+
+  private async updatePublicQuoteReplayReference(
+    transaction: TursoExecutor,
+    quoteId: string,
+    documentNumber: string,
+  ): Promise<void> {
+    const guards = await transaction.execute(
+      `SELECT visitor_hash, fingerprint_hash, result_json
+         FROM public_quote_duplicate_guards
+        WHERE quote_id = ?`,
+      [quoteId],
+    );
+    for (const guard of guards.rows) {
+      const visitorHash = String(guard.visitor_hash ?? "");
+      const fingerprintHash = String(guard.fingerprint_hash ?? "");
+      try {
+        const parsed: unknown = JSON.parse(String(guard.result_json ?? ""));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        const next = { ...(parsed as Record<string, unknown>), reference: documentNumber };
+        await transaction.execute(
+          `UPDATE public_quote_duplicate_guards
+              SET result_json = ?
+            WHERE visitor_hash = ? AND fingerprint_hash = ? AND quote_id = ?`,
+          [JSON.stringify(next), visitorHash, fingerprintHash, quoteId],
+        );
+      } catch {
+        await transaction.execute(
+          `DELETE FROM public_quote_duplicate_guards
+            WHERE visitor_hash = ? AND fingerprint_hash = ? AND quote_id = ?`,
+          [visitorHash, fingerprintHash, quoteId],
+        );
+      }
+    }
   }
 
   private async getWithin(executor: TursoExecutor, id: string): Promise<Quote | undefined> {

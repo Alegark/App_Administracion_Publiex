@@ -119,32 +119,54 @@
 
 .customers-list__row {
   grid-template-columns:
-    minmax(240px, 2fr)
-    minmax(72px, 0.65fr)
-    minmax(112px, 0.9fr)
-    minmax(110px, 0.85fr)
-    minmax(120px, 0.95fr)
-    minmax(104px, 0.75fr);
-  gap: var(--space-3);
+    minmax(0, 2.2fr)
+    minmax(170px, 1.15fr)
+    minmax(120px, 0.9fr)
+    minmax(120px, 0.9fr)
+    minmax(72px, 0.55fr);
+  gap: var(--space-6);
   align-items: center;
 }
 
-.customers-list__row > .data-row__cell[data-label="Pedidos"],
+.customers-list-panel {
+  min-width: 0;
+}
+
 .customers-list__row > .data-row__cell[data-label="Comprado"],
 .customers-list__row > .data-row__cell[data-label="Saldo"] {
   text-align: right;
 }
 
-.data-list__head.customers-list__row > span:nth-child(2),
 .data-list__head.customers-list__row > span:nth-child(3),
-.data-list__head.customers-list__row > span:nth-child(4),
 .data-list__head.customers-list__row > span:last-child {
+  text-align: right;
+}
+
+.data-list__head.customers-list__row > span:nth-child(4) {
   text-align: right;
 }
 
 .customers-list__row > .data-row__actions {
   justify-self: end;
   min-width: 0;
+}
+
+.customers-list__identity,
+.customers-list__activity {
+  min-width: 0;
+}
+
+.customers-list__identity > strong,
+.customers-list__activity > strong {
+  overflow-wrap: anywhere;
+}
+
+.customers-list__activity {
+  gap: 3px;
+}
+
+.customers-list__activity > strong {
+  color: var(--text-primary);
 }
 
 .customers-list__meta {
@@ -161,6 +183,240 @@
 .customers-list__stale {
   color: var(--warning);
   font-weight: 600;
+}
+
+.google-contacts-import {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin-top: var(--space-5);
+}
+
+.google-contacts-import__header,
+.google-contacts-import__review-toolbar,
+.google-contacts-import__toolbar,
+.google-contacts-proposal__heading,
+.google-contacts-proposal__decision,
+.google-contacts-proposal__conflict-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.google-contacts-import__header h2,
+.google-contacts-proposal__heading h3 {
+  margin: 0;
+}
+
+.google-contacts-import__header p {
+  max-width: 720px;
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.google-contacts-import__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.google-contacts-import__facts strong,
+.google-contacts-proposal__source strong {
+  color: var(--text-primary);
+}
+
+.google-contacts-import__toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.google-contacts-import__interval {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.google-contacts-import__status,
+.google-contacts-import__message,
+.google-contacts-import__empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.google-contacts-import__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.google-contacts-import__status--error,
+.google-contacts-import__message--error {
+  color: var(--danger);
+}
+
+.google-contacts-import__message--success {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.google-contacts-import__tabs.publiex-tabs {
+  display: flex;
+  grid-template-columns: none;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.google-contacts-import__tabs .publiex-tabs__tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.google-contacts-import__review-toolbar {
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
+.google-contacts-import__proposals {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.google-contacts-proposal {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.google-contacts-proposal__category {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--brand-blue);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.google-contacts-proposal__heading h3 {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.google-contacts-proposal__source {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.google-contacts-proposal__source span {
+  overflow-wrap: anywhere;
+}
+
+.google-contacts-proposal__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.google-contacts-proposal__preserved-field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-height: 100%;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.google-contacts-proposal__preserved-field .publiex-field__label {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.google-contacts-proposal__conflicts {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+}
+
+.google-contacts-proposal__conflicts legend {
+  padding: 0 var(--space-1);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.google-contacts-proposal__conflict-row {
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.google-contacts-proposal__conflict-row > div {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.google-contacts-proposal__decision {
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.google-contacts-proposal__whatsapp {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.google-contacts-proposal__whatsapp input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--brand-blue);
+}
+
+.google-contacts-proposal__actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .customer-form {
@@ -236,6 +492,42 @@
     gap: var(--space-3);
   }
 
+  .google-contacts-import {
+    padding: var(--space-3);
+  }
+
+  .google-contacts-import__header,
+  .google-contacts-import__review-toolbar,
+  .google-contacts-import__toolbar,
+  .google-contacts-proposal__decision,
+  .google-contacts-proposal__conflict-row {
+    display: grid;
+    align-items: stretch;
+  }
+
+  .google-contacts-import__facts,
+  .google-contacts-proposal__fields {
+    grid-template-columns: 1fr;
+  }
+
+  .google-contacts-import__toolbar .publiex-button,
+  .google-contacts-import__review-toolbar .publiex-button,
+  .google-contacts-proposal__actions,
+  .google-contacts-proposal__actions .publiex-button,
+  .google-contacts-proposal__conflict-row > div,
+  .google-contacts-proposal__conflict-row > div .publiex-button {
+    width: 100%;
+  }
+
+  .google-contacts-proposal__actions,
+  .google-contacts-proposal__conflict-row > div {
+    display: grid;
+  }
+
+  .google-contacts-proposal {
+    padding: var(--space-3);
+  }
+
   .publiex-switch__label {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -246,31 +538,132 @@
   }
 }
 
-@media (max-width: 1100px) {
+@container operational-list (min-width: 600px) and (max-width: 959px) {
+  .data-list__head.customers-list__row,
   .customers-list__row {
-    grid-template-columns: 1fr !important;
-    gap: var(--space-2);
+    grid-template-columns:
+      minmax(0, 1.65fr)
+      minmax(140px, 1.1fr)
+      minmax(104px, 0.85fr)
+      minmax(104px, 0.85fr) !important;
+    grid-template-areas:
+      "identity activity purchased balance"
+      "actions actions actions actions";
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .data-list__head.customers-list__row {
+    display: grid !important;
+    grid-template-areas: "identity activity purchased balance";
+  }
+
+  .data-list__head.customers-list__row > span:nth-child(5) {
+    display: none;
+  }
+
+  .customers-list__row > :nth-child(1) {
+    grid-area: identity;
+  }
+
+  .customers-list__row > :nth-child(2) {
+    grid-area: activity;
+  }
+
+  .customers-list__row > :nth-child(3) {
+    grid-area: purchased;
+  }
+
+  .customers-list__row > :nth-child(4) {
+    grid-area: balance;
+  }
+
+  .customers-list__row > :nth-child(5) {
+    grid-area: actions;
+  }
+
+  .customers-list__row > .data-row__actions {
+    justify-self: stretch;
+    justify-content: flex-end;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+}
+
+@container operational-list (max-width: 599px) {
+  .page__panel.customers-list-panel {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .customers-list-panel > .data-list__head {
+    display: none !important;
+  }
+
+  .customers-list-panel > .data-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .customers-list__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-areas:
+      "identity identity"
+      "activity activity"
+      "purchased balance"
+      "actions actions";
+    gap: var(--space-3);
     padding: var(--space-4);
     border: 1px solid var(--border);
+    border-top: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface);
   }
 
-  .customers-list__row .data-row__cell {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
+  .customers-list__row > .customers-list__identity {
+    grid-area: identity;
   }
 
-  .customers-list__row .data-row__cell::before {
+  .customers-list__row > .customers-list__activity {
+    grid-area: activity;
+  }
+
+  .customers-list__row > .data-row__cell[data-label="Comprado"] {
+    grid-area: purchased;
+  }
+
+  .customers-list__row > .data-row__cell[data-label="Saldo"] {
+    grid-area: balance;
+  }
+
+  .customers-list__row > .data-row__cell {
+    display: flex;
+    flex-direction: column;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .customers-list__row > .data-row__cell::before {
     content: attr(data-label);
     color: var(--text-muted);
     font-size: 0.8rem;
     font-weight: 600;
   }
 
-  .customers-list__row .data-row__actions {
+  .customers-list__row > .data-row__actions {
     grid-column: 1 / -1;
+    grid-area: actions;
+    justify-content: flex-end;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .customers-list__row > .data-row__actions .publiex-button {
+    min-height: 44px;
+    flex: 0 0 auto;
   }
 }

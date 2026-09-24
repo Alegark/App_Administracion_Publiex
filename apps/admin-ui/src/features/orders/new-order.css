@@ -63,6 +63,49 @@
   gap: var(--space-1);
 }
 
+.order-picker__accordion {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.order-picker__accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.order-picker__collapse {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.order-picker__collapse:hover {
+  border-color: var(--border-strong);
+  color: var(--brand-blue);
+}
+
+.order-picker__collapse:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  outline-offset: 2px;
+}
+
 .order-picker__result {
   width: 100%;
   display: flex;
@@ -243,7 +286,10 @@
 
 .order-line__controls {
   display: grid;
-  grid-template-columns: auto minmax(96px, 150px) minmax(84px, 1fr);
+  grid-template-columns: minmax(124px, 0.85fr) minmax(140px, 1fr) minmax(140px, 1fr) minmax(
+      120px,
+      0.8fr
+    );
   gap: var(--space-3);
   align-items: end;
 }
@@ -456,7 +502,7 @@
   }
 
   .order-line__controls {
-    grid-template-columns: auto minmax(96px, 1fr) minmax(84px, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -470,7 +516,7 @@
   }
 
   .order-line__controls {
-    grid-template-columns: minmax(114px, auto) minmax(96px, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
   }
 
@@ -480,5 +526,33 @@
 
   .order-custom__row {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .order-picker__accordion {
+    padding: var(--space-2);
+  }
+
+  .order-picker__accordion-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .order-picker__collapse {
+    width: 100%;
+  }
+
+  .order-line__controls {
+    grid-template-columns: 1fr;
+  }
+
+  .order-line__field,
+  .order-line__controls .publiex-field {
+    min-width: 0;
+  }
+
+  .order-line__field--total {
+    grid-column: auto;
   }
 }

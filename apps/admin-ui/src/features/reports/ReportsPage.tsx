@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   CustomersReportResponse,
@@ -8,14 +8,23 @@ import type {
   ReportQuery,
   ReportResponse,
   SalesReportResponse,
+  PaymentMethod,
 } from "@publiex/api-contract";
 import { Badge, Button, Input, Select, Tabs } from "@publiex/ui";
 import { BarChart3, Boxes, CreditCard, Download, FileText, Receipt, Users } from "lucide-react";
 
 import { useCurrency } from "../../app/currency-utils";
+import {
+  addBusinessMonths,
+  businessDateIso,
+  endOfBusinessMonth,
+  startOfBusinessMonth,
+  startOfBusinessWeek,
+  startOfBusinessYear,
+} from "../../app/business-date";
 import { useReport } from "./reports-state";
-import { downloadReportCsv, printReport, type ReportMoneyFormatter } from "./reports-export";
-import { downloadReportXlsx } from "./reports-xlsx";
+import { downloadReportCsv, type ReportMoneyFormatter } from "./reports-export";
+import { getPaymentMethodSettings } from "../settings/settings-api";
 
 import "./reports.css";
 
@@ -44,43 +53,17 @@ const REPORT_META: Record<ReportKind, { label: string; icon: typeof BarChart3 }>
   payments: { label: "Pagos", icon: CreditCard },
 };
 
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function startOfMonth(date: Date): string {
-  return isoDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)));
-}
-
-function endOfMonth(date: Date): string {
-  return isoDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)));
-}
-
-function startOfWeek(date: Date): string {
-  const result = new Date(date);
-  const day = result.getUTCDay();
-  result.setUTCDate(result.getUTCDate() - (day === 0 ? 6 : day - 1));
-  return isoDate(result);
-}
-
-function addMonths(date: Date, months: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, date.getUTCDate()));
-}
-
 function initialRange(preset: Preset): { from: string; to: string } {
   const today = new Date();
-  if (preset === "today") return { from: isoDate(today), to: isoDate(today) };
-  if (preset === "week") return { from: startOfWeek(today), to: isoDate(today) };
+  if (preset === "today") return { from: businessDateIso(today), to: businessDateIso(today) };
+  if (preset === "week") return { from: startOfBusinessWeek(today), to: businessDateIso(today) };
   if (preset === "recent_months") {
-    return { from: startOfMonth(addMonths(today, -2)), to: isoDate(today) };
+    return { from: startOfBusinessMonth(addBusinessMonths(today, -2)), to: businessDateIso(today) };
   }
   if (preset === "year") {
-    return {
-      from: isoDate(new Date(Date.UTC(today.getUTCFullYear(), 0, 1))),
-      to: isoDate(today),
-    };
+    return { from: startOfBusinessYear(today), to: businessDateIso(today) };
   }
-  return { from: startOfMonth(today), to: endOfMonth(today) };
+  return { from: startOfBusinessMonth(today), to: endOfBusinessMonth(today) };
 }
 
 function formatMinor(formatMoney: (value: number) => string, value: number): string {
@@ -109,6 +92,32 @@ export function ReportsPage() {
   const [range, setRange] = useState(() => initialRange("month"));
   const [categoryId, setCategoryId] = useState("");
   const [compareValue, setCompareValue] = useState("");
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [paymentMethodCodes, setPaymentMethodCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPaymentMethodSettings()
+      .then(({ methods }) => {
+        if (!cancelled) {
+          setPaymentMethods(
+            methods.map((method) => ({
+              code: method.code,
+              label: method.label,
+              currency: method.currency,
+              is_active: method.is_active,
+              display_order: method.display_order,
+            })),
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPaymentMethods([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const query = useMemo<ReportQuery>(() => {
     const compare =
@@ -124,8 +133,11 @@ export function ReportsPage() {
       to: range.to,
       ...(categoryId.trim() && kind === "products" ? { category_id: categoryId.trim() } : {}),
       ...(compare.length ? { compare } : {}),
+      ...(kind === "payments" && paymentMethodCodes.length
+        ? { payment_method_codes: paymentMethodCodes }
+        : {}),
     };
-  }, [categoryId, compareValue, kind, range.from, range.to]);
+  }, [categoryId, compareValue, kind, paymentMethodCodes, range.from, range.to]);
   const report = useReport(query);
 
   function applyPreset(nextPreset: Preset) {
@@ -190,6 +202,47 @@ export function ReportsPage() {
               onChange={(event) => setCompareValue(event.target.value)}
             />
           ) : null}
+          {kind === "payments" ? (
+            <fieldset className="reports-payment-filter">
+              <legend>Métodos de pago</legend>
+              <div className="reports-payment-filter__options">
+                {paymentMethods.length === 0 ? (
+                  <span className="reports-payment-filter__empty">No hay métodos disponibles.</span>
+                ) : (
+                  paymentMethods.map((method) => {
+                    const selected = paymentMethodCodes.includes(method.code);
+                    return (
+                      <button
+                        type="button"
+                        className={`reports-payment-filter__option${selected ? " reports-payment-filter__option--selected" : ""}`}
+                        aria-pressed={selected}
+                        key={method.code}
+                        onClick={() =>
+                          setPaymentMethodCodes((current) =>
+                            selected
+                              ? current.filter((code) => code !== method.code)
+                              : [...current, method.code],
+                          )
+                        }
+                      >
+                        <span>{method.label}</span>
+                        <small>{method.currency === "VES" ? "Bs." : "USD"}</small>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              {paymentMethodCodes.length > 0 ? (
+                <button
+                  type="button"
+                  className="reports-payment-filter__clear"
+                  onClick={() => setPaymentMethodCodes([])}
+                >
+                  Mostrar todos
+                </button>
+              ) : null}
+            </fieldset>
+          ) : null}
         </div>
       </section>
 
@@ -225,6 +278,35 @@ export function ReportsView({
   const Icon = meta.icon;
   const formatReportMoney: ReportMoneyFormatter = (minor, currency) =>
     currency ? formatPaymentMinor(minor, currency) : formatMinor(formatMoney, minor);
+  const [exportState, setExportState] = useState<
+    | { status: "idle" }
+    | { status: "loading"; format: "pdf" | "xlsx" }
+    | { status: "error"; message: string }
+  >({ status: "idle" });
+
+  const runExport = async (format: "pdf" | "xlsx") => {
+    setExportState({ status: "loading", format });
+    try {
+      if (format === "pdf") {
+        const { downloadReportPdf } = await import("./reports-pdf");
+        downloadReportPdf(report, formatReportMoney);
+      } else {
+        const { downloadReportXlsx } = await import("./reports-xlsx");
+        downloadReportXlsx(report, formatReportMoney);
+      }
+      setExportState({ status: "idle" });
+    } catch (error) {
+      setExportState({
+        status: "error",
+        message:
+          error instanceof Error && error.message.trim()
+            ? error.message
+            : format === "pdf"
+              ? "No se pudo exportar el PDF."
+              : "No se pudo exportar el Excel.",
+      });
+    }
+  };
 
   return (
     <>
@@ -261,13 +343,22 @@ export function ReportsView({
         )}
 
         <div className="reports-export" aria-label="Exportación del informe">
-          <span>Vista previa lista</span>
+          <span>
+            {exportState.status === "loading"
+              ? exportState.format === "pdf"
+                ? "Preparando PDF…"
+                : "Preparando Excel…"
+              : exportState.status === "error"
+                ? exportState.message
+                : "Vista previa lista"}
+          </span>
           <div className="reports-export__actions">
             <Button
               size="sm"
               variant="secondary"
-              onClick={printReport}
-              title="Abre la impresión del navegador para guardar como PDF"
+              disabled={exportState.status === "loading"}
+              onClick={() => void runExport("pdf")}
+              title="Descarga el informe visible como PDF"
             >
               <Download size={14} aria-hidden="true" />
               Exportar PDF
@@ -275,7 +366,8 @@ export function ReportsView({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => downloadReportXlsx(report, formatReportMoney)}
+              disabled={exportState.status === "loading"}
+              onClick={() => void runExport("xlsx")}
               title="Descarga los datos visibles en formato Excel"
             >
               <FileText size={14} aria-hidden="true" />
@@ -284,6 +376,7 @@ export function ReportsView({
             <Button
               size="sm"
               variant="secondary"
+              disabled={exportState.status === "loading"}
               onClick={() => downloadReportCsv(report, formatReportMoney)}
               title="Descarga los datos visibles en CSV"
             >

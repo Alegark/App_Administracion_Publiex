@@ -7,7 +7,7 @@ import { mutationErrorMessage } from "../../app/mutation-guard";
 import { closeQuote, getQuote, QuoteMutationError, reopenQuote } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { QuotePreview } from "./QuotePreview";
-import { formatMinor, formatPriceMinor } from "./quote-state";
+import { formatMinor, formatPriceMinor, isWebPendingReview } from "./quote-state";
 import "./quote-detail.css";
 import type { Quote } from "@publiex/api-contract";
 
@@ -24,6 +24,10 @@ function statusLabel(status: Quote["status"]): string {
 
 function statusTone(status: Quote["status"]): "warning" | "success" | "neutral" {
   return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
+}
+
+function sourceLabel(source: Quote["source"]): string {
+  return source === "web" ? "Web" : "Administrativo";
 }
 
 export interface QuoteCloseDialogProps {
@@ -230,6 +234,8 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
         </Button>
         <div className="quote-detail__badges">
           <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+          {isWebPendingReview(quote) ? <Badge tone="info">Pendiente de revisión</Badge> : null}
+          <span className="page__muted">Origen: {sourceLabel(quote.source)}</span>
           <span className="page__muted">Rev. {quote.revision}</span>
         </div>
       </div>
@@ -240,7 +246,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             {quote.document_number}
           </h1>
           <p>
-            {quote.business_date} · {quote.customer_name_snapshot}
+            {quote.business_date} · {quote.customer_name_snapshot ?? "Sin cliente asignado"}
           </p>
         </div>
         <div className="page__actions quote-detail__actions">
@@ -352,7 +358,7 @@ export function QuoteDetailPage({ quoteId, onBack, onEdit, onChanged }: QuoteDet
             <dl className="quote-detail__list">
               <div>
                 <dt>Nombre</dt>
-                <dd>{quote.customer_name_snapshot}</dd>
+                <dd>{quote.customer_name_snapshot ?? "Sin cliente asignado"}</dd>
               </div>
               {quote.contact_phone_snapshot ? (
                 <div>

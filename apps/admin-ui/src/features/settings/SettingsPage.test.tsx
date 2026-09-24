@@ -47,6 +47,14 @@ const values: SettingsValues = {
   paymentAccounts: [],
   defaultExportFolder: "",
   exportRevision: 1,
+  quoteRetentionMonths: "3",
+  quoteRetentionGraceDays: "30",
+  quoteRetentionPaused: false,
+  quoteRetentionRevision: 1,
+  quoteRetentionEligibleCount: 0,
+  quoteRetentionPendingPurgeCount: 0,
+  quoteRetentionNextExecutionAt: "2026-09-15T00:00:00.000Z",
+  quoteRetentionNextPurgeAt: null,
 };
 const noop = () => undefined;
 
@@ -65,9 +73,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -82,6 +87,8 @@ describe("SettingsView", () => {
     expect(html).toContain("Documentos");
     expect(html).toContain("IVA predeterminado");
     expect(html).toContain("Secuencia de cotizaciones");
+    expect(html).toContain("Próximo número a emitir");
+    expect(html).toContain("Si el último número externo fue 150, escribe 151.");
     expect(html).toContain("Backup automático diario");
     expect(html).toContain("la ejecución queda pendiente de configurar el servicio de backups");
     expect(html).toContain("Recordatorios");
@@ -89,16 +96,86 @@ describe("SettingsView", () => {
     expect(html).toContain("Cotizaciones abiertas");
     expect(html).toContain("Clientes inactivos");
     expect(html).toContain("Métodos de pago");
-    expect(html).toContain("Cuentas y referencias visibles");
+    expect(html).toContain("Solo se guarda el método, nunca cuentas ni credenciales");
+    expect(html).toContain("Agregar método");
+    expect(html).not.toContain("Cuentas y referencias visibles");
     expect(html).toContain("Exportes");
     expect(html).toContain("Carpeta sugerida para exportes");
     expect(html).toContain("Acceso y sesión");
     expect(html).toContain("/auth/logout");
     expect(html).toContain("No se envían correos desde esta pantalla");
+    expect(html).toContain("Retención de cotizaciones cerradas");
+    expect(html).toContain("El borrado final es irreversible");
+    expect(html).toContain("Avisar con");
+    expect(html).toContain("Eliminar después de");
+    expect(html).toContain("Hay dos plazos");
+    expect(html).toContain("Fecha efectiva más próxima");
+    expect(html).toContain("Próxima ejecución");
     expect(html).toContain("Guardar cambios");
     expect(html).not.toContain("Servidor LAN");
     expect(html).not.toContain("Sincronización web");
     expect(html).not.toContain("Moneda principal");
+  });
+
+  it("bloquea prefijo y relleno después de emitir un documento", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          sequences: sequences.map((sequence) =>
+            sequence.documentType === "quote"
+              ? { ...sequence, hasIssuedDocuments: true }
+              : sequence,
+          ),
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    const quoteCard = html.slice(html.indexOf("Secuencia de cotizaciones"));
+    expect(quoteCard.match(/disabled=""/g)).toHaveLength(2);
+    expect(quoteCard).toContain("Bloqueado porque ya existe un documento.");
+  });
+
+  it("explica que Nunca suspende pendientes y conserva su fecha", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          quoteRetentionMonths: "never",
+          quoteRetentionPaused: true,
+          quoteRetentionPendingPurgeCount: 2,
+          quoteRetentionNextPurgeAt: "2026-09-20T00:00:00.000Z",
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    expect(html).toContain("2 pendientes suspendidas");
+    expect(html).toContain("Suspendida; fecha conservada");
+    expect(html).toContain("no se marcan ni purgan cotizaciones");
   });
 
   it("expone estados de carga y error con una acción de reintento", () => {
@@ -115,9 +192,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -137,9 +211,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -166,7 +237,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("muestra una cuenta visible con selector y estado administrable", () => {
+  it("mantiene referencias históricas fuera del editor de métodos de pago", () => {
     const html = renderToStaticMarkup(
       <SettingsView
         status="ready"
@@ -194,21 +265,55 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
       />,
     );
 
-    expect(html).toContain("Caja principal");
-    expect(html).toContain("Referencia visible");
-    expect(html).toContain("publiex-select-field settings-account-method");
-    expect(html).toContain('role="combobox"');
-    expect(html).not.toContain('class="settings-select"');
-    expect(html).toContain("Método de Caja principal");
+    expect(html).not.toContain("Caja principal");
+    expect(html).not.toContain("Referencia visible");
+    expect(html).not.toContain("Cuentas y referencias visibles");
+    expect(html).toContain("Solo se guarda el método, nunca cuentas ni credenciales");
+  });
+
+  it("muestra moneda y retiro solo para un método nuevo sin exponer el código interno", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={{
+          ...values,
+          paymentMethods: [
+            ...values.paymentMethods,
+            {
+              code: "CUSTOM_ZELLE",
+              label: "Zelle",
+              currency: "USD",
+              isActive: true,
+              displayOrder: "2",
+              revision: 0,
+            },
+          ],
+        }}
+        saving={false}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+
+    expect(html).toContain("Zelle");
+    expect(html).toContain('aria-label="Quitar nuevo método Zelle"');
+    expect(html).toContain("Moneda");
+    expect(html).not.toContain("CUSTOM_ZELLE");
   });
 
   it("muestra la identidad de Access y el cierre de sesión sin crear sesiones propias", () => {
@@ -233,9 +338,6 @@ describe("SettingsView", () => {
         onEmailAfterDoneChange={noop}
         onPaymentMethodChange={noop}
         onPaymentMethodActiveChange={noop}
-        onPaymentAccountChange={noop}
-        onPaymentAccountActiveChange={noop}
-        onAddPaymentAccount={noop}
         onExportFolderChange={noop}
         onRetry={noop}
         onSave={noop}
@@ -248,6 +350,38 @@ describe("SettingsView", () => {
     expect(html).toContain("Cambiar contraseña");
     expect(html).toContain("enlace de un solo uso");
     expect(html).toContain("Esta aplicación no guarda contraseñas ni tokens");
+  });
+
+  it("permite editar la retención solo en una sesión owner/admin", () => {
+    const html = renderToStaticMarkup(
+      <SettingsView
+        status="ready"
+        values={values}
+        saving={false}
+        session={{
+          status: "authorized",
+          user: { display_name: "owner", roles: ["owner_admin"], permissions: ["admin.access"] },
+        }}
+        onFieldChange={noop}
+        onBackupChange={noop}
+        onTaxEnabledChange={noop}
+        onSequenceChange={noop}
+        onReminderChange={noop}
+        onEmailAfterDoneChange={noop}
+        onPaymentMethodChange={noop}
+        onPaymentMethodActiveChange={noop}
+        onExportFolderChange={noop}
+        onQuoteRetentionChange={noop}
+        onQuoteRetentionGraceChange={noop}
+        onRetry={noop}
+        onSave={noop}
+      />,
+    );
+    const retentionStart = html.indexOf("Retención de cotizaciones cerradas");
+    const retentionEnd = html.indexOf("<section", retentionStart + 1);
+    const retention = html.slice(retentionStart, retentionEnd > 0 ? retentionEnd : undefined);
+    expect(retention).toContain('value="3"');
+    expect(retention).not.toContain('disabled=""');
   });
 });
 

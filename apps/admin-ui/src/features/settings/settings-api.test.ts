@@ -6,6 +6,7 @@ import {
   DOCUMENT_SETTINGS_ENDPOINT,
   EXPORT_SETTINGS_ENDPOINT,
   PAYMENT_METHOD_SETTINGS_ENDPOINT,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
   REMINDER_SETTINGS_ENDPOINT,
 } from "@publiex/api-contract";
 
@@ -15,12 +16,14 @@ import {
   getDocumentSettings,
   getExportSettings,
   getPaymentMethodSettings,
+  getQuoteRetentionSettings,
   getReminderSettings,
   getSetting,
   putCompanyProfile,
   putDocumentSettings,
   putExportSettings,
   putPaymentMethodSettings,
+  putQuoteRetentionSettings,
   putReminderSettings,
   putSetting,
   requestPasswordChange,
@@ -118,6 +121,19 @@ const exportSettingsResponse = {
   revision: 1,
   updated_at: "2026-08-27T12:00:00.000Z",
   request_id: "exports-request",
+} as const;
+
+const quoteRetentionResponse = {
+  retention_months: 3,
+  grace_days: 30,
+  retention_paused: false,
+  pending_purge_count: 0,
+  revision: 1,
+  updated_at: "2026-09-14T12:00:00.000Z",
+  eligible_count: 4,
+  next_execution_at: "2026-09-15T00:00:00.000Z",
+  next_purge_at: null,
+  request_id: "retention-request",
 } as const;
 
 afterEach(() => vi.restoreAllMocks());
@@ -260,6 +276,46 @@ describe("settings api client", () => {
       method: "PUT",
       body: JSON.stringify(input),
     });
+  });
+
+  it("carga y guarda la política de retención con el cuerpo estricto", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(quoteRetentionResponse), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...quoteRetentionResponse,
+            retention_months: null,
+            revision: 2,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await expect(getQuoteRetentionSettings()).resolves.toEqual(quoteRetentionResponse);
+    const input = { retention_months: null, grace_days: 60, revision: 1 } as const;
+    await expect(putQuoteRetentionSettings(input)).resolves.toMatchObject({
+      retention_months: null,
+      revision: 2,
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(QUOTE_RETENTION_SETTINGS_ENDPOINT);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      headers: { accept: "application/json" },
+    });
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "PUT",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  });
+
+  it("rechaza una respuesta de retención con una clave desconocida", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ ...quoteRetentionResponse, actor: "owner" }), { status: 200 }),
+    );
+
+    await expect(getQuoteRetentionSettings()).rejects.toThrow(/cargar/i);
   });
 
   it("rechaza una respuesta de guardado con otra clave", async () => {

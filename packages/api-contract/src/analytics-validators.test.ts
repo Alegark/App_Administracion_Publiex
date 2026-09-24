@@ -29,6 +29,15 @@ describe("analytics event contract", () => {
         amount_usd_minor: 4500,
       }),
     ).toBe(true);
+    expect(
+      isCreateCatalogAnalyticsEventRequest({
+        event_id: "event-3",
+        event_type: "product_view",
+        product_slug: "hablador",
+        source: "product_detail",
+        amount_usd_minor: 0,
+      }),
+    ).toBe(true);
   });
 
   it("rechaza PII accidental, claves extras y cantidades inválidas", () => {
@@ -48,6 +57,14 @@ describe("analytics event contract", () => {
         item_count: 1,
         amount_usd_minor: 100,
         email: "cliente@example.com",
+      }),
+    ).toBe(false);
+    expect(
+      isCreateCatalogAnalyticsEventRequest({
+        event_id: "event-3",
+        event_type: "product_view",
+        product_slug: "hablador",
+        amount_usd_minor: -1,
       }),
     ).toBe(false);
   });

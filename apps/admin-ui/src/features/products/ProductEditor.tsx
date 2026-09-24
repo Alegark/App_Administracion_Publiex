@@ -1,6 +1,6 @@
 /* The pure mapping helpers are exported for focused tests alongside this component. */
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import type {
@@ -8,6 +8,7 @@ import type {
   CreateProductRequest,
   PatchProductRequest,
   Product,
+  ProductKeywordSuggestion,
   ProductSummary,
   ProductVariantInput,
   QuantityDiscountInput,
@@ -21,8 +22,15 @@ import { Badge, Button, Input, Modal, Select, Switch, Textarea } from "@publiex/
 import { Plus, Trash2 } from "lucide-react";
 
 import { listCategories } from "./categories-api";
-import { createProduct, getProduct, ProductUpdateError, updateProduct } from "./products-api";
+import {
+  createProduct,
+  getProduct,
+  listProductKeywordSuggestions,
+  ProductUpdateError,
+  updateProduct,
+} from "./products-api";
 import { ProductMediaManager } from "./ProductMediaManager";
+import { uploadProductMedia } from "./product-media-api";
 import "./product-editor.css";
 
 export type ProductEditorMode = "create" | "edit" | "detail";
@@ -315,12 +323,20 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
   const [categories, setCategories] = useState<Category[]>([]);
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
   const [loadedProduct, setLoadedProduct] = useState<Product | null>(null);
+  const [savedProduct, setSavedProduct] = useState<Product | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<readonly File[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keywordInput, setKeywordInput] = useState("");
+  const [keywordSuggestions, setKeywordSuggestions] = useState<ProductKeywordSuggestion[]>([]);
+  const [keywordLoading, setKeywordLoading] = useState(false);
+  const keywordRequestSequence = useRef(0);
 
   const readOnly = mode === "detail";
-  const effectiveProduct = loadedProduct ?? (product && "variants" in product ? product : null);
+  const saveMode: "create" | "edit" = mode === "create" && !savedProduct ? "create" : "edit";
+  const effectiveProduct =
+    loadedProduct ?? savedProduct ?? (product && "variants" in product ? product : null);
   const selectedCategory = useMemo(
     () => categories.find((category) => category.id === form.category_id),
     [categories, form.category_id],
@@ -332,6 +348,8 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
     setError(null);
     setStatus("loading");
     setLoadedProduct(null);
+    setSavedProduct(null);
+    setPendingFiles([]);
 
     void Promise.all([
       listCategories(),
@@ -348,6 +366,8 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
         setCategories(loadedCategories);
         setLoadedProduct(loaded);
         setForm(loaded ? productToForm(loaded) : EMPTY_FORM);
+        setKeywordInput("");
+        setKeywordSuggestions([]);
         setStatus("ready");
       })
       .catch((loadError: unknown) => {
@@ -363,6 +383,58 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
 
   function update<K extends keyof ProductFormState>(field: K, value: ProductFormState[K]) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  useEffect(() => {
+    const query = keywordInput.trim();
+    const requestSequence = ++keywordRequestSequence.current;
+    if (readOnly || status !== "ready" || query.length < 2) {
+      setKeywordSuggestions([]);
+      setKeywordLoading(false);
+      return;
+    }
+    setKeywordLoading(true);
+    void listProductKeywordSuggestions(query, 8)
+      .then((suggestions) => {
+        if (requestSequence !== keywordRequestSequence.current) return;
+        setKeywordSuggestions(suggestions);
+      })
+      .catch(() => {
+        if (requestSequence !== keywordRequestSequence.current) return;
+        setKeywordSuggestions([]);
+      })
+      .finally(() => {
+        if (requestSequence === keywordRequestSequence.current) setKeywordLoading(false);
+      });
+  }, [keywordInput, readOnly, status]);
+
+  function commitKeywords(value: string) {
+    const additions = parseProductKeywords(value);
+    if (additions.length === 0) return;
+    setForm((current) => {
+      const normalized = new Set(
+        current.keywords.map((keyword) => normalizeProductKeyword(keyword)),
+      );
+      const next = [...current.keywords];
+      for (const addition of additions) {
+        const trimmed = addition.trim();
+        const canonical = normalizeProductKeyword(trimmed);
+        if (trimmed && canonical && !normalized.has(canonical)) {
+          normalized.add(canonical);
+          next.push(trimmed);
+        }
+      }
+      return { ...current, keywords: next };
+    });
+    setKeywordInput("");
+    setKeywordSuggestions([]);
+  }
+
+  function removeKeyword(index: number) {
+    setForm((current) => ({
+      ...current,
+      keywords: current.keywords.filter((_, itemIndex) => itemIndex !== index),
+    }));
   }
 
   function close() {
@@ -392,7 +464,7 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (readOnly || saving) return;
-    const result = buildProductRequest(form, mode, effectiveProduct ?? undefined);
+    const result = buildProductRequest(form, saveMode, effectiveProduct ?? undefined);
     if ("error" in result) {
       setError(result.error);
       return;
@@ -402,13 +474,38 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
     setError(null);
     try {
       const saved =
-        mode === "create"
+        saveMode === "create"
           ? await createProduct(result.input as CreateProductRequest)
           : await updateProduct(
               effectiveProduct!.id,
               effectiveProduct!.revision,
               result.input as PatchProductRequest,
             );
+      if (saveMode === "create") {
+        setSavedProduct(saved);
+        setLoadedProduct(saved);
+        setForm(productToForm(saved));
+        setStatus("ready");
+      } else {
+        setLoadedProduct(saved);
+      }
+
+      const filesToUpload = [...pendingFiles];
+      for (const file of filesToUpload) {
+        try {
+          await uploadProductMedia(saved.id, file);
+          setPendingFiles((current) => current.filter((candidate) => candidate !== file));
+        } catch (uploadError: unknown) {
+          setError(
+            `Producto guardado, pero no se pudo subir “${file.name}”. ${errorMessage(
+              uploadError,
+              "Puedes reintentar la carga desde esta misma pantalla.",
+            )}`,
+          );
+          return;
+        }
+      }
+
       onSaved(saved);
       onClose();
     } catch (saveError: unknown) {
@@ -572,15 +669,92 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
               rows={4}
               disabled={readOnly}
             />
-            <Textarea
-              label="Palabras clave"
-              hint="Separa las palabras con comas o escribe una por línea. Se conservarán mayúsculas y acentos."
-              value={form.keywords.join("\n")}
-              onChange={(event) => update("keywords", parseProductKeywords(event.target.value))}
-              maxLength={2000}
-              rows={3}
-              disabled={readOnly}
-            />
+            <div className="product-editor__keywords">
+              <div className="product-editor__keywords-head">
+                <div>
+                  <h4>Palabras clave</h4>
+                  <p>
+                    Reutiliza las etiquetas existentes o agrega una nueva para facilitar la
+                    búsqueda.
+                  </p>
+                </div>
+                {form.keywords.length > 0 ? (
+                  <span className="product-editor__keywords-count">
+                    {form.keywords.length} seleccionada{form.keywords.length === 1 ? "" : "s"}
+                  </span>
+                ) : null}
+              </div>
+              {form.keywords.length > 0 ? (
+                <div
+                  className="product-editor__keyword-chips"
+                  aria-label="Palabras clave seleccionadas"
+                >
+                  {form.keywords.map((keyword, index) => (
+                    <span
+                      className="product-editor__keyword-chip"
+                      key={`${normalizeProductKeyword(keyword)}-${index}`}
+                    >
+                      {keyword}
+                      {!readOnly ? (
+                        <button
+                          type="button"
+                          onClick={() => removeKeyword(index)}
+                          aria-label={`Quitar palabra clave ${keyword}`}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {!readOnly ? (
+                <div className="product-editor__keyword-picker">
+                  <Input
+                    label="Agregar palabra clave"
+                    hint="Escribe al menos dos caracteres y presiona Enter o coma para agregarla."
+                    value={keywordInput}
+                    onChange={(event) => setKeywordInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === ",") {
+                        event.preventDefault();
+                        commitKeywords(keywordInput);
+                      }
+                    }}
+                    maxLength={PRODUCT_STRING_LIMITS.keyword}
+                    autoComplete="off"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={keywordSuggestions.length > 0}
+                  />
+                  {keywordLoading ? (
+                    <span className="product-editor__keyword-status">Buscando…</span>
+                  ) : null}
+                  {keywordSuggestions.length > 0 ? (
+                    <div
+                      className="product-editor__keyword-suggestions"
+                      role="listbox"
+                      aria-label="Sugerencias de palabras clave"
+                    >
+                      {keywordSuggestions.map((suggestion) => (
+                        <button
+                          type="button"
+                          role="option"
+                          key={suggestion.normalized_value}
+                          onClick={() => commitKeywords(suggestion.value)}
+                        >
+                          <span>{suggestion.value}</span>
+                          <small>
+                            {suggestion.usage_count} producto
+                            {suggestion.usage_count === 1 ? "" : "s"}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
             <div className="product-editor__grid product-editor__grid--four">
               <Input
                 label="Entrega mínima (días)"
@@ -622,7 +796,12 @@ export function ProductEditor({ open, mode, product, onClose, onSaved }: Product
             </div>
           </section>
 
-          <ProductMediaManager productId={effectiveProduct?.id ?? null} readOnly={readOnly} />
+          <ProductMediaManager
+            productId={effectiveProduct?.id ?? null}
+            readOnly={readOnly}
+            pendingFiles={pendingFiles}
+            onPendingFilesChange={setPendingFiles}
+          />
 
           <section className="product-editor__section" aria-labelledby="product-variants-title">
             <div className="product-editor__section-head">

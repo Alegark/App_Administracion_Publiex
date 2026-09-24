@@ -161,6 +161,7 @@ describe("ReceiptRepository", () => {
       total_minor: 1500,
       paid_minor: 0,
       balance_minor: 1500,
+      supersedes_receipt_id: null,
     });
     expect(first.items).toEqual([
       expect.objectContaining({
@@ -217,6 +218,7 @@ describe("ReceiptRepository", () => {
       document_number: "00002",
       customer_name_snapshot: "Cliente Cambiado",
       address_snapshot: "Calle Nueva",
+      supersedes_receipt_id: first.id,
     });
     expect(second.items[0]).toMatchObject({ product_name_snapshot: "Producto Cambiado" });
     expect(
@@ -226,6 +228,17 @@ describe("ReceiptRepository", () => {
         )
       ).rows,
     ).toHaveLength(2);
+  });
+
+  it("encadena supersedes_receipt_id al recibo anterior del mismo pedido", async () => {
+    const { repository } = await setup();
+    const first = await repository.create("order-1", {}, "owner", "receipt-chain-1");
+    const second = await repository.create("order-1", {}, "owner", "receipt-chain-2");
+    const third = await repository.create("order-1", {}, "owner", "receipt-chain-3");
+
+    expect(first.supersedes_receipt_id).toBeNull();
+    expect(second.supersedes_receipt_id).toBe(first.id);
+    expect(third.supersedes_receipt_id).toBe(second.id);
   });
 
   it("rechaza pedidos sin líneas y pagos que pertenezcan a otro pedido", async () => {
@@ -252,5 +265,23 @@ describe("ReceiptRepository", () => {
         "receipt-payment",
       ),
     ).rejects.toThrow("no pertenece al pedido");
+  });
+
+  it("emite recibos sin identidad comercial sin fabricar un nombre", async () => {
+    const { executor, repository } = await setup();
+    await executor.execute(
+      `UPDATE orders SET customer_id = NULL, customer_name_snapshot = NULL,
+         contact_phone_snapshot = NULL, contact_email_snapshot = NULL,
+         document_snapshot = NULL, address_snapshot = NULL WHERE id = ?`,
+      ["order-1"],
+    );
+
+    const receipt = await repository.create("order-1", {}, "owner", "receipt-no-identity");
+    expect(receipt).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+    });
   });
 });

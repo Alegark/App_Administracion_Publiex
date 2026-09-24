@@ -19,10 +19,12 @@
   font-size: 0.92rem;
   font-weight: 600;
 }
+
 .quotes-alert__text svg {
   color: var(--brand-blue);
   flex: none;
 }
+
 .quotes-state {
   display: grid;
   place-items: center;
@@ -30,99 +32,241 @@
   min-height: 180px;
   text-align: center;
 }
+
 .quotes-state p {
   margin: 0;
   color: var(--text-secondary);
 }
-.quotes-list-panel {
-  overflow: hidden;
+
+.quotes-filter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
+
+.quotes-search {
+  width: 100%;
+  max-width: 560px;
+}
+
+.quotes-scope-note {
+  margin: calc(var(--space-3) * -1) 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.quotes-list-panel {
+  min-width: 0;
+  overflow: visible;
+}
+
 .quotes-list__row {
   grid-template-columns:
-    minmax(100px, 1fr) minmax(115px, 1fr) minmax(86px, 0.7fr)
-    minmax(110px, 0.95fr) minmax(110px, 0.9fr) minmax(176px, 1.2fr);
-  gap: var(--space-3);
+    minmax(0, 1.8fr) minmax(120px, 0.7fr) minmax(150px, 0.8fr)
+    minmax(360px, 1.55fr);
+  gap: var(--space-6);
 }
-.data-list__head.quotes-list__row > span:nth-child(3) {
-  text-align: center;
+
+.quotes-list__status {
+  min-width: 0;
 }
-.data-list__head.quotes-list__row > span:nth-child(4),
-.data-list__head.quotes-list__row > span:nth-child(6) {
-  text-align: right;
+
+.quotes-list__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
+
 .quotes-list__money {
+  justify-items: end;
+  color: var(--text-primary);
   font-weight: 700;
   text-align: right;
 }
-.quotes-list__row > .data-row__cell:nth-child(3) {
-  text-align: center;
+
+.quotes-list__money .operational-list__money-total {
+  justify-content: flex-end;
 }
-.quotes-list__row > .data-row__cell:nth-child(4) {
+
+.data-list__head.quotes-list__row > span:nth-child(3),
+.data-list__head.quotes-list__row > span:nth-child(4) {
   text-align: right;
 }
-.quotes-list__row .data-row__actions {
-  gap: var(--space-2);
+
+.quotes-list__row > .data-row__actions {
   min-width: 0;
   justify-self: end;
 }
 
-@media (max-width: 1100px) {
+@container operational-list (min-width: 960px) {
+  .data-list__head.quotes-list__row {
+    display: grid;
+  }
+}
+
+@container operational-list (min-width: 600px) and (max-width: 959px) {
+  .data-list__head.quotes-list__row,
   .quotes-list__row {
-    grid-template-columns: 1fr !important;
-    gap: var(--space-2);
+    grid-template-columns: minmax(0, 1.55fr) minmax(112px, 0.8fr) minmax(140px, 0.9fr) !important;
+    grid-template-areas:
+      "document status money"
+      "actions actions actions";
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .data-list__head.quotes-list__row {
+    display: grid !important;
+    grid-template-areas: "document status money";
+  }
+
+  .data-list__head.quotes-list__row > span:nth-child(4) {
+    display: none;
+  }
+
+  .quotes-list__row > :nth-child(1) {
+    grid-area: document;
+  }
+
+  .quotes-list__row > :nth-child(2) {
+    grid-area: status;
+  }
+
+  .quotes-list__row > :nth-child(3) {
+    grid-area: money;
+  }
+
+  .quotes-list__row > :nth-child(4) {
+    grid-area: actions;
+  }
+
+  .quotes-list__row > .data-row__actions {
+    justify-self: stretch;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  .quotes-list__row > .data-row__actions > .operational-list__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@container operational-list (max-width: 599px) {
+  .page__panel.quotes-list-panel {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .quotes-list-panel > .data-list__head {
+    display: none !important;
+  }
+
+  .quotes-list-panel > .data-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .quotes-list__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 160px) !important;
+    grid-template-areas:
+      "heading status"
+      "customer customer"
+      "meta meta"
+      "money money"
+      "actions actions";
+    gap: var(--space-3);
+    align-items: start;
     padding: var(--space-4);
     border: 1px solid var(--border);
+    border-top: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface);
   }
-  .quotes-list__row > .data-row__main:first-child {
+
+  .quotes-list__row > .operational-list__document {
+    display: contents;
+  }
+
+  .quotes-list__row .operational-list__document-heading {
+    grid-area: heading;
+    min-width: 0;
+  }
+
+  .quotes-list__row .operational-list__document-heading strong {
+    white-space: nowrap;
+  }
+
+  .quotes-list__row .operational-list__document-heading .data-row__hint {
+    display: none;
+  }
+
+  .quotes-list__row .operational-list__document-customer {
+    grid-area: customer;
+  }
+
+  .quotes-list__row .operational-list__document-meta {
+    grid-area: meta;
+  }
+
+  .quotes-list__row > .quotes-list__status {
+    grid-area: status;
+    justify-self: end;
+    width: 160px;
+    padding-top: 2px;
+    max-width: 160px;
+  }
+
+  .quotes-list__badges {
+    justify-content: flex-end;
+  }
+
+  .quotes-list__row > .quotes-list__money {
+    grid-area: money;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .quotes-list__row > .data-row__cell {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-  .quotes-list__row > .data-row__cell::before {
-    color: var(--text-muted);
-    font-size: 0.76rem;
-    font-weight: 700;
-    text-transform: uppercase;
-  }
-  .quotes-list__row > .data-row__cell:nth-child(2)::before {
-    content: "Fecha";
-  }
-  .quotes-list__row > .data-row__cell:nth-child(3)::before {
-    content: "Productos";
-  }
-  .quotes-list__row > .data-row__cell:nth-child(4)::before {
-    content: "Total";
-  }
-  .quotes-list__row > .data-row__cell:nth-child(5) {
+    align-items: baseline;
     justify-content: flex-start;
-  }
-  .quotes-list__row > .data-row__actions {
-    justify-content: stretch;
     padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+    text-align: left;
   }
-  .quotes-list__row > .data-row__actions .publiex-button {
-    flex: 1 1 0;
-    min-height: 44px;
+
+  .quotes-list__row > .data-row__actions {
+    grid-area: actions;
+    justify-self: stretch;
+    align-items: stretch;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .quotes-list__row > .data-row__actions > .operational-list__actions {
+    width: 100%;
   }
 }
 
 @media (max-width: 520px) {
+  .quotes-filter-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .quotes-search {
+    max-width: none;
+  }
+
+  .quotes-filter-toolbar .publiex-button {
+    width: 100%;
+  }
+
   .page__panel.quotes-alert {
     align-items: flex-start;
     flex-direction: column;
     padding: var(--space-4);
   }
+
   .quotes-alert__text {
     align-items: flex-start;
-  }
-  .quotes-list__row {
-    padding: var(--space-3);
   }
 }

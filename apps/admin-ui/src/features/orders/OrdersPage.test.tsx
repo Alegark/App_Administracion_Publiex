@@ -40,6 +40,7 @@ const summary: OrderSummary = {
   created_at: "2026-08-22T00:00:00.000Z",
   updated_at: "2026-08-22T00:00:00.000Z",
   item_count: 2,
+  customer_name_snapshot: "Cliente Original",
 };
 
 const summaries: OrderSummary[] = [
@@ -90,7 +91,7 @@ describe("OrdersPage real list", () => {
     expect(isValidOrderQuantity("9007199254740992")).toBe(false);
   });
 
-  it("renderiza summary real sin PII ni acciones no disponibles", () => {
+  it("renderiza summary real con cliente y acciones de estado", () => {
     const html = renderToStaticMarkup(
       <OrderListContent
         orders={summaries}
@@ -110,8 +111,9 @@ describe("OrdersPage real list", () => {
     expect(html).toContain("2");
     expect(html).toContain("$24.00");
     expect(html).toContain("Pendiente");
+    expect(html).toContain("Cliente Original");
     expect(html).toContain("Ver");
-    expect(html).not.toContain("Cliente");
+    expect(html).not.toContain("Cambiar estado");
     expect(html).not.toContain("Registrar pago");
     expect(html).not.toContain("Recibo");
     expect(html).not.toContain("demo");
@@ -158,7 +160,7 @@ describe("OrdersPage real list", () => {
     await act(async () => undefined);
 
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     );
     expect(done).not.toBeNull();
     await act(async () => (done as HTMLButtonElement).click());
@@ -200,7 +202,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     );
     await act(async () => (done as HTMLButtonElement).click());
     const cancel = [...container.querySelectorAll('[role="dialog"] button')].find(
@@ -210,7 +212,7 @@ describe("OrdersPage real list", () => {
 
     expect(setOrderStatus).not.toHaveBeenCalled();
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.textContent).toContain("Marcar hecho");
+    expect(container.textContent).toContain("Hecho");
     root.unmount();
   });
 
@@ -234,7 +236,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     ) as HTMLButtonElement;
     await act(async () => done.click());
     const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(
@@ -288,7 +290,7 @@ describe("OrdersPage real list", () => {
     });
     await act(async () => undefined);
     const done = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Marcar hecho",
+      (button) => button.textContent?.trim() === "Hecho",
     ) as HTMLButtonElement;
     await act(async () => done.click());
     const nowNo = [...container.querySelectorAll('[role="dialog"] button')].find(

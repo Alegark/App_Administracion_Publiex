@@ -5,6 +5,7 @@ import type { Product, ProductSummary } from "@publiex/api-contract";
 import {
   createProduct,
   getProduct,
+  listProductKeywordSuggestions,
   listProducts,
   ProductUpdateError,
   updateProduct,
@@ -134,5 +135,20 @@ describe("products API client", () => {
     expect(error).toBeInstanceOf(ProductUpdateError);
     expect(error).toMatchObject({ status: 409, code: "REVISION_CONFLICT" });
     expect((error as ProductUpdateError).message).toContain("actualizar el producto");
+  });
+
+  it("busca palabras clave reutilizables con una consulta mínima", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      response({
+        keywords: [{ value: "Reparación", normalized_value: "reparacion", usage_count: 3 }],
+        request_id: "keywords-1",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listProductKeywordSuggestions("repa", 8)).resolves.toEqual([
+      { value: "Reparación", normalized_value: "reparacion", usage_count: 3 },
+    ]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/products/keywords?q=repa&limit=8");
   });
 });

@@ -8,6 +8,7 @@ export interface ReportQuery {
   readonly to: string;
   readonly category_id?: string;
   readonly compare?: readonly string[];
+  readonly payment_method_codes?: readonly string[];
 }
 
 export interface ReportPeriod {
@@ -18,6 +19,7 @@ export interface ReportPeriod {
 
 export interface ReportFilters {
   readonly category_id: string | null;
+  readonly payment_method_codes?: readonly string[];
 }
 
 export interface SalesReportKpis {
@@ -146,7 +148,14 @@ export type ReportResponse =
 export const REPORTS_ENDPOINT = "/api/v1/reports" as const;
 
 const REPORT_KINDS = new Set<ReportKind>(["sales", "products", "customers", "payments"]);
-const QUERY_KEYS = ["report", "from", "to", "category_id", "compare"] as const;
+const QUERY_KEYS = [
+  "report",
+  "from",
+  "to",
+  "category_id",
+  "compare",
+  "payment_method_codes",
+] as const;
 
 function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const allowed = new Set(keys);
@@ -228,12 +237,29 @@ export function parseReportQuery(params: URLSearchParams): ReportQuery | undefin
     compare = values;
   }
 
+  const paymentMethodValue = params.get("payment_method_codes");
+  let paymentMethodCodes: string[] | undefined;
+  if (paymentMethodValue !== null) {
+    if (report !== "payments") return undefined;
+    const values = paymentMethodValue.split(",").map((value) => value.trim());
+    if (
+      values.length === 0 ||
+      values.length > 20 ||
+      values.some((value) => !/^[A-Za-z0-9_-]{1,80}$/.test(value)) ||
+      new Set(values).size !== values.length
+    ) {
+      return undefined;
+    }
+    paymentMethodCodes = values;
+  }
+
   return {
     report: report as ReportKind,
     from,
     to,
     ...(categoryId === null ? {} : { category_id: categoryId }),
     ...(compare ? { compare } : {}),
+    ...(paymentMethodCodes ? { payment_method_codes: paymentMethodCodes } : {}),
   };
 }
 
@@ -254,11 +280,20 @@ function isReportPeriod(value: unknown): value is ReportPeriod {
 function isReportFilters(value: unknown): value is ReportFilters {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
+  const validCategory =
+    candidate.category_id === null ||
+    (typeof candidate.category_id === "string" &&
+      /^[A-Za-z0-9_-]{1,120}$/.test(candidate.category_id));
+  if (!validCategory) return false;
+  if (hasOnlyKeys(candidate, ["category_id"])) return true;
   return (
-    hasOnlyKeys(candidate, ["category_id"]) &&
-    (candidate.category_id === null ||
-      (typeof candidate.category_id === "string" &&
-        /^[A-Za-z0-9_-]{1,120}$/.test(candidate.category_id)))
+    hasOnlyKeys(candidate, ["category_id", "payment_method_codes"]) &&
+    Array.isArray(candidate.payment_method_codes) &&
+    candidate.payment_method_codes.length <= 20 &&
+    candidate.payment_method_codes.every(
+      (code) => typeof code === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(code),
+    ) &&
+    new Set(candidate.payment_method_codes).size === candidate.payment_method_codes.length
   );
 }
 

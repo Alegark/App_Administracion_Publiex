@@ -96,6 +96,64 @@
   color: var(--brand-blue);
 }
 
+.google-contacts-settings {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.google-contacts-settings .page__panel-head {
+  align-items: flex-start;
+}
+
+.settings-section__hint--left {
+  margin: var(--space-1) 0 0;
+  text-align: left;
+}
+
+.settings-pill--ready {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 26%, var(--border));
+  background: var(--success-subtle);
+}
+
+.settings-pill--reauthorization_required,
+.settings-pill--error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
+  background: var(--danger-subtle);
+}
+
+.google-contacts-settings__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.google-contacts-settings__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.google-contacts-settings__facts strong {
+  color: var(--text-primary);
+}
+
+.google-contacts-settings__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.google-contacts-settings__scope {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
 .settings-form__error {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -119,7 +177,7 @@
 
 .settings-method-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem auto;
+  grid-template-columns: minmax(0, 1fr) 6rem auto auto;
   align-items: end;
   gap: var(--space-3);
   padding: var(--space-3);
@@ -155,6 +213,42 @@
 .settings-account-card__footer > .publiex-switch {
   align-self: center;
   justify-self: end;
+}
+
+.settings-method-row--draft {
+  border-color: color-mix(in srgb, var(--brand-blue) 28%, var(--border));
+  background: var(--brand-subtle);
+}
+
+.settings-method-row--draft .publiex-field {
+  min-width: 0;
+}
+
+.settings-method-remove {
+  min-width: 2.5rem;
+  padding-inline: var(--space-2);
+}
+
+.settings-payment-note {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle, var(--surface));
+}
+
+.settings-payment-note strong {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.settings-payment-note p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .settings-accounts__head {
@@ -226,6 +320,28 @@
 
 .settings-note--inline {
   margin-top: var(--space-4);
+}
+
+.settings-retention-summary {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  min-height: 100%;
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 20%, var(--border));
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: var(--surface-subtle, var(--surface));
+}
+
+.settings-retention-summary strong {
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.settings-retention-summary span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
 }
 
 .settings-access-card {
@@ -331,8 +447,14 @@
 }
 
 .settings-sequence-card .settings-grid--three {
-  grid-template-columns: 1.15fr 1.4fr 0.8fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+.settings-sequence-card .settings-grid--three .publiex-field__label {
+  display: flex;
+  min-height: 2.2rem;
+  align-items: flex-start;
 }
 
 @media (max-width: 900px) {
@@ -388,12 +510,18 @@
   }
 
   .settings-method-row {
-    grid-template-columns: minmax(0, 1fr) 5.5rem;
+    grid-template-columns: minmax(0, 1fr) 5.5rem auto;
   }
 
   .settings-method-row > .publiex-switch {
-    grid-column: 1 / -1;
+    grid-column: 1 / 2;
     justify-self: start;
+  }
+
+  .settings-method-row > .settings-method-remove {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
   }
 }
 
@@ -404,6 +532,10 @@
 
   .settings-sequence-card .settings-grid--three {
     grid-template-columns: 1fr;
+  }
+
+  .settings-sequence-card .settings-grid--three .publiex-field__label {
+    min-height: 0;
   }
 
   .settings-list__row {
@@ -419,6 +551,13 @@
   .settings-account-card__footer,
   .settings-access-card {
     grid-template-columns: 1fr;
+  }
+
+  .settings-method-row > .publiex-switch,
+  .settings-method-row > .settings-method-remove {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: start;
   }
 
   .settings-method-row > .publiex-switch,
@@ -441,6 +580,23 @@
   }
 
   .settings-access-card .publiex-button {
+    width: 100%;
+  }
+
+  .google-contacts-settings__facts {
+    grid-template-columns: 1fr;
+  }
+
+  .google-contacts-settings__actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .google-contacts-settings__actions .publiex-button {
+    width: 100%;
+  }
+
+  .google-contacts-settings__actions .publiex-button[aria-label="Actualizar estado"] {
     width: 100%;
   }
 }

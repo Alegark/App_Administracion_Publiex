@@ -110,6 +110,17 @@ export async function updateOrder(
   return readMutation(response);
 }
 
+export async function deleteOrder(id: string, revision: number): Promise<void> {
+  const response = await fetchMutation(orderEndpoint(id), {
+    method: "DELETE",
+    headers: mutationHeaders(revision),
+  });
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new OrderMutationError(response.status, readErrorCode(body));
+  }
+}
+
 export async function setOrderStatus(
   id: string,
   revision: number,

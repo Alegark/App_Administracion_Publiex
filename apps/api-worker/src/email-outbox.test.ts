@@ -173,6 +173,7 @@ describe("EmailOutboxRepository", () => {
       sending_count: 0,
       sent_count: 0,
       error_count: 0,
+      retry_count: 0,
       not_queued_count: 1,
       accepted_event_count: 0,
       temporary_failure_event_count: 0,
@@ -267,6 +268,19 @@ describe("EmailOutboxRepository", () => {
     const first = await outbox.deliverNext(provider, "owner", "request-send-1");
     expect(first).toMatchObject({ status: "retry_scheduled", outbox: { attempt_count: 1 } });
     expect(first?.outbox.next_attempt_at).toBe("2026-08-28T12:05:00.000Z");
+    const afterFirst = await executor.execute(
+      "SELECT status, terminal_outcome, next_attempt_at FROM email_outbox LIMIT 1",
+    );
+    expect(afterFirst.rows[0]).toMatchObject({
+      status: "error",
+      terminal_outcome: null,
+      next_attempt_at: "2026-08-28T12:05:00.000Z",
+    });
+    await expect(outbox.getCampaignResults(campaign.id)).resolves.toMatchObject({
+      error_count: 0,
+      retry_count: 1,
+      temporary_failure_event_count: 1,
+    });
     const second = await outbox.deliverNext(
       provider,
       "owner",
@@ -284,6 +298,58 @@ describe("EmailOutboxRepository", () => {
     expect(third).toMatchObject({ status: "error", outbox: { attempt_count: 3 } });
     expect(third?.outbox.next_attempt_at).toBeNull();
     expect(calls).toBe(3);
+    const afterThird = await executor.execute(
+      "SELECT status, terminal_outcome, next_attempt_at FROM email_outbox LIMIT 1",
+    );
+    expect(afterThird.rows[0]).toMatchObject({
+      status: "error",
+      terminal_outcome: "error",
+      next_attempt_at: null,
+    });
+    await expect(outbox.getCampaignResults(campaign.id)).resolves.toMatchObject({
+      error_count: 1,
+      retry_count: 0,
+    });
+  });
+
+  it("excludes permanent failures from eligible recipients while counting scheduled retries", async () => {
+    const { executor, clock, campaign } = await setup();
+    await new EmailConsentRepository(executor, clock).set(
+      "customer-1",
+      "subscribed",
+      "manual",
+      "owner",
+      "request-consent",
+    );
+    const outbox = new EmailOutboxRepository(executor, clock);
+    await outbox.enqueueCampaign(campaign.id, "owner", "request-enqueue");
+    await executor.execute(
+      `UPDATE email_outbox
+       SET status = 'error', terminal_outcome = 'error', next_attempt_at = NULL,
+           attempt_count = 1, updated_at = ?`,
+      ["2026-08-28T12:00:00.000Z"],
+    );
+    await expect(
+      outbox.armCampaign(campaign.id, 0, "owner", "request-arm-permanent"),
+    ).resolves.toMatchObject({
+      eligible_count: 0,
+      state: "armed",
+    });
+
+    await executor.execute(
+      `UPDATE email_outbox
+       SET next_attempt_at = ?, terminal_outcome = NULL, updated_at = ?`,
+      ["2026-08-28T12:05:00.000Z", "2026-08-28T12:00:00.000Z"],
+    );
+    await expect(
+      outbox.pauseCampaign(campaign.id, "reset", "owner", "request-pause"),
+    ).resolves.toMatchObject({ state: "paused" });
+    await expect(
+      outbox.armCampaign(campaign.id, 1, "owner", "request-arm-retry"),
+    ).resolves.toMatchObject({
+      eligible_count: 1,
+      state: "armed",
+    });
   });
 
   it("purges delivery events only after their expiry timestamp", async () => {

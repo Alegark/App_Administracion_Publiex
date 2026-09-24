@@ -18,10 +18,20 @@ import {
   MARKETING_EMAIL_CONSENTS_ENDPOINT,
   MARKETING_TEMPLATES_ENDPOINT,
   REPORTS_ENDPOINT,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
   isApiErrorBody,
+  isQuoteRetentionSettingsResponse,
   WEBSITE_BANNERS_ENDPOINT,
   WEBSITE_BANNERS_ORDER_ENDPOINT,
   WEBSITE_ANALYTICS_ENDPOINT,
+  GOOGLE_CONTACTS_STATUS_ENDPOINT,
+  GOOGLE_CONTACTS_OAUTH_START_ENDPOINT,
+  GOOGLE_CONTACTS_DISCONNECT_ENDPOINT,
+  GOOGLE_CONTACTS_SYNC_ENDPOINT,
+  GOOGLE_CONTACTS_PROPOSALS_ENDPOINT,
+  GOOGLE_CONTACTS_CONFIRM_ENDPOINT,
+  isGoogleContactsStatusResponse,
+  isGoogleContactsOAuthStartResponse,
 } from "@publiex/api-contract";
 import { createWorkerRequestHandler } from "./index";
 import type { Jwk } from "./access-auth";
@@ -437,20 +447,167 @@ describe("api worker", () => {
       enabledEnv,
     );
     expect(allowed.status).toBe(200);
-    expect(await allowed.json()).toMatchObject({
+    const allowedBody = (await allowed.json()) as {
+      user: { id: string; display_name: string; roles: string[]; permissions: string[] };
+    };
+    expect(allowedBody).toMatchObject({
       user: {
         id: bootstrap.id,
         display_name: "Propietario",
         roles: ["owner_admin"],
-        permissions: ["admin.access"],
       },
     });
+    expect(allowedBody.user.permissions).toEqual(
+      expect.arrayContaining(["admin.access", "customers.contacts.manage"]),
+    );
 
     const unknownIdentity = await handler(
       requestWithToken("/api/v1/session", await signToken({ sub: "unknown-user" })),
       enabledEnv,
     );
     expect(unknownIdentity.status).toBe(403);
+  });
+
+  it("protege el estado de Google Contacts con el permiso owner-only", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await bootstrapOwnerAdmin(executor, {
+      accessSub: "user-1",
+      displayName: "Propietario",
+      emailSnapshot: "owner@publiex.test",
+    });
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const token = await signToken();
+    const response = await handler(requestWithToken(GOOGLE_CONTACTS_STATUS_ENDPOINT, token), {
+      ...authorizedEnv(),
+      INTERNAL_AUTH_ENABLED: "true",
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(isGoogleContactsStatusResponse(body)).toBe(true);
+    expect(body).not.toHaveProperty("refresh_token");
+    expect((body as { connection: { status: string } }).connection.status).toBe("disconnected");
+  });
+
+  it("falla cerrado las rutas de Google Contacts con Auth0 sin permiso customers.contacts.manage", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const rawSession = "g".repeat(43);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawSession));
+    const sessionHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await executor.execute(
+      `INSERT INTO auth_sessions
+       (session_hash, provider, provider_subject, email_snapshot, display_name,
+        created_at, expires_at, last_seen_at)
+       VALUES (?, 'auth0', ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionHash,
+        "auth0|owner-1",
+        "owner@publiex.test",
+        "Propietario Publiex",
+        "2023-11-14T22:13:20.000Z",
+        "2023-11-21T22:13:20.000Z",
+        "2023-11-14T22:13:20.000Z",
+      ],
+    );
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      auth0: { nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const cookie = `publiex_session=${rawSession}`;
+    const routes: Array<{ path: string; method: string }> = [
+      { path: GOOGLE_CONTACTS_STATUS_ENDPOINT, method: "GET" },
+      { path: GOOGLE_CONTACTS_OAUTH_START_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_DISCONNECT_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_SYNC_ENDPOINT, method: "POST" },
+      { path: GOOGLE_CONTACTS_PROPOSALS_ENDPOINT, method: "GET" },
+      { path: GOOGLE_CONTACTS_CONFIRM_ENDPOINT, method: "POST" },
+    ];
+
+    for (const route of routes) {
+      const response = await handler(
+        new Request(`https://publiex.test${route.path}`, {
+          method: route.method,
+          headers: {
+            Cookie: cookie,
+            accept: "application/json",
+            ...(route.method === "POST"
+              ? { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() }
+              : {}),
+          },
+          body:
+            route.method === "POST" && route.path === GOOGLE_CONTACTS_CONFIRM_ENDPOINT
+              ? JSON.stringify({ proposals: [] })
+              : route.method === "POST" && route.path === GOOGLE_CONTACTS_DISCONNECT_ENDPOINT
+                ? JSON.stringify({ confirm: true })
+                : undefined,
+        }),
+        auth0Env(),
+      );
+      expect(response.status).toBe(403);
+      const body = (await response.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("FORBIDDEN");
+    }
+  });
+
+  it("crea un state OAuth de un solo uso sin exponer secretos al frontend", async () => {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    await bootstrapOwnerAdmin(executor, {
+      accessSub: "user-1",
+      displayName: "Propietario",
+    });
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: { executor },
+    });
+    const response = await handler(
+      requestWithToken(GOOGLE_CONTACTS_OAUTH_START_ENDPOINT, await signToken(), { method: "POST" }),
+      {
+        ...authorizedEnv(),
+        INTERNAL_AUTH_ENABLED: "true",
+        GOOGLE_CONTACTS_OAUTH_CLIENT_ID: "client-id",
+        GOOGLE_CONTACTS_OAUTH_CLIENT_SECRET: "client-secret",
+        GOOGLE_CONTACTS_OAUTH_REDIRECT_URI: "https://publiex.test/auth/google-contacts/callback",
+      },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    if (!isGoogleContactsOAuthStartResponse(body)) throw new Error("Contrato OAuth inválido");
+    expect(body.authorization_url).toContain("contacts.readonly");
+    expect(body.authorization_url).toContain("code_challenge_method=S256");
+    expect(body.authorization_url).toContain("code_challenge=");
+    expect(body.authorization_url).not.toContain("client-secret");
+    expect(response.headers.get("set-cookie")).toMatch(
+      /publiex_google_contacts_oauth=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
+    );
   });
 
   it("protege informes, valida sus parametros y responde con el contrato", async () => {
@@ -903,6 +1060,144 @@ describe("control settings (Turso)", () => {
 
     expect(response.status).toBe(503);
     expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
+});
+
+describe("quote retention settings (Turso)", () => {
+  async function setup() {
+    const executor = sqliteExecutor();
+    await applyMigrations(
+      executor,
+      loadMigrationSql().map((sql, index) => ({
+        version: String(index + 1).padStart(4, "0"),
+        sql,
+      })),
+    );
+    const token = await signToken();
+    const handler = createWorkerRequestHandler({
+      version: "test",
+      accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
+      turso: {
+        executor,
+        clock: {
+          nowIso: () => "2026-09-14T12:00:00.000Z",
+          uuid: () => "retention-route-id",
+        },
+      },
+    });
+    return { executor, handler, token };
+  }
+
+  function authorizedRequest(url: string, token: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set("cf-access-jwt-assertion", token);
+    return new Request(`https://publiex.test${url}`, { ...init, headers });
+  }
+
+  it("requiere Access, responde el contrato y aplica revisión optimista", async () => {
+    const { handler, token } = await setup();
+    const denied = await handler(
+      new Request(`https://publiex.test${QUOTE_RETENTION_SETTINGS_ENDPOINT}`),
+      authorizedEnv(),
+    );
+    expect(denied.status).toBe(401);
+
+    const get = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token),
+      authorizedEnv(),
+    );
+    expect(get.status).toBe(200);
+    const initial = await get.json();
+    expect(isQuoteRetentionSettingsResponse(initial)).toBe(true);
+    expect(initial).toMatchObject({
+      retention_months: 3,
+      grace_days: 30,
+      retention_paused: false,
+      pending_purge_count: 0,
+      revision: 1,
+      eligible_count: 0,
+    });
+
+    const put = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 6, grace_days: 15, revision: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ retention_months: 6, grace_days: 15, revision: 2 });
+
+    const conflict = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 3, grace_days: 15, revision: 1 }),
+      }),
+      authorizedEnv(),
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ error: { code: "REVISION_CONFLICT" } });
+  });
+
+  it("rechaza entradas desconocidas y protege la escritura contra un administrador no propietario", async () => {
+    const { executor, handler, token } = await setup();
+    const invalid = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          retention_months: 6,
+          grace_days: 15,
+          revision: 1,
+          actor: "spoofed",
+        }),
+      }),
+      authorizedEnv(),
+    );
+    expect(invalid.status).toBe(400);
+
+    await executor.execute(
+      `INSERT INTO roles (code, display_name, is_system, created_at, updated_at)
+       VALUES ('staff_admin', 'Administrador operativo', 0, ?, ?)`,
+      ["2026-09-14T12:00:00.000Z", "2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO role_permissions (role_code, permission_code, assigned_at, assigned_by_subject)
+       VALUES ('staff_admin', 'admin.access', ?, 'test')`,
+      ["2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO admin_users
+       (id, access_sub, status, display_name, email_snapshot, revision,
+        created_at, updated_at, created_by_subject, updated_by_subject)
+       VALUES ('staff-1', 'user-1', 'active', 'Operador', NULL, 1, ?, ?, 'test', 'test')`,
+      ["2026-09-14T12:00:00.000Z", "2026-09-14T12:00:00.000Z"],
+    );
+    await executor.execute(
+      `INSERT INTO user_roles (user_id, role_code, assigned_at, assigned_by_subject)
+       VALUES ('staff-1', 'staff_admin', ?, 'test')`,
+      ["2026-09-14T12:00:00.000Z"],
+    );
+
+    const readable = await handler(authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token), {
+      ...authorizedEnv(),
+      INTERNAL_AUTH_ENABLED: "true",
+    });
+    expect(readable.status).toBe(200);
+    expect(await readable.json()).toMatchObject({ retention_months: 3 });
+
+    const forbidden = await handler(
+      authorizedRequest(QUOTE_RETENTION_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retention_months: 6, grace_days: 15, revision: 1 }),
+      }),
+      { ...authorizedEnv(), INTERNAL_AUTH_ENABLED: "true" },
+    );
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
 
@@ -3308,6 +3603,34 @@ describe("product routes (Turso)", () => {
     expect(await invalid.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
     expect(puts).toHaveLength(1);
 
+    const missingLength = await handler(
+      request("/api/v1/products/product-upload-1/media", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "19191919-1919-4191-8191-191919191919",
+          "content-type": "multipart/form-data; boundary=publiex",
+        },
+      }),
+      authorizedEnv(),
+    );
+    expect(missingLength.status).toBe(411);
+    expect(await missingLength.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const tooLarge = await handler(
+      request("/api/v1/products/product-upload-1/media", token, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "20202020-2020-4202-8202-202020202020",
+          "content-type": "multipart/form-data; boundary=publiex",
+          "content-length": String(6 * 1024 * 1024),
+        },
+        body: "x",
+      }),
+      authorizedEnv(),
+    );
+    expect(tooLarge.status).toBe(413);
+    expect(await tooLarge.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
     const unavailableHandler = createWorkerRequestHandler({
       version: "test",
       accessAuth: { jwks: [publicJwk], nowSeconds: () => NOW_SECONDS },
@@ -3583,7 +3906,7 @@ describe("quote routes (Turso)", () => {
     const list = await handler(authorizedRequest("/api/v1/quotes", token), authorizedEnv());
     expect(list.status).toBe(200);
     const listBody = (await list.json()) as { quotes: Array<Record<string, unknown>> };
-    expect(listBody.quotes[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(listBody.quotes[0]).toMatchObject({ customer_name_snapshot: "Cliente" });
 
     const invalidFilter = await handler(
       authorizedRequest("/api/v1/quotes?customer_id=customer-1&limit=10", token),
@@ -3596,6 +3919,11 @@ describe("quote routes (Turso)", () => {
     );
     expect(scopedList.status).toBe(200);
     expect(((await scopedList.json()) as { quotes: unknown[] }).quotes).toEqual([]);
+    const recentList = await handler(
+      authorizedRequest("/api/v1/quotes?created_from=2026-08-01T00%3A00%3A00.000Z", token),
+      authorizedEnv(),
+    );
+    expect(recentList.status).toBe(200);
 
     const detail = await handler(
       authorizedRequest(`/api/v1/quotes/${encodeURIComponent(id)}`, token),
@@ -3648,6 +3976,67 @@ describe("quote routes (Turso)", () => {
     );
     expect(reopened.status).toBe(200);
     expect(reopened.headers.get("etag")).toBe('"4"');
+
+    const renumbered = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 42, reason: "Corrección del consecutivo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(renumbered.status).toBe(200);
+    expect(renumbered.headers.get("etag")).toBe('"5"');
+    expect(await renumbered.json()).toMatchObject({ quote: { id, document_number: "00042" } });
+
+    const renumberReplay = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 42, reason: "Corrección del consecutivo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(renumberReplay.status).toBe(200);
+    expect(await renumberReplay.json()).toMatchObject({
+      quote: { id, document_number: "00042", revision: 5 },
+    });
+
+    const invalidRenumber = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "88888888-8888-4888-8888-888888888888",
+          "If-Match": '"5"',
+        },
+        body: JSON.stringify({ new_number: 0, reason: "" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(invalidRenumber.status).toBe(400);
+
+    const staleRenumber = await handler(
+      authorizedRequest(`/api/v1/quotes/${id}/renumber`, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "99999999-9999-4999-8999-999999999999",
+          "If-Match": '"4"',
+        },
+        body: JSON.stringify({ new_number: 43, reason: "Número externo" }),
+      }),
+      authorizedEnv(),
+    );
+    expect(staleRenumber.status).toBe(409);
   });
 
   it("rechaza headers/cuerpos/metodos invalidos y mapea conflictos", async () => {
@@ -3833,7 +4222,7 @@ describe("order routes (Turso)", () => {
     const list = await handler(authorizedRequest("/api/v1/orders", token), authorizedEnv());
     expect(list.status).toBe(200);
     const listBody = (await list.json()) as { orders: Array<Record<string, unknown>> };
-    expect(listBody.orders[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(listBody.orders[0]).toMatchObject({ customer_name_snapshot: "Cliente" });
 
     const invalidFilter = await handler(
       authorizedRequest("/api/v1/orders?customer_id=customer-1&offset=10", token),
@@ -3967,6 +4356,47 @@ describe("order routes (Turso)", () => {
       authorizedEnv(),
     );
     expect(missingIfMatch.status).toBe(428);
+  });
+
+  it("elimina un pedido sin dependencias con If-Match e idempotencia", async () => {
+    const { handler, token } = await setup();
+    const created = await handler(
+      authorizedRequest("/api/v1/orders", token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        },
+        body: JSON.stringify(input),
+      }),
+      authorizedEnv(),
+    );
+    const id = ((await created.json()) as { order: { id: string } }).order.id;
+    const requestInit = {
+      method: "DELETE",
+      headers: {
+        "Idempotency-Key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "If-Match": '"1"',
+      },
+    } satisfies RequestInit;
+    const deleted = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, requestInit),
+      authorizedEnv(),
+    );
+    expect(deleted.status).toBe(204);
+    expect(deleted.headers.get("cache-control")).toBe("no-store");
+
+    const replay = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token, requestInit),
+      authorizedEnv(),
+    );
+    expect(replay.status).toBe(204);
+
+    const missing = await handler(
+      authorizedRequest(`/api/v1/orders/${id}`, token),
+      authorizedEnv(),
+    );
+    expect(missing.status).toBe(404);
   });
 });
 
@@ -5357,7 +5787,7 @@ describe("WEB-A3 — analíticas comerciales", () => {
       source: "catalog",
       variant_name: null,
       quantity: 2,
-      amount_usd_minor: 3000,
+      amount_usd_minor: 999_999,
     };
     const eventRequest = () =>
       new Request(`https://publiex.test${CATALOG_ANALYTICS_EVENTS_ENDPOINT}`, {
@@ -5384,8 +5814,11 @@ describe("WEB-A3 — analíticas comerciales", () => {
         top_products: [{ product_slug: "hablador", units_added: 2 }],
       },
     });
-    const rows = await executor.execute("SELECT COUNT(*) AS count FROM analytics_events");
+    const rows = await executor.execute(
+      "SELECT amount_usd_minor, COUNT(*) AS count FROM analytics_events",
+    );
     expect(rows.rows[0]?.count).toBe(1);
+    expect(rows.rows[0]?.amount_usd_minor).toBe(3000);
   });
 
   it("no requiere Access para escribir, pero protege la consulta privada", async () => {

@@ -25,6 +25,20 @@ export { normalizeCustomerPhone };
 export { normalizeCategorySlug };
 export { normalizeProductSlug };
 export {
+  PUBLIC_QUOTE_CHECKOUT_ENDPOINT,
+  PUBLIC_QUOTE_CHECKOUT_SCOPE,
+  PUBLIC_QUOTE_CHECKOUT_LIMITS,
+  isPublicQuoteCheckoutRequest,
+  isPublicQuoteCheckoutLine,
+  isPublicQuoteCheckoutResult,
+  type PublicQuoteCheckoutDisplayCurrency,
+  type PublicQuoteCheckoutErrorCode,
+  type PublicQuoteCheckoutItem,
+  type PublicQuoteCheckoutLine,
+  type PublicQuoteCheckoutRequest,
+  type PublicQuoteCheckoutResult,
+} from "./public-quote-checkout";
+export {
   isMillimeters,
   micrometersToMillimeters,
   millimetersToMicrometers,
@@ -131,6 +145,22 @@ export {
   type ExportSettingsResponse,
   type UpdateExportSettingsRequest,
 } from "./export-settings-validators";
+
+export {
+  QUOTE_RETENTION_GRACE_OPTIONS,
+  QUOTE_RETENTION_MONTH_OPTIONS,
+  QUOTE_RETENTION_SETTINGS_ENDPOINT,
+  isQuoteRetentionGraceDays,
+  isQuoteRetentionMonths,
+  isQuoteRetentionSettingsResponse,
+  isUpdateQuoteRetentionSettingsRequest,
+  validateQuoteRetentionSettingsRequest,
+  type QuoteRetentionGraceDays,
+  type QuoteRetentionMonths,
+  type QuoteRetentionSettings,
+  type QuoteRetentionSettingsResponse,
+  type UpdateQuoteRetentionSettingsRequest,
+} from "./quote-retention-validators";
 
 export {
   WEBSITE_ENDPOINT,
@@ -313,6 +343,61 @@ export {
 } from "./marketing-email-validators";
 
 export {
+  GOOGLE_CONTACTS_ENDPOINT,
+  GOOGLE_CONTACTS_STATUS_ENDPOINT,
+  GOOGLE_CONTACTS_OAUTH_START_ENDPOINT,
+  GOOGLE_CONTACTS_DISCONNECT_ENDPOINT,
+  GOOGLE_CONTACTS_SYNC_ENDPOINT,
+  GOOGLE_CONTACTS_RUNS_ENDPOINT,
+  GOOGLE_CONTACTS_PROPOSALS_ENDPOINT,
+  GOOGLE_CONTACTS_CONFIRM_ENDPOINT,
+  GOOGLE_CONTACTS_CALLBACK_ENDPOINT,
+  GOOGLE_CONTACTS_PERMISSION,
+  GOOGLE_CONTACTS_SCOPE,
+  GOOGLE_CONTACTS_SYNC_INTERVAL_HOURS,
+  GOOGLE_CONTACTS_LIMITS,
+  isGoogleContactsConnectionStatus,
+  isGoogleContactsErrorCode,
+  isGoogleContactPhone,
+  isGoogleContactProposal,
+  isGoogleContactsConnectionSnapshot,
+  isGoogleContactsStatusResponse,
+  isGoogleContactsOAuthStartResponse,
+  isGoogleContactsDisconnectRequest,
+  isGoogleContactsSyncRunSummary,
+  isGoogleContactsSyncResponse,
+  isGoogleContactsRunResponse,
+  isGoogleContactsProposalListResponse,
+  parseGoogleContactsProposalQuery,
+  isConfirmGoogleContactProposal,
+  isGoogleContactsConfirmRequest,
+  isGoogleContactsConfirmResponse,
+  type GoogleContactsConnectionStatus,
+  type GoogleContactsSyncTrigger,
+  type GoogleContactsSyncRunStatus,
+  type GoogleContactProposalAction,
+  type GoogleContactProposalClassification,
+  type GoogleContactProposalDecision,
+  type GoogleContactPhoneNormalizationStatus,
+  type GoogleContactsErrorCode,
+  type GoogleContactPhone,
+  type GoogleContactProposal,
+  type GoogleContactsConnectionSnapshot,
+  type GoogleContactsStatusResponse,
+  type GoogleContactsOAuthStartResponse,
+  type GoogleContactsDisconnectRequest,
+  type GoogleContactsSyncRunSummary,
+  type GoogleContactsSyncResponse,
+  type GoogleContactsRunResponse,
+  type GoogleContactsProposalListResponse,
+  type GoogleContactsProposalQuery,
+  type ConfirmGoogleContactProposal,
+  type GoogleContactsConfirmRequest,
+  type GoogleContactsConfirmResult,
+  type GoogleContactsConfirmResponse,
+} from "./google-contacts";
+
+export {
   MARKETING_TEMPLATES_ENDPOINT,
   MARKETING_TEMPLATE_LIMITS,
   isCreateMarketingTemplateRequest,
@@ -339,6 +424,7 @@ export const EXPORT_SETTINGS_ENDPOINT = `${API_V1_PREFIX}/control/exports` as co
 export const CUSTOMERS_ENDPOINT = `${API_V1_PREFIX}/customers` as const;
 export const CATEGORIES_ENDPOINT = `${API_V1_PREFIX}/categories` as const;
 export const PRODUCTS_ENDPOINT = `${API_V1_PREFIX}/products` as const;
+export const PRODUCT_KEYWORDS_ENDPOINT = `${PRODUCTS_ENDPOINT}/keywords` as const;
 export const MARKETING_CAMPAIGNS_ENDPOINT = `${API_V1_PREFIX}/marketing/campaigns` as const;
 export const MARKETING_AUDIENCE_ENDPOINT = `${API_V1_PREFIX}/marketing/audience` as const;
 export const MARKETING_EMAIL_CONSENTS_ENDPOINT =
@@ -432,7 +518,7 @@ export function marketingCampaignResultsEndpoint(campaignId: string): string {
   return `${marketingCampaignEndpoint(campaignId)}/results`;
 }
 
-export type QuoteAction = "close" | "reopen";
+export type QuoteAction = "close" | "reopen" | "renumber";
 
 export function quoteEndpoint(id: string): string {
   return `${QUOTES_ENDPOINT}/${encodeURIComponent(id)}`;
@@ -913,6 +999,22 @@ export interface ProductListResponse {
   readonly request_id: string;
 }
 
+export interface ProductKeywordSuggestion {
+  readonly value: string;
+  readonly normalized_value: string;
+  readonly usage_count: number;
+}
+
+export interface ProductKeywordSuggestionsQuery {
+  readonly q: string;
+  readonly limit: number;
+}
+
+export interface ProductKeywordSuggestionsResponse {
+  readonly keywords: readonly ProductKeywordSuggestion[];
+  readonly request_id: string;
+}
+
 export interface ProductResponse {
   readonly product: Product;
   readonly request_id: string;
@@ -1155,12 +1257,16 @@ export interface QuoteSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  /** Snapshot visible only to authenticated administrative list consumers. */
+  readonly customer_name_snapshot?: string | null;
+  /** Origin of the quote; absent only in legacy response fixtures. */
+  readonly source?: "admin" | "web";
 }
 
 export interface Quote extends QuoteSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -1185,6 +1291,8 @@ export interface QuoteListResponse {
 export interface QuoteListQuery {
   readonly customer_id?: string;
   readonly q?: string;
+  /** Inclusive lower bound over the semantic quote creation timestamp. */
+  readonly created_from?: string;
 }
 
 export interface QuoteResponse {
@@ -1194,6 +1302,11 @@ export interface QuoteResponse {
 
 export interface CloseQuoteRequest {
   readonly reason?: string | null;
+}
+
+export interface RenumberQuoteRequest {
+  readonly new_number: number;
+  readonly reason: string;
 }
 
 export type OrderStatus = "pending" | "done" | "delivered";
@@ -1230,12 +1343,14 @@ export interface OrderSummary {
   readonly created_at: string;
   readonly updated_at: string;
   readonly item_count: number;
+  /** Snapshot visible only to authenticated administrative list consumers. */
+  readonly customer_name_snapshot?: string | null;
 }
 
 export interface Order extends OrderSummary {
   readonly expires_at: string | null;
   readonly customer_id: string | null;
-  readonly customer_name_snapshot: string;
+  readonly customer_name_snapshot: string | null;
   readonly contact_phone_snapshot: string | null;
   readonly contact_email_snapshot: string | null;
   readonly document_snapshot: string | null;
@@ -1887,16 +2002,23 @@ function isQuoteRequestLike(value: unknown): value is CreateQuoteRequest {
   const items = candidate.items as readonly QuoteItemInput[];
   if (new Set(items.map((item) => item.sort_order)).size !== items.length) return false;
   if (candidate.customer_id === undefined || candidate.customer_id === null) {
-    const name = candidate.customer_name_snapshot;
-    const phone = candidate.contact_phone_snapshot;
-    const email = candidate.contact_email_snapshot;
     if (
-      !isQuoteText(name, QUOTE_STRING_LIMITS.customer_name_snapshot) ||
-      (email !== undefined && email !== null && !isEmail(String(email))) ||
-      (!isQuoteText(phone, QUOTE_STRING_LIMITS.contact_phone_snapshot) &&
-        !isEmail(String(email ?? "")))
+      candidate.contact_email_snapshot !== undefined &&
+      candidate.contact_email_snapshot !== null &&
+      !isEmail(String(candidate.contact_email_snapshot))
     ) {
       return false;
+    }
+    const name = candidate.customer_name_snapshot;
+    if (name === undefined || name === null) {
+      return (
+        (candidate.contact_phone_snapshot === undefined ||
+          candidate.contact_phone_snapshot === null) &&
+        (candidate.contact_email_snapshot === undefined ||
+          candidate.contact_email_snapshot === null) &&
+        (candidate.document_snapshot === undefined || candidate.document_snapshot === null) &&
+        (candidate.address_snapshot === undefined || candidate.address_snapshot === null)
+      );
     }
   }
   return true;
@@ -1991,6 +2113,8 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
       "created_at",
       "updated_at",
       "item_count",
+      "customer_name_snapshot",
+      "source",
     ]) &&
     isQuoteText(candidate.id, 120) &&
     isQuoteText(candidate.document_number, 120) &&
@@ -2006,7 +2130,13 @@ export function isQuoteSummary(value: unknown): value is QuoteSummary {
     isQuoteText(candidate.updated_by, 120) &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
-    isNonNegativeInteger(candidate.item_count)
+    isNonNegativeInteger(candidate.item_count) &&
+    (candidate.source === undefined ||
+      candidate.source === "admin" ||
+      candidate.source === "web") &&
+    (candidate.customer_name_snapshot === undefined ||
+      candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot))
   );
 }
 
@@ -2029,13 +2159,14 @@ export function isQuote(value: unknown): value is Quote {
     "created_at",
     "updated_at",
     "item_count",
+    "customer_name_snapshot",
+    "source",
   ];
   if (
     !hasOnlyKeys(candidate, [
       ...summaryKeys,
       "expires_at",
       "customer_id",
-      "customer_name_snapshot",
       "contact_phone_snapshot",
       "contact_email_snapshot",
       "document_snapshot",
@@ -2058,12 +2189,18 @@ export function isQuote(value: unknown): value is Quote {
     isQuoteSummary(summary) &&
     (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
     (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
-    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot)) &&
     (candidate.contact_phone_snapshot === null ||
       isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
     (candidate.contact_email_snapshot === null ||
       isEmail(String(candidate.contact_email_snapshot))) &&
-    (candidate.contact_phone_snapshot !== null || candidate.contact_email_snapshot !== null) &&
+    (candidate.customer_id !== null ||
+      candidate.customer_name_snapshot !== null ||
+      (candidate.contact_phone_snapshot === null &&
+        candidate.contact_email_snapshot === null &&
+        candidate.document_snapshot === null &&
+        candidate.address_snapshot === null)) &&
     (candidate.document_snapshot === null ||
       isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
     (candidate.address_snapshot === null ||
@@ -2123,6 +2260,23 @@ export function isCloseQuoteRequest(value: unknown): value is CloseQuoteRequest 
   );
 }
 
+export function isRenumberQuoteRequest(value: unknown): value is RenumberQuoteRequest {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["new_number", "reason"]) &&
+    typeof candidate.new_number === "number" &&
+    Number.isSafeInteger(candidate.new_number) &&
+    candidate.new_number > 0 &&
+    candidate.new_number < Number.MAX_SAFE_INTEGER &&
+    isQuoteText(candidate.reason, 1000) &&
+    ![...candidate.reason].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || codePoint === 0x7f;
+    })
+  );
+}
+
 function isOrderStatus(value: unknown): value is OrderStatus {
   return value === "pending" || value === "done" || value === "delivered";
 }
@@ -2158,13 +2312,6 @@ function isOrderRequestLike(value: unknown): value is CreateOrderRequest {
   }
   const quoteLike = { ...candidate };
   delete quoteLike.cut_requested;
-  if (
-    (quoteLike.customer_id === undefined || quoteLike.customer_id === null) &&
-    (quoteLike.contact_phone_snapshot === undefined || quoteLike.contact_phone_snapshot === null) &&
-    (quoteLike.contact_email_snapshot === undefined || quoteLike.contact_email_snapshot === null)
-  ) {
-    quoteLike.contact_phone_snapshot = "order-contact-optional";
-  }
   return isQuoteRequestLike(quoteLike);
 }
 
@@ -2271,6 +2418,7 @@ function isOrderSummaryValue(value: unknown): value is OrderSummary {
       "created_at",
       "updated_at",
       "item_count",
+      "customer_name_snapshot",
     ]) &&
     isQuoteText(candidate.id, 120) &&
     isQuoteText(candidate.document_number, 120) &&
@@ -2291,7 +2439,10 @@ function isOrderSummaryValue(value: unknown): value is OrderSummary {
     isQuoteText(candidate.updated_by, 120) &&
     typeof candidate.created_at === "string" &&
     typeof candidate.updated_at === "string" &&
-    isNonNegativeInteger(candidate.item_count)
+    isNonNegativeInteger(candidate.item_count) &&
+    (candidate.customer_name_snapshot === undefined ||
+      candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot))
   );
 }
 
@@ -2322,13 +2473,13 @@ export function isOrder(value: unknown): value is Order {
     "created_at",
     "updated_at",
     "item_count",
+    "customer_name_snapshot",
   ];
   if (
     !hasOnlyKeys(candidate, [
       ...summaryKeys,
       "expires_at",
       "customer_id",
-      "customer_name_snapshot",
       "contact_phone_snapshot",
       "contact_email_snapshot",
       "document_snapshot",
@@ -2348,7 +2499,8 @@ export function isOrder(value: unknown): value is Order {
     isOrderSummaryValue(summary) &&
     (candidate.expires_at === null || isCalendarDate(candidate.expires_at)) &&
     (candidate.customer_id === null || isQuoteText(candidate.customer_id, 120)) &&
-    isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot) &&
+    (candidate.customer_name_snapshot === null ||
+      isQuoteText(candidate.customer_name_snapshot, QUOTE_STRING_LIMITS.customer_name_snapshot)) &&
     (candidate.contact_phone_snapshot === null ||
       isQuoteText(candidate.contact_phone_snapshot, QUOTE_STRING_LIMITS.contact_phone_snapshot)) &&
     (candidate.contact_email_snapshot === null ||
@@ -2357,6 +2509,12 @@ export function isOrder(value: unknown): value is Order {
       isQuoteText(candidate.document_snapshot, QUOTE_STRING_LIMITS.document_snapshot)) &&
     (candidate.address_snapshot === null ||
       isQuoteText(candidate.address_snapshot, QUOTE_STRING_LIMITS.address_snapshot)) &&
+    (candidate.customer_id !== null ||
+      candidate.customer_name_snapshot !== null ||
+      (candidate.contact_phone_snapshot === null &&
+        candidate.contact_email_snapshot === null &&
+        candidate.document_snapshot === null &&
+        candidate.address_snapshot === null)) &&
     typeof candidate.tax_enabled === "boolean" &&
     isNonNegativeInteger(candidate.tax_rate_basis_points) &&
     candidate.tax_rate_basis_points <= 10_000 &&
@@ -2815,6 +2973,35 @@ export function isProductListResponse(value: unknown): value is ProductListRespo
   );
 }
 
+export function isProductKeywordSuggestion(value: unknown): value is ProductKeywordSuggestion {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["value", "normalized_value", "usage_count"]) &&
+    typeof candidate.value === "string" &&
+    candidate.value.trim().length > 0 &&
+    withinLimit(candidate.value, PRODUCT_STRING_LIMITS.keyword) &&
+    typeof candidate.normalized_value === "string" &&
+    candidate.normalized_value === normalizeProductKeyword(candidate.value) &&
+    candidate.normalized_value.length > 0 &&
+    withinLimit(candidate.normalized_value, PRODUCT_STRING_LIMITS.keyword) &&
+    isNonNullableInteger(candidate.usage_count, 1)
+  );
+}
+
+export function isProductKeywordSuggestionsResponse(
+  value: unknown,
+): value is ProductKeywordSuggestionsResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasOnlyKeys(candidate, ["keywords", "request_id"]) &&
+    typeof candidate.request_id === "string" &&
+    Array.isArray(candidate.keywords) &&
+    candidate.keywords.every(isProductKeywordSuggestion)
+  );
+}
+
 export function isSessionResponse(value: unknown): value is SessionResponse {
   if (!value || typeof value !== "object") return false;
 
@@ -3102,9 +3289,14 @@ interface ScopedDocumentListQuery {
 
 function parseScopedDocumentListQuery(
   params: URLSearchParams,
+  options: { readonly allowCreatedFrom?: boolean } = {},
 ): ScopedDocumentListQuery | undefined {
   const keys = [...params.keys()];
-  const allowed = new Set(["customer_id", "q"]);
+  const allowed = new Set([
+    "customer_id",
+    "q",
+    ...(options.allowCreatedFrom ? ["created_from"] : []),
+  ]);
   const counts = new Map<string, number>();
   for (const key of keys) {
     if (!allowed.has(key)) return undefined;
@@ -3120,9 +3312,25 @@ function parseScopedDocumentListQuery(
   const q = rawQ === null ? undefined : rawQ.trim();
   if (q !== undefined && q.length > 100) return undefined;
 
-  const result: { customer_id?: string; q?: string } = {};
+  const result: { customer_id?: string; q?: string; created_from?: string } = {};
   if (customerId) result.customer_id = customerId;
   if (q) result.q = q;
+  if (options.allowCreatedFrom) {
+    const rawCreatedFrom = params.get("created_from");
+    if (rawCreatedFrom !== null) {
+      const createdFrom = rawCreatedFrom.trim();
+      const parsed = Date.parse(createdFrom);
+      if (
+        createdFrom.length === 0 ||
+        createdFrom.length > 64 ||
+        !createdFrom.includes("T") ||
+        !Number.isFinite(parsed)
+      ) {
+        return undefined;
+      }
+      result.created_from = new Date(parsed).toISOString();
+    }
+  }
   return result;
 }
 
@@ -3131,7 +3339,8 @@ export function parseOrderListQuery(params: URLSearchParams): OrderListQuery | u
 }
 
 export function parseQuoteListQuery(params: URLSearchParams): QuoteListQuery | undefined {
-  return parseScopedDocumentListQuery(params);
+  const query = parseScopedDocumentListQuery(params, { allowCreatedFrom: true });
+  return query as QuoteListQuery | undefined;
 }
 
 export function parseProductListQuery(params: URLSearchParams): ProductListQuery | undefined {
@@ -3194,6 +3403,25 @@ export function parseProductListQuery(params: URLSearchParams): ProductListQuery
     limit,
     offset,
   };
+}
+
+export function parseProductKeywordSuggestionsQuery(
+  params: URLSearchParams,
+): ProductKeywordSuggestionsQuery | undefined {
+  const allowed = new Set(["q", "limit"]);
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.has(key) || seen.has(key)) return undefined;
+    seen.add(key);
+  }
+
+  const q = params.get("q")?.trim() ?? "";
+  if (q.length < 2 || q.length > PRODUCT_STRING_LIMITS.keyword) return undefined;
+
+  const limit = parseIntegerParam(params.get("limit"), 8);
+  if (limit === undefined || limit < 1 || limit > 20) return undefined;
+
+  return { q, limit };
 }
 
 export function isCustomer(value: unknown): value is Customer {

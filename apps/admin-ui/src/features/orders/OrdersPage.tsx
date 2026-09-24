@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Tabs, useToast } from "@publiex/ui";
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import type { MenuItem } from "@publiex/ui";
+import { Eye, Pencil, Plus, RefreshCw, Scissors, Trash2 } from "lucide-react";
 import type { Order, OrderStatus, OrderSummary } from "@publiex/api-contract";
 
 import { mutationErrorMessage } from "../../app/mutation-guard";
-import { listOrders, OrderMutationError, setOrderCutRequested, setOrderStatus } from "./orders-api";
+import {
+  deleteOrder,
+  listOrders,
+  OrderMutationError,
+  setOrderCutRequested,
+  setOrderStatus,
+} from "./orders-api";
 import {
   filterOrderSummaries,
   formatOrderDate,
@@ -17,6 +24,7 @@ import {
 import { OrderDetailPage } from "./OrderDetailPage";
 import { NewOrderPage } from "./NewOrderPage";
 import { OrderDoneReminderDialog } from "./OrderDoneReminderDialog";
+import { OperationalListActions } from "../../components/OperationalListActions";
 import "./orders.css";
 
 interface OrderListContentProps {
@@ -30,6 +38,42 @@ interface OrderListContentProps {
   readonly onEdit: (id: string) => void;
   readonly onStatus: (order: OrderSummary, status: OrderStatus) => void;
   readonly onCut: (order: OrderSummary) => void;
+  readonly onDelete?: (order: OrderSummary) => void;
+}
+
+function orderMenuItems(
+  order: OrderSummary,
+  onEdit: (id: string) => void,
+  onCut: (order: OrderSummary) => void,
+  onDelete?: (order: OrderSummary) => void,
+): MenuItem[] {
+  const items: MenuItem[] = [
+    {
+      label: "Editar",
+      icon: <Pencil size={16} aria-hidden="true" />,
+      onSelect: () => onEdit(order.id),
+    },
+  ];
+
+  if (order.status === "pending") {
+    items.push({
+      label: order.cut_requested ? "Quitar corte" : "Solicitar corte",
+      icon: <Scissors size={16} aria-hidden="true" />,
+      onSelect: () => onCut(order),
+    });
+  }
+
+  if (onDelete) {
+    items.push({
+      label: "Eliminar",
+      icon: <Trash2 size={16} aria-hidden="true" />,
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => onDelete(order),
+    });
+  }
+
+  return items;
 }
 
 export function OrderListContent({
@@ -43,6 +87,7 @@ export function OrderListContent({
   onEdit,
   onStatus,
   onCut,
+  onDelete,
 }: OrderListContentProps) {
   if (loading) {
     return (
@@ -76,67 +121,93 @@ export function OrderListContent({
   }
 
   return (
-    <section className="page__panel orders-list-panel" aria-label="Lista de pedidos">
-      <div className="data-list__head orders-list__row" aria-hidden="true">
-        <span>Pedido</span>
-        <span>Fecha</span>
-        <span>Productos</span>
-        <span>Total</span>
-        <span>Estado</span>
-        <span>Acciones</span>
-      </div>
-      <ul className="data-list">
-        {visible.map((order) => (
-          <li key={order.id} className="data-list__row orders-list__row">
-            <div className="data-row__main" data-label="Pedido">
-              <strong>{order.document_number}</strong>
-              <span className="data-row__hint">Rev. {order.revision}</span>
-            </div>
-            <div className="data-row__main" data-label="Fecha">
-              <span>{formatOrderDate(order.business_date)}</span>
-            </div>
-            <div className="data-row__main orders-list__products" data-label="Productos">
-              <span className="orders-list__products-values">
-                <strong>{order.item_count}</strong>
-                <span>{order.item_count === 1 ? "línea" : "líneas"}</span>
-              </span>
-            </div>
-            <div className="data-row__main orders-list__money" data-label="Total">
-              <strong>{formatOrderMoney(order.total_minor)}</strong>
-              <span className="data-row__hint">Saldo {formatOrderMoney(order.balance_minor)}</span>
-            </div>
-            <div className="data-row__cell" data-label="Estado">
-              <div className="orders-list__badges">
-                <Badge tone={orderStatusTone[order.status]}>{orderStatusLabel[order.status]}</Badge>
-                {order.cut_requested ? <Badge tone="warning">Corte solicitado</Badge> : null}
+    <div className="operational-list-container">
+      <section className="page__panel orders-list-panel" aria-label="Lista de pedidos">
+        <div className="data-list__head orders-list__row" aria-hidden="true">
+          <span>Pedido y cliente</span>
+          <span>Estado</span>
+          <span>Importe</span>
+          <span>Acciones</span>
+        </div>
+        <ul className="data-list">
+          {visible.map((order) => (
+            <li key={order.id} className="data-list__row orders-list__row">
+              <div
+                className="data-row__main operational-list__document"
+                data-label="Pedido y cliente"
+              >
+                <div className="operational-list__document-heading">
+                  <strong>{order.document_number}</strong>
+                  <span className="data-row__hint">Pedido</span>
+                </div>
+                <span className="operational-list__document-customer">
+                  {order.customer_name_snapshot?.trim() || "Sin cliente asignado"}
+                </span>
+                <span className="operational-list__document-meta">
+                  {formatOrderDate(order.business_date)} · {order.item_count}{" "}
+                  {order.item_count === 1 ? "línea" : "líneas"} · Rev. {order.revision}
+                </span>
               </div>
-            </div>
-            <div className="data-row__actions" data-label="Acciones">
-              <Button size="sm" variant="secondary" onClick={() => onSelect(order.id)}>
-                Ver
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => onEdit(order.id)}>
-                <Pencil size={14} aria-hidden="true" /> Editar
-              </Button>
-              {order.status === "pending" ? (
-                <Button size="sm" variant="secondary" onClick={() => onStatus(order, "done")}>
-                  Marcar hecho
-                </Button>
-              ) : order.status === "done" ? (
-                <Button size="sm" variant="secondary" onClick={() => onStatus(order, "delivered")}>
-                  Entregar
-                </Button>
-              ) : null}
-              {order.status === "pending" ? (
-                <Button size="sm" variant="secondary" onClick={() => onCut(order)}>
-                  {order.cut_requested ? "Quitar corte" : "Solicitar corte"}
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+              <div className="data-row__cell orders-list__status" data-label="Estado">
+                <div className="orders-list__badges">
+                  <Badge tone={orderStatusTone[order.status]}>
+                    {orderStatusLabel[order.status]}
+                  </Badge>
+                  {order.cut_requested ? <Badge tone="warning">Corte solicitado</Badge> : null}
+                </div>
+              </div>
+              <div className="data-row__main orders-list__money" data-label="Importe">
+                <span className="operational-list__money-total">
+                  <span>Total</span>
+                  <strong>{formatOrderMoney(order.total_minor)}</strong>
+                </span>
+                <span className="operational-list__money-balance">
+                  <span>Saldo</span>
+                  <strong>{formatOrderMoney(order.balance_minor)}</strong>
+                </span>
+              </div>
+              <div className="data-row__actions" data-label="Acciones">
+                <OperationalListActions
+                  menuLabel={`Más acciones del pedido ${order.document_number}`}
+                  menuItems={orderMenuItems(order, onEdit, onCut, onDelete)}
+                  primary={
+                    <>
+                      <Button
+                        className="operational-list__view"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onSelect(order.id)}
+                      >
+                        <Eye size={14} aria-hidden="true" /> Ver
+                      </Button>
+                      {order.status === "pending" ? (
+                        <Button
+                          className="operational-list__next"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onStatus(order, "done")}
+                        >
+                          Hecho
+                        </Button>
+                      ) : order.status === "done" ? (
+                        <Button
+                          className="operational-list__next"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onStatus(order, "delivered")}
+                        >
+                          Entregar
+                        </Button>
+                      ) : null}
+                    </>
+                  }
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
@@ -206,7 +277,9 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
       toast(
         status === "done"
           ? "Pedido marcado como hecho. Puedes revisar el recordatorio después del plazo configurado."
-          : "Pedido entregado.",
+          : status === "pending"
+            ? "Pedido devuelto a pendiente."
+            : "Pedido entregado.",
         "success",
       );
       return true;
@@ -250,6 +323,29 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
         value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
           ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
           : mutationErrorMessage(value, "No se pudo actualizar el corte."),
+        "warning",
+      );
+      await load();
+    }
+  };
+
+  const handleDelete = async (order: OrderSummary) => {
+    if (
+      !window.confirm(
+        `¿Eliminar el pedido ${order.document_number}? Esta acción solo está disponible si no tiene pagos, recibos ni una cotización de origen.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteOrder(order.id, order.revision);
+      setOrders((current) => current.filter((item) => item.id !== order.id));
+      toast("Pedido eliminado.", "success");
+    } catch (value) {
+      toast(
+        value instanceof OrderMutationError && value.code === "REVISION_CONFLICT"
+          ? "El pedido cambió. Recarga la lista e inténtalo de nuevo."
+          : mutationErrorMessage(value, "No se pudo eliminar el pedido."),
         "warning",
       );
       await load();
@@ -314,6 +410,7 @@ export function OrdersPage({ onNavigate, initialOrderId = null }: OrdersPageProp
           onEdit={setEditingOrder}
           onStatus={requestStatus}
           onCut={(order) => void handleCut(order)}
+          onDelete={(order) => void handleDelete(order)}
         />
       </div>
       <OrderDoneReminderDialog

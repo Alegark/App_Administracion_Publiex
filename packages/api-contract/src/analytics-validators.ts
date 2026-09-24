@@ -19,7 +19,7 @@ export const ANALYTICS_LIMITS = {
   max_sources: 20,
 } as const;
 
-export type AnalyticsEventType = "add_to_cart" | "whatsapp_checkout";
+export type AnalyticsEventType = "product_view" | "add_to_cart" | "whatsapp_checkout";
 
 export interface CreateCatalogAnalyticsEventRequest {
   readonly event_id: string;
@@ -60,25 +60,30 @@ export interface WebsiteAnalyticsTrafficDailyPoint {
 
 export interface WebsiteAnalyticsDailyPoint {
   readonly date: string;
+  readonly product_view?: number;
   readonly add_to_cart: number;
   readonly whatsapp_checkout: number;
+  /** USD minor units from whatsapp_checkout events only; an intent estimate. */
   readonly amount_usd_minor: number;
 }
 
 export interface WebsiteAnalyticsTopProduct {
   readonly product_slug: string;
   readonly product_name: string;
+  readonly product_views?: number;
   readonly add_to_cart: number;
   readonly units_added: number;
 }
 
 export interface WebsiteAnalyticsSource {
   readonly source: string;
+  readonly product_view?: number;
   readonly add_to_cart: number;
   readonly whatsapp_checkout: number;
 }
 
 export interface WebsiteAnalyticsCommerce {
+  readonly product_view_events?: number;
   readonly add_to_cart_events: number;
   readonly units_added: number;
   readonly whatsapp_intents: number;
@@ -145,6 +150,13 @@ const addToCartKeys = [
   "quantity",
   "amount_usd_minor",
 ] as const;
+const productViewKeys = [
+  "event_id",
+  "event_type",
+  "product_slug",
+  "source",
+  "amount_usd_minor",
+] as const;
 const whatsappKeys = [
   "event_id",
   "event_type",
@@ -170,6 +182,13 @@ export function isCreateCatalogAnalyticsEventRequest(
       nullableString(candidate.variant_name, ANALYTICS_LIMITS.variant_name) &&
       nonNegativeInteger(candidate.quantity, ANALYTICS_LIMITS.max_quantity) &&
       candidate.quantity > 0
+    );
+  }
+  if (candidate.event_type === "product_view") {
+    return (
+      hasOnlyKeys(candidate, productViewKeys) &&
+      stringValue(candidate.product_slug, ANALYTICS_LIMITS.product_slug) &&
+      nullableString(candidate.source, ANALYTICS_LIMITS.source)
     );
   }
   if (candidate.event_type === "whatsapp_checkout") {
@@ -239,8 +258,15 @@ function isDailyPoint(value: unknown): value is WebsiteAnalyticsDailyPoint {
   const candidate = record(value);
   return Boolean(
     candidate &&
-    hasOnlyKeys(candidate, ["date", "add_to_cart", "whatsapp_checkout", "amount_usd_minor"]) &&
+    hasOnlyKeys(candidate, [
+      "date",
+      "product_view",
+      "add_to_cart",
+      "whatsapp_checkout",
+      "amount_usd_minor",
+    ]) &&
     /^\d{4}-\d{2}-\d{2}$/.test(String(candidate.date)) &&
+    (candidate.product_view === undefined || nonNegativeInteger(candidate.product_view)) &&
     nonNegativeInteger(candidate.add_to_cart) &&
     nonNegativeInteger(candidate.whatsapp_checkout) &&
     nonNegativeInteger(candidate.amount_usd_minor, ANALYTICS_LIMITS.max_amount_usd_minor),
@@ -251,9 +277,16 @@ function isTopProduct(value: unknown): value is WebsiteAnalyticsTopProduct {
   const candidate = record(value);
   return Boolean(
     candidate &&
-    hasOnlyKeys(candidate, ["product_slug", "product_name", "add_to_cart", "units_added"]) &&
+    hasOnlyKeys(candidate, [
+      "product_slug",
+      "product_name",
+      "product_views",
+      "add_to_cart",
+      "units_added",
+    ]) &&
     stringValue(candidate.product_slug, ANALYTICS_LIMITS.product_slug) &&
     stringValue(candidate.product_name, 300) &&
+    (candidate.product_views === undefined || nonNegativeInteger(candidate.product_views)) &&
     nonNegativeInteger(candidate.add_to_cart) &&
     nonNegativeInteger(candidate.units_added),
   );
@@ -263,8 +296,9 @@ function isSource(value: unknown): value is WebsiteAnalyticsSource {
   const candidate = record(value);
   return Boolean(
     candidate &&
-    hasOnlyKeys(candidate, ["source", "add_to_cart", "whatsapp_checkout"]) &&
+    hasOnlyKeys(candidate, ["source", "product_view", "add_to_cart", "whatsapp_checkout"]) &&
     stringValue(candidate.source, ANALYTICS_LIMITS.source) &&
+    (candidate.product_view === undefined || nonNegativeInteger(candidate.product_view)) &&
     nonNegativeInteger(candidate.add_to_cart) &&
     nonNegativeInteger(candidate.whatsapp_checkout),
   );
@@ -275,6 +309,7 @@ function isCommerce(value: unknown): value is WebsiteAnalyticsCommerce {
   return Boolean(
     candidate &&
     hasOnlyKeys(candidate, [
+      "product_view_events",
       "add_to_cart_events",
       "units_added",
       "whatsapp_intents",
@@ -283,6 +318,8 @@ function isCommerce(value: unknown): value is WebsiteAnalyticsCommerce {
       "top_products",
       "sources",
     ]) &&
+    (candidate.product_view_events === undefined ||
+      nonNegativeInteger(candidate.product_view_events)) &&
     nonNegativeInteger(candidate.add_to_cart_events) &&
     nonNegativeInteger(candidate.units_added) &&
     nonNegativeInteger(candidate.whatsapp_intents) &&

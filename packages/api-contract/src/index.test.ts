@@ -60,6 +60,7 @@ import {
   quoteActionEndpoint,
   isCreateQuoteRequest,
   isPatchQuoteRequest,
+  isRenumberQuoteRequest,
   isQuoteListResponse,
   isQuoteResponse,
   ORDERS_ENDPOINT,
@@ -304,6 +305,15 @@ describe("API contract", () => {
       customer_id: "customer-1",
       q: "#0001",
     });
+    expect(
+      parseQuoteListQuery(
+        new URLSearchParams("created_from=2026-09-01T12%3A34%3A56.000Z&q=%230001"),
+      ),
+    ).toEqual({ created_from: "2026-09-01T12:34:56.000Z", q: "#0001" });
+    expect(
+      parseOrderListQuery(new URLSearchParams("created_from=2026-09-01T00%3A00%3A00.000Z")),
+    ).toBeUndefined();
+    expect(parseQuoteListQuery(new URLSearchParams("created_from=not-a-date"))).toBeUndefined();
     expect(parseOrderListQuery(new URLSearchParams(`q=${"x".repeat(101)}`))).toBeUndefined();
     expect(parseQuoteListQuery(new URLSearchParams("q=ana&q=jorge"))).toBeUndefined();
   });
@@ -477,6 +487,15 @@ describe("API contract", () => {
     expect(QUOTES_ENDPOINT).toBe("/api/v1/quotes");
     expect(quoteEndpoint("quote / 1")).toBe("/api/v1/quotes/quote%20%2F%201");
     expect(quoteActionEndpoint("quote-1", "close")).toBe("/api/v1/quotes/quote-1/close");
+    expect(quoteActionEndpoint("quote-1", "renumber")).toBe("/api/v1/quotes/quote-1/renumber");
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "Corrección del consecutivo" })).toBe(
+      true,
+    );
+    expect(isRenumberQuoteRequest({ new_number: 0, reason: "Corrección" })).toBe(false);
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "   " })).toBe(false);
+    expect(isRenumberQuoteRequest({ new_number: 151, reason: "Corrección", extra: true })).toBe(
+      false,
+    );
     expect(isCreateQuoteRequest({ ...create, business_date: "2026-02-30" })).toBe(false);
     expect(isCreateQuoteRequest({ ...create, general_discount_minor: -1 })).toBe(false);
     expect(isCreateQuoteRequest({ ...create, tax_rate_basis_points: 10_001 })).toBe(false);
@@ -494,9 +513,25 @@ describe("API contract", () => {
       isCreateQuoteRequest({
         ...create,
         customer_id: null,
-        customer_name_snapshot: "Cliente",
+        customer_name_snapshot: null,
         contact_email_snapshot: null,
         contact_phone_snapshot: null,
+      }),
+    ).toBe(true);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: null,
+        contact_phone_snapshot: "+584121234567",
+      }),
+    ).toBe(false);
+    expect(
+      isCreateQuoteRequest({
+        ...create,
+        customer_id: null,
+        customer_name_snapshot: "Contacto temporal",
+        contact_email_snapshot: "correo-invalido",
       }),
     ).toBe(false);
     expect(
@@ -1435,6 +1470,12 @@ describe("API contract", () => {
     expect(
       isOrderListResponse({
         orders: [{ ...summary, customer_name_snapshot: "PII" }],
+        request_id: "r",
+      }),
+    ).toBe(true);
+    expect(
+      isOrderListResponse({
+        orders: [{ ...summary, customer_name_snapshot: " " }],
         request_id: "r",
       }),
     ).toBe(false);

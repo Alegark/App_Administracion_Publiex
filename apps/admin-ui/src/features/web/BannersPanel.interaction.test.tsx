@@ -39,7 +39,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPanel(onDelete: () => void, onRemoveMedia: () => void) {
+function renderPanel(onDelete: () => void) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -54,7 +54,6 @@ function renderPanel(onDelete: () => void, onRemoveMedia: () => void) {
         onReorder={noop}
         onUpload={noop}
         onReplace={noop}
-        onRemoveMedia={onRemoveMedia}
       />,
     );
   });
@@ -62,33 +61,17 @@ function renderPanel(onDelete: () => void, onRemoveMedia: () => void) {
 }
 
 describe("BannersPanel confirmations", () => {
-  it("usa el diálogo propio para retirar media y eliminar un banner", () => {
+  it("solo confirma la eliminación del banner y no ofrece retirar media por separado", () => {
     const onDelete = vi.fn();
-    const onRemoveMedia = vi.fn();
     const nativeConfirm = vi.fn();
     vi.stubGlobal("confirm", nativeConfirm);
-    const { container, root } = renderPanel(onDelete, onRemoveMedia);
+    const { container, root } = renderPanel(onDelete);
 
     const removeMediaButton = [...container.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Quitar",
     ) as HTMLButtonElement | undefined;
-    expect(removeMediaButton).toBeDefined();
-
-    act(() => removeMediaButton?.click());
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("Hero principal");
+    expect(removeMediaButton).toBeUndefined();
     expect(nativeConfirm).not.toHaveBeenCalled();
-    const cancelButton = [...container.querySelectorAll('[role="dialog"] button')].find(
-      (button) => button.textContent?.trim() === "Cancelar",
-    ) as HTMLButtonElement | undefined;
-    act(() => cancelButton?.click());
-    expect(onRemoveMedia).not.toHaveBeenCalled();
-
-    act(() => removeMediaButton?.click());
-    const removeMediaConfirm = [...container.querySelectorAll('[role="dialog"] button')].find(
-      (button) => button.textContent?.trim() === "Retirar imagen",
-    ) as HTMLButtonElement | undefined;
-    act(() => removeMediaConfirm?.click());
-    expect(onRemoveMedia).toHaveBeenCalledWith("banner-1", "media-1", 2);
 
     act(() =>
       [...container.querySelectorAll("button")]

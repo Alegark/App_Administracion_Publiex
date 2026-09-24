@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Badge, Button, EmptyState, Tabs, useToast } from "@publiex/ui";
-import { Eye, FileText, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Badge, Button, EmptyState, SearchInput, Tabs, useToast } from "@publiex/ui";
+import type { MenuItem } from "@publiex/ui";
+import { ArrowRightLeft, Eye, FileText, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import type { QuoteSummary } from "@publiex/api-contract";
 
-import { listQuotes } from "./quotes-api";
+import { closeQuote, listQuotes, QuoteMutationError } from "./quotes-api";
+import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
+import { mutationErrorMessage } from "../../app/mutation-guard";
+import { businessDateIso } from "../../app/business-date";
 import { QuoteDetailPage } from "./QuoteDetailPage";
 import { QuoteEditorPage } from "./QuoteEditorPage";
+import { OperationalListActions } from "../../components/OperationalListActions";
 import { filterQuoteSummaries, isQuoteStale, type QuoteFilter } from "./quote-state";
 import { formatMinor } from "./quote-state";
+import { quoteCreatedFrom } from "./quote-list-window";
 import "./quotes.css";
 
 interface QuotesPageProps {
@@ -18,6 +24,7 @@ interface QuotesPageProps {
 
 const FILTERS = [
   { id: "open", label: "Abiertas" },
+  { id: "web_pending", label: "Web pendientes" },
   { id: "converted", label: "Convertidas" },
   { id: "closed", label: "Cerradas" },
   { id: "all", label: "Todas" },
@@ -37,6 +44,10 @@ function statusTone(status: QuoteSummary["status"]): "warning" | "success" | "ne
   return status === "open" ? "warning" : status === "converted" ? "success" : "neutral";
 }
 
+function sourceLabel(source: QuoteSummary["source"]): string {
+  return source === "web" ? "Web" : "Administrativo";
+}
+
 export interface QuoteListContentProps {
   readonly quotes: readonly QuoteSummary[];
   readonly filter: QuoteFilter;
@@ -46,6 +57,42 @@ export interface QuoteListContentProps {
   readonly onCreate: () => void;
   readonly onSelect: (id: string) => void;
   readonly onEdit: (id: string) => void;
+  readonly onConvert?: (quote: QuoteSummary) => void;
+  readonly onClose?: (quote: QuoteSummary) => void;
+  readonly mutatingId?: string | null;
+}
+
+function quoteMenuItems(
+  quote: QuoteSummary,
+  onSelect: (id: string) => void,
+  onEdit: (id: string) => void,
+  onClose?: (quote: QuoteSummary) => void,
+): MenuItem[] {
+  const items: MenuItem[] = [];
+  if (quote.status === "open") {
+    items.push(
+      {
+        label: "Ver",
+        icon: <Eye size={16} aria-hidden="true" />,
+        onSelect: () => onSelect(quote.id),
+      },
+      {
+        label: "Editar",
+        icon: <Pencil size={16} aria-hidden="true" />,
+        onSelect: () => onEdit(quote.id),
+      },
+    );
+    if (onClose) {
+      items.push({
+        label: "Cerrar",
+        icon: <X size={16} aria-hidden="true" />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => onClose(quote),
+      });
+    }
+  }
+  return items;
 }
 
 export function QuoteListContent({
@@ -57,6 +104,9 @@ export function QuoteListContent({
   onCreate,
   onSelect,
   onEdit,
+  onConvert,
+  onClose,
+  mutatingId = null,
 }: QuoteListContentProps) {
   const visible = filterQuoteSummaries(quotes, filter);
   if (loading) {
@@ -92,67 +142,115 @@ export function QuoteListContent({
     );
   }
   return (
-    <section className="page__panel quotes-list-panel" aria-label="Lista de cotizaciones">
-      <div className="data-list__head quotes-list__row" aria-hidden="true">
-        <span>Documento</span>
-        <span>Fecha</span>
-        <span>Productos</span>
-        <span>Total</span>
-        <span>Estado</span>
-        <span>Acciones</span>
-      </div>
-      <ul className="data-list">
-        {visible.map((quote) => (
-          <li key={quote.id} className="data-list__row quotes-list__row">
-            <div className="data-row__main">
-              <strong>{quote.document_number}</strong>
-              <span className="data-row__hint">Rev. {quote.revision}</span>
-            </div>
-            <div className="data-row__cell">{quote.business_date}</div>
-            <div className="data-row__cell">{quote.item_count}</div>
-            <div className="data-row__cell quotes-list__money">
-              {formatMinor(quote.total_minor)}
-            </div>
-            <div className="data-row__cell">
-              <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
-            </div>
-            <div className="data-row__actions">
-              <Button size="sm" variant="secondary" onClick={() => onSelect(quote.id)}>
-                <Eye size={14} aria-hidden="true" /> Ver
-              </Button>
-              {quote.status === "open" ? (
-                <Button size="sm" variant="secondary" onClick={() => onEdit(quote.id)}>
-                  <Pencil size={14} aria-hidden="true" /> Editar
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="operational-list-container">
+      <section className="page__panel quotes-list-panel" aria-label="Lista de cotizaciones">
+        <div className="data-list__head quotes-list__row" aria-hidden="true">
+          <span>Documento y cliente</span>
+          <span>Estado</span>
+          <span>Importe</span>
+          <span>Acciones</span>
+        </div>
+        <ul className="data-list">
+          {visible.map((quote) => (
+            <li key={quote.id} className="data-list__row quotes-list__row">
+              <div
+                className="data-row__main operational-list__document"
+                data-label="Documento y cliente"
+              >
+                <div className="operational-list__document-heading">
+                  <strong>{quote.document_number}</strong>
+                  <span className="data-row__hint">Cotización</span>
+                </div>
+                <span className="operational-list__document-customer">
+                  {quote.customer_name_snapshot?.trim() || "Sin cliente asignado"}
+                </span>
+                <span className="operational-list__document-meta">
+                  {quote.business_date} · {quote.item_count}{" "}
+                  {quote.item_count === 1 ? "línea" : "líneas"} · Rev. {quote.revision} · Origen:{" "}
+                  {sourceLabel(quote.source)}
+                </span>
+              </div>
+              <div className="data-row__cell quotes-list__status" data-label="Estado">
+                <div className="quotes-list__badges">
+                  <Badge tone={statusTone(quote.status)}>{statusLabel(quote.status)}</Badge>
+                </div>
+              </div>
+              <div className="data-row__main quotes-list__money" data-label="Importe">
+                <span className="operational-list__money-total">
+                  <span>Total</span>
+                  <strong>{formatMinor(quote.total_minor)}</strong>
+                </span>
+              </div>
+              <div className="data-row__actions" data-label="Acciones">
+                <OperationalListActions
+                  menuLabel={`Más acciones de la cotización ${quote.document_number}`}
+                  menuItems={quoteMenuItems(quote, onSelect, onEdit, onClose)}
+                  primary={
+                    <>
+                      {quote.status !== "open" ? (
+                        <Button
+                          className="operational-list__view"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onSelect(quote.id)}
+                        >
+                          <Eye size={14} aria-hidden="true" /> Ver
+                        </Button>
+                      ) : null}
+                      {quote.status === "open" && onConvert ? (
+                        <Button
+                          className="operational-list__next"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onConvert(quote)}
+                          disabled={mutatingId === quote.id}
+                        >
+                          <ArrowRightLeft size={14} aria-hidden="true" />
+                          {mutatingId === quote.id ? "Pasando…" : "Pasar a pedido"}
+                        </Button>
+                      ) : null}
+                    </>
+                  }
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
 export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProps) {
   const { toast } = useToast();
   const [filter, setFilter] = useState<QuoteFilter>("open");
+  const [search, setSearch] = useState("");
+  const [showOlder, setShowOlder] = useState(false);
+  const [recentCreatedFrom] = useState(() => quoteCreatedFrom());
   const [quotes, setQuotes] = useState<QuoteSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mutatingQuoteId, setMutatingQuoteId] = useState<string | null>(null);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
     setLoading(true);
     setError(null);
     try {
-      setQuotes(await listQuotes());
+      const result = await listQuotes({
+        q: search.trim() || undefined,
+        createdFrom: showOlder ? undefined : recentCreatedFrom,
+      });
+      if (requestId === loadSequence.current) setQuotes(result);
     } catch {
-      setError("No se pudieron cargar las cotizaciones.");
+      if (requestId === loadSequence.current) setError("No se pudieron cargar las cotizaciones.");
     } finally {
-      setLoading(false);
+      if (requestId === loadSequence.current) setLoading(false);
     }
-  }, []);
+  }, [recentCreatedFrom, search, showOlder]);
 
   useEffect(() => {
     void load();
@@ -162,8 +260,51 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
     if (initialQuoteId) setSelectedId(initialQuoteId);
   }, [initialQuoteId]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const handleConvert = async (quote: QuoteSummary) => {
+    if (mutatingQuoteId) return;
+    setMutatingQuoteId(quote.id);
+    try {
+      await convertQuoteToOrder(quote.id);
+      toast("Cotización convertida en pedido.", "success");
+      await load();
+    } catch (value) {
+      toast(
+        (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
+          value.code === "REVISION_CONFLICT"
+          ? "La cotización ya cambió o fue convertida. Actualiza la vista."
+          : mutationErrorMessage(value, "No se pudo convertir la cotización."),
+        "warning",
+      );
+    } finally {
+      setMutatingQuoteId(null);
+    }
+  };
+
+  const handleClose = async (quote: QuoteSummary) => {
+    if (mutatingQuoteId) return;
+    if (!window.confirm(`¿Cerrar la cotización ${quote.document_number}?`)) return;
+    setMutatingQuoteId(quote.id);
+    try {
+      await closeQuote(quote.id, quote.revision, { reason: null });
+      toast("Cotización cerrada.", "success");
+      await load();
+    } catch (value) {
+      toast(
+        (value instanceof QuoteMutationError || value instanceof OrderMutationError) &&
+          value.code === "REVISION_CONFLICT"
+          ? "La cotización cambió. Actualiza la vista e inténtalo de nuevo."
+          : mutationErrorMessage(value, "No se pudo cerrar la cotización."),
+        "warning",
+      );
+      await load();
+    } finally {
+      setMutatingQuoteId(null);
+    }
+  };
+
+  const today = businessDateIso();
   const staleCount = quotes.filter((quote) => isQuoteStale(quote, today)).length;
+  const openCount = quotes.filter((quote) => quote.status === "open").length;
 
   if (editingId) {
     return (
@@ -177,6 +318,7 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
           void load();
           toast("Cotización actualizada.", "success");
         }}
+        onChanged={() => void load()}
       />
     );
   }
@@ -197,7 +339,9 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
       <header className="page__header">
         <div className="page__heading">
           <h1>Cotizaciones</h1>
-          <p>{quotes.filter((quote) => quote.status === "open").length} abiertas</p>
+          <p>
+            {openCount} abiertas · {showOlder ? "todas las fechas" : "últimos 30 días"}
+          </p>
         </div>
         <div className="page__actions">
           <Button variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -228,6 +372,33 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
         aria-label="Filtrar cotizaciones"
       />
 
+      <div className="quotes-filter-toolbar">
+        <div className="quotes-search" role="search">
+          <SearchInput
+            placeholder="Buscar por número, cliente, teléfono o correo"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch("")}
+            maxLength={100}
+            aria-label="Buscar cotizaciones"
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          aria-pressed={showOlder}
+          onClick={() => setShowOlder((current) => !current)}
+        >
+          {showOlder ? "Mostrar últimos 30 días" : "Mostrar anteriores"}
+        </Button>
+      </div>
+      <p className="quotes-scope-note" role="status" aria-live="polite">
+        {showOlder
+          ? "Mostrando cotizaciones de cualquier fecha."
+          : "Mostrando cotizaciones creadas en los últimos 30 días. Las anteriores siguen disponibles."}
+      </p>
+
       <QuoteListContent
         quotes={quotes}
         filter={filter}
@@ -237,6 +408,9 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
         onCreate={() => onNavigate("Nueva cotizacion")}
         onSelect={setSelectedId}
         onEdit={setEditingId}
+        onConvert={(quote) => void handleConvert(quote)}
+        onClose={(quote) => void handleClose(quote)}
+        mutatingId={mutatingQuoteId}
       />
     </div>
   );

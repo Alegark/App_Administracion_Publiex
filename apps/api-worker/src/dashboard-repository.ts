@@ -66,6 +66,13 @@ function rowText(row: SqlRow, field: string, required = true): string {
   return text;
 }
 
+function rowOptionalText(row: SqlRow, field: string): string | null {
+  const value = row[field];
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
 function rowNullableNumber(row: SqlRow, field: string): number | null {
   if (row[field] === null || row[field] === undefined) return null;
   return rowNumber(row, field);
@@ -168,7 +175,7 @@ function mapPendingOrders(rows: readonly SqlRow[]): DashboardPendingOrder[] {
     if (itemCount < 1) throw new TursoUnavailableError();
     return {
       document_number: rowText(row, "document_number"),
-      customer_name: rowText(row, "customer_name"),
+      customer_name: rowOptionalText(row, "customer_name"),
       item_count: itemCount,
       total_minor: total,
       paid_minor: paid,

@@ -51,9 +51,11 @@ export type DocumentSequence = {
   readonly padding: number;
   readonly revision: number;
   readonly updated_at: string;
+  /** True once at least one number has been issued or historically reserved. */
+  readonly has_issued_documents?: boolean;
 };
 
-export type DocumentSequenceInput = Omit<DocumentSequence, "updated_at">;
+export type DocumentSequenceInput = Omit<DocumentSequence, "updated_at" | "has_issued_documents">;
 
 export type DocumentSettings = {
   readonly tax_enabled: boolean;
@@ -212,7 +214,8 @@ const documentKeys = [
 
 const documentResponseKeys = [...documentKeys, "request_id"] as const;
 const sequenceKeys = ["document_type", "prefix", "next_value", "padding", "revision"] as const;
-const sequenceResponseKeys = [...sequenceKeys, "updated_at"] as const;
+const sequenceResponseKeys = [...sequenceKeys, "updated_at", "has_issued_documents"] as const;
+const legacySequenceResponseKeys = [...sequenceKeys, "updated_at"] as const;
 const documentTypes: readonly DocumentType[] = ["quote", "order", "receipt"];
 
 function isDocumentType(value: unknown): value is DocumentType {
@@ -222,8 +225,17 @@ function isDocumentType(value: unknown): value is DocumentType {
 function isSequence(value: unknown, withUpdatedAt: boolean): value is DocumentSequenceInput {
   const candidate = record(value);
   if (!candidate) return false;
-  const keys = withUpdatedAt ? sequenceResponseKeys : sequenceKeys;
-  if (!hasOnlyKeys(candidate, keys)) return false;
+  if (
+    !hasOnlyKeys(
+      candidate,
+      withUpdatedAt
+        ? candidate.has_issued_documents === undefined
+          ? legacySequenceResponseKeys
+          : sequenceResponseKeys
+        : sequenceKeys,
+    )
+  )
+    return false;
 
   return (
     isDocumentType(candidate.document_type) &&
@@ -236,7 +248,9 @@ function isSequence(value: unknown, withUpdatedAt: boolean): value is DocumentSe
     candidate.padding >= 1 &&
     candidate.padding <= 12 &&
     isRevision(candidate.revision) &&
-    (!withUpdatedAt || isString(candidate.updated_at, 64))
+    (!withUpdatedAt || isString(candidate.updated_at, 64)) &&
+    (candidate.has_issued_documents === undefined ||
+      typeof candidate.has_issued_documents === "boolean")
   );
 }
 

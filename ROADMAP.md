@@ -1,6 +1,6 @@
 # ROADMAP — Publiex Administrativo V1 online
 
-> Última revisión: 2026-09-09, después de configurar Auth0 Free en staging, aplicar `0033_auth_sessions.sql`, desplegar el BFF Auth0, verificar login/logout, personalizar Universal Login y probar el rollback remoto; los casos negativos restantes y el cierre Git del corte siguen pendientes. La revisión anterior cubrió WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
+> Última revisión: 2026-09-15, después de verificar localmente UI-LISTS (listados operativos), WEB-A3 (analítica comercial), WEB-A4 (adaptador técnico de tráfico y gráfico), su smoke remoto en staging, WEB-A2a, F4-A1b, F4-A2a, F4-A2c (media de banners), F4-A2d (compensación ante fallo controlado), F4-A2e (reemplazo y retirada coordinados de media), F5-B2f-PDF, F5-B2g-PDF, F5-B2f-online local y su gate remoto de artefactos PDF, F5-B2h (referencias visuales de presupuesto), F5-B2i (compartir manual de documentos por WhatsApp), F5-G1 (trazabilidad comercial local), F5-G2 (gate responsive comercial local), MKT-A3, MKT-A5, MKT-A6, MKT-A4d (smoke Gmail staging), PUB-A1, PUB-A2, PUB-A3, PUB-A4, CUS-A1, CUS-A2, CUS-A3, F6-A1 (acciones rápidas), F6-A2 (persistencia local de alta rápida), F6-A3 (Dashboard con fixture amplio y controles independientes), F6-B2 (consistencia local de Informes con fixture amplio), ORD-R1 (confirmación previa a Hecho), el manifest reproducible de migración, F8-A1, F8-A2, F8-A3, F8-A4, F8-A5, F8-A6, F8-A7, la auditoría local F8-A9 y el parche F8-A9b de fflate, la alineación focal de la ficha comercial, el corte local de tarjetas, secuencias y PDF de informes, COT-A1 (identificación comercial en cotización y pedido), COT-A2 (captura local de cotizaciones desde el carrito público con gate móvil aprobado), COT-A3/A4 y NUM-A1 en verificación local y staging, RET-A1 en verificación local y staging, y de ejecutar el preflight y smoke remoto F4-A2 con selector multipart real, fallback, modal propio, compensación/idempotencia Turso y reconciliación programada por scope
 > (persistencia de segmentos y snapshots), MKT-A4a/MKT-A4b/MKT-A4c (contrato,
 > política, outbox, consentimiento y preparación local de correo),
 > Shell-A3 (conectividad), observabilidad allowlisted, MKT-A2 de audiencia de
@@ -64,7 +64,7 @@
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
-  migraciones `0001`–`0029` y solo contiene fixtures ficticios/sintéticos de smoke;
+  migraciones `0001`–`0043` y solo contiene fixtures ficticios/sintéticos de smoke;
   `0027` se aplicó en el gate remoto F5-B2f-online y `0028` en el smoke Gmail
   controlado. El fixture de cotización se
   retiró por identificador exacto. No contiene datos reales. El Worker de staging,
@@ -106,14 +106,67 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Decisión: `docs/decisions/0011-separated-public-admin-deployments.md`.
   Verificación documental: `docs/verification/2026-08-30-deployment-separation-docs.md`.
 
-- **Corte vigente:** cerrar el gate de Auth0 Free en staging para el BFF ya
-  implementado. El tenant, la aplicación, la cuenta propietaria, los secretos
-  separados, `0033_auth_sessions.sql`, el despliegue y el branding básico ya
-  están configurados; el login correcto y el logout se verificaron el
-  2026-09-09. Las pruebas locales de nonce, expiración, inactividad, revocación,
-  caída de Turso y rollback ya pasan; quedan sus comprobaciones remotas y la
-  evidencia antes de marcar el gate como completo. No se acepta una credencial
-  predeterminada en el repositorio; Access permanece como rollback temporal.
+- **Corte vigente:** RET-A2 — visibilidad reciente y retención total de cotizaciones
+  cerradas. RET-A1 queda como contrato histórico integrado y validado; RET-A2
+  fija la semántica vigente de plazo total y aviso previo.
+  NUM-A1 permanece integrado y verificado en staging con la salvedad
+  documentada de viewport móvil; esa evidencia no bloquea este corte de
+  retención y no se reabre su alcance.
+
+- **Checkpoint local GC-A1 + GC-A2 mínimo + GC-A3 (2026-09-15):** contrato
+  allowlisted, permiso `customers.contacts.manage`, migración aditiva
+  `0044_google_contacts`, OAuth state/callback server-side, cifrado AES-GCM,
+  proveedor People API con fetch inyectable, conexión owner-only, réplica,
+  propuestas y confirmación transaccional están implementados en la rama
+  `codex/gc-contacts-sync`. Clientes incorpora una bandeja mínima con preview,
+  categorías, edición, resolución de conflictos, selección explícita de
+  WhatsApp y confirmación idempotente. GC-A3 agrega el coordinador al cron
+  existente, guarda durable de elegibilidad/lease y logs allowlisted; además,
+  conserva tombstones fuera del filtro de grupo, vínculos ante cambio de
+  `resourceName`, identidad de empresa en `legal_name` y campos no aplicables
+  etiquetados en `link_customer`. La frontera Auth0 permanece fail-closed
+  porque el flujo vigente no expone permisos internos. `pnpm check` pasó sobre
+  el diff final (84 contratos, 10 dominio, 24 UI, 407 pruebas de admin-ui,
+  402 del Worker, inventarios, builds, Wrangler dry-run y bundle scan). La
+  revisión visual local en 1280×720 y 393×852 confirmó ausencia de overflow y
+  errores de consola; en móvil las categorías se desplazan sin solaparse. No se
+  crearon proyectos OAuth, secretos, datos reales, migraciones remotas,
+  despliegues ni cambios en staging/producción. Evidencia:
+  `docs/verification/2026-09-15-gc-a1-a2-local-checkpoint.md`.
+
+- **Corte local worker-security-hardening (2026-09-24):** Access JWT fail-closed
+  por `kid`, PKCE S256 en Google Contacts (verifier en cookie HttpOnly),
+  recalculo/tope de `amount_usd_minor` en analytics público, upload multipart
+  con tope de stream/413/411, e `idempotency_key` obligatorio en pagos. Sin
+  migraciones, bindings, secretos ni despliegue. Rate limit distribuido del
+  intake analytics y mutaciones admin quedan como TODO/DECISION. Evidencia:
+  `docs/verification/2026-09-24-worker-security-hardening.md`.
+
+- **Corte local commercial-flow-corrections (2026-09-24):** advertencia al
+  entregar con saldo, precarga de tasa desde `GET /api/v1/web/rate`, preview de
+  totales con `quantity_discounts` vía `@publiex/domain`, encadenado de
+  `supersedes_receipt_id` y pie fijo del modal de pago. Sin migraciones,
+  bindings, secretos ni despliegue. `pnpm check` pasó (84 + 10 + 24 + 417 + 408
+  pruebas, más 8 del inventariado). Evidencia:
+  `docs/verification/2026-09-24-commercial-flow-corrections.md`.
+
+- **Corte local customers-contacts-marketing (2026-09-24):** dedup Google
+  Contacts evalúa email con teléfono no coincidente y conflictos cruzados;
+  outbox separa `error_count`/`retry_count`, alinea elegibles con
+  `next_attempt_at` y deja `terminal_outcome` nulo en reintentos; header de
+  Clientes sin contadores locales engañosos; Auth0 fail-closed en rutas GC;
+  helpers JSON compartidos. Sin migraciones, bindings, secretos ni despliegue.
+  `pnpm check` pasó (84 + 10 + 24 + 422 + 412 pruebas, más 8 del inventariado).
+  Evidencia: `docs/verification/2026-09-24-customers-contacts-marketing.md`.
+
+- **Corte local products-reports-bundle (2026-09-24):** `variant_count` solo
+  activas; soft-delete de media elimina `product_media` en la misma
+  transacción; fecha de negocio `America/Caracas`; exportadores PDF/XLSX e
+  `/catalog` por import dinámico/lazy; filtro de categoría en informe de
+  productos queda como TODO/DECISION (sin `category_id_snapshot`). Sin
+  migraciones, bindings, secretos ni despliegue. `pnpm check` pasó
+  (84 + 10 + 24 + 428 + 413 pruebas, más 8 del inventariado). Evidencia:
+  `docs/verification/2026-09-24-products-reports-bundle.md`.
 
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
@@ -155,6 +208,207 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `EROFS` preexistente del log local; no hizo escrituras remotas. Las pruebas
   nuevas de F5-G2 y F8-A2 usan únicamente fixtures, SQLite efímera y fallos
   inyectados; no tocan servicios externos.
+- [x] Corte local de UI y exportación de informes verificado el 2026-09-09:
+  los switches `Activo`/`Web` se distribuyen en fila y se apilan solo en el
+  breakpoint estrecho; las tres secuencias tienen campos y etiquetas alineados;
+  `Exportar PDF` genera un PDF A4 paginado desde un Blob temporal, sin impresión
+  del navegador, llamadas de red ni persistencia. El pipeline completo pasó con
+  810 tests y la revisión visual se hizo en 1280 px y 687 px. Staging y
+  producción no se modificaron. Evidencia:
+  `docs/verification/2026-09-09-ui-polish-local.md`.
+- [x] Corte local de feedback integral del administrativo verificado el
+  2026-09-09: sugerencias para clientes/productos y palabras clave, selector de
+  variantes, imágenes pendientes al crear productos, alineación responsive de
+  filtros/tabs, tasa y publicación informativas, destinos de banners,
+  analíticas de vistas/agregados/WhatsApp, filtros de métodos de pago, altas de
+  métodos con códigos internos seguros y PDF paginado. `pnpm check` pasó con
+  816 tests; la revisión visual local se realizó en 687×552 px. La migración
+  `0034_analytics_product_views.sql` permanece solo local; no se modificaron
+  staging, producción ni servicios remotos. Evidencia:
+  `docs/verification/2026-09-09-admin-feedback-local.md`.
+- [x] Corte local de pedidos y cotizaciones verificado el 2026-09-10: el
+  selector de productos permanece cerrado hasta la búsqueda y elimina IDs
+  internos, las líneas se recomponen sin overflow, las listas muestran el
+  cliente con fallback explícito, cotizaciones abiertas permiten convertir o
+  cerrar, y los pedidos permiten revertir estado o eliminarse con precondición,
+  idempotencia, auditoría y bloqueo de historial financiero. `pnpm check` pasó
+  con 821 pruebas y 8 comprobaciones de inventario. No se desplegaron cambios
+  ni se modificaron staging, producción, secretos o datos remotos. Evidencia:
+  `docs/verification/2026-09-10-orders-quotes-local.md`.
+- [x] COT-A1 — implementación local verificada el 2026-09-11: cotizaciones y
+  pedidos aceptan cliente existente sin contacto, creación de cliente en
+  contexto, contacto temporal y ausencia total de cliente/contacto. La
+  migración `0035_nullable_commercial_identity.sql` reconstruye quotes, orders
+  y receipts conservando snapshots, líneas, eventos, índices y claves;
+  conversión, recibos, pagos, dashboard, listados, vistas previas y PDF
+  conservan `null` y muestran `Sin cliente asignado`. `pnpm check` y los tests
+  focales pasan. El gate local `vercel:agent-browser-verify` se completó con
+  Chrome propio en 1280×720 y 393×852: cuatro opciones, alta/cancelación del
+  modal, validación de email, recarga, cierre y conversión con fixtures
+  sintéticos locales; overlay ausente, errores de página vacíos y sin overflow
+  horizontal. No se accedió a staging/producción ni se usó un mock remoto.
+  Evidencia:
+  `docs/verification/2026-09-11-cot-a1-identificacion-comercial.md`.
+- [x] **COT-A2 — captura de cotización desde el carrito público cerrada en
+  staging el 2026-09-13:** la implementación local y la revisión móvil en
+  `393×852` quedaron integradas en `admin=cad78e6` y `public=89838d6`. Turso
+  `publiex-admin-staging-v2` quedó verificado sin drift, con `0034` ya aplicada
+  y `0035`–`0037` aplicadas durante este gate. `publiex-admin` se desplegó como
+  `c23f84b2-ffca-47d4-a1ac-04765ebcecff` y respondió 200 en health; luego
+  `publiex-web-staging` se desplegó con Service Binding
+  `ADMIN_QUOTE_INTAKE` y Rate Limit `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5/60 s) como
+  `07d2a6d8-0de4-459b-b98b-2075f61c8778` con captura apagada y se promovió a
+  `9553874d-9ab0-4d7c-ba2e-e7b66b0b3563` con
+  `PUBLIC_QUOTE_CAPTURE_ENABLED=true`. El fallback apagado devolvió 503;
+  staging confirmó 201, replay 200, precio cambiado 409 y 429 con
+  `Retry-After: 60`. Turso confirmó cotizaciones `source=web` sin cliente ni
+  contacto y cuota diaria transaccional. El rollback probado es redeployar el
+  mismo Worker con el flag apagado, conservando cotizaciones y carrito. No se
+  tocó Vercel, producción ni DNS. Evidencia:
+  `docs/verification/2026-09-13-cot-a2-staging.md`, además de las evidencias
+  locales `docs/verification/2026-09-11-cot-a2-admin.md` y
+  `docs/verification/2026-09-11-cot-a2-public.md`. El 2026-09-14 UTC se corrigió
+  el incidente reproducido en la web pública: el flag estaba activo en el
+  Worker pero no se propagaba al bundle Vite. El PR público #14 se integró sin
+  squash como `1cec600`; la versión `75bc8dc2-a243-4ede-bc79-8824e5e1ac1f`
+  creó manualmente la cotización `#00022` desde la UI real, abrió WhatsApp con
+  su referencia y dejó la fila visible en Admin como `Origen: Web`. La revisión
+  móvil anterior permanece vigente porque no cambió la UI. Vercel, producción y
+  DNS siguen intactos.
+  El 2026-09-14 UTC se corrigió además el falso rechazo de productos por encargo
+  y se restauró el CTA público final. El admin se integró como
+  `a7676128448801010034545577aa1b591dd05f23` (PR #66) y el público como
+  `b8980a8d1e29fc22fd0061a6d3105b01220f2002` (PR #15), ambos sin squash.
+  `publiex-admin` quedó desplegado en staging como
+  `49089cad-461c-4fcd-8c33-04dd1259b1f5` y `publiex-web-staging` como
+  `fedbdbfb-ef8d-4888-be1f-968c35d480a4`, con `ADMIN_QUOTE_INTAKE` y
+  `PUBLIC_QUOTE_ATTEMPT_LIMIT` (5/60 s); no hubo migraciones nuevas.
+  La causa fue `Biombo Giratorio` (`6e35b011-ffb3-55c8-108a-f070093c23ff`),
+  cuya variante sintética `Estándar` (`variantId=null`) tenía
+  `web_available_quantity=0`, valor que significa `Por encargo`. El validador
+  admin ya no confunde ese estado con inexistencia y no reserva inventario.
+  La UI real creó `#00023` y `#00024` con el mismo carrito en dos clics
+  deliberados; ambas filas quedaron como `Origen: Web`, `Sin cliente asignado`,
+  una línea y `$80.00`. El smoke HTTP adicional creó `#00026` con `201`, repitió
+  `200/replayed=true` sin nueva secuencia y verificó la allowlist exacta sin
+  `request_id`. WhatsApp recibió `Pedido #00023` y `Pedido #00024`; el CTA es
+  exactamente `Enviar pedido al WhatsApp` y la experiencia pública no muestra
+  lenguaje interno de cotización. La revisión móvil real en `393×852` mostró
+  el drawer completo, `scrollWidth=393` y `overflow=false`. El subtotal de la
+  captura original no se modificó. Vercel, producción y DNS siguen intactos.
+- [x] **COT-A3 — guard comercial por navegador y huella de carrito (corte local
+  2026-09-14):** el administrativo incorpora la migración
+  `0038_public_quote_duplicate_guards.sql` y el RPC opcional de contexto. La
+  cookie first-party es aleatoria, `Secure`/`HttpOnly`/`SameSite=Lax`/`Path=/`;
+  Turso solo recibe hashes pseudónimos. La huella server-side usa producto,
+  variante, cantidad, factura y total USD validado, excluye la moneda visible,
+  y reclama/finaliza dentro de la misma transacción que secuencia y cuota. La
+  ventana es de diez minutos con limpieza limitada; el duplicado devuelve la
+  referencia anterior, no consume secuencia/cuota y deja que el navegador abra
+  WhatsApp. Claves técnicas siguen siendo idempotentes, el rate limit 5/60 s y
+  la cuota 100/día permanecen. Tests focales admin (13) y Worker público (9),
+  typechecks de ambos Workers y storefront pasan; staging está pendiente de
+  aplicar `0038`, desplegar admin primero y público después, activar el flag y
+  ejecutar el smoke remoto autorizado. Rollback: flag apagado y redeploy
+  compatible, conservando guardas y cotizaciones.
+- [x] **COT-A4 — cuota antiabuso por dispositivo y Turnstile progresivo (corte
+  local 2026-09-14):** el administrativo añade
+  `0039_public_quote_device_daily_usage.sql`, con contador UTC transaccional de
+  diez cotizaciones nuevas por hash pseudónimo de cookie y limpieza acotada.
+  Las primeras tres pasan sin desafío; de la cuarta a la décima el Worker
+  público exige un token Turnstile validado server-side. La undécima y los
+  fallos de protección no escriben cotización y abren WhatsApp con un resumen
+  genérico. Replay técnico y duplicado COT-A3 se resuelven antes de consumir
+  contador, secuencia o cuota global; el rate limit 5/60 s y la cuota global
+  100/día permanecen. El contexto RPC separa `visitorHash` y `deviceHash`, y
+  los flags de guarda, cuota y Turnstile son independientes. Tests focales
+  administrativos (19) y Worker público (26), helper storefront (21) y
+  typechecks pasan. El gate remoto aplicó `0038`–`0039`, desplegó admin primero
+  y público después, configuró Turnstile en staging y comprobó health, creación,
+  replay, deduplicación, cambio de precio, rechazo de token y presencia de la
+  marca/filtro `Web · Pendiente de revisión` en Admin. La referencia detallada
+  está en `docs/verification/2026-09-14-cot-a4-staging.md`. Queda completar el
+  reto Turnstile con interacción humana en móvil y observar un `429` estable
+  del binding distribuido antes de cerrar el gate. Rollback: apagar los tres
+  flags y redeployar versiones compatibles, conservando tablas, guardas y
+  cotizaciones.
+- [ ] **NUM-A1 — numeración configurable y renumeración segura de cotizaciones
+  (código integrado y staging verificado 2026-09-14):** la configuración
+  muestra el próximo número a emitir y bloquea prefijo/relleno después del
+  primer documento; `next_value` solo avanza y evita números usados. La
+  migración `0040_quote_number_history.sql` hace backfill y reserva números
+  históricos incluso después de eliminar una cotización. El endpoint privado
+  `POST /api/v1/quotes/:id/renumber` exige entero, razón, `If-Match`,
+  idempotencia y permisos existentes; actualiza la secuencia, replay público
+  COT-A3, evento y auditoría de forma transaccional, con advertencia reforzada
+  para convertidas y sin tocar números de pedidos. El PR #71 se integró sin
+  squash en `0e1007b`; `0040` quedó aplicada sin drift y el Worker staging
+  está en `318214a8`. El smoke autenticado renumeró `00039` a `00150`, conservó
+  el historial y actualizó la referencia del guard COT-A3; `quote.next_value`
+  quedó en 151. Evidencia: `docs/verification/2026-09-14-num-a1-quote-numbering-local.md`
+  y `docs/verification/2026-09-14-num-a1-quote-numbering-staging.md`. Falta
+  únicamente repetir la captura visual 393×852 con un navegador que aplique el
+  viewport solicitado; la extensión Edge disponible mantuvo 1272×507.
+- [x] **RET-A1 — retención y purga segura de cotizaciones cerradas (contrato
+   histórico integrado y validado en staging 2026-09-14):** `0041` y `0042`
+   permanecen intactas. La política owner-only, la marca persistida, el lote
+   transaccional de 50, historial de números, ledger mínimo, agregado mensual,
+   tombstones R2, exclusiones de estado/órdenes, reapertura, cron y flag
+   independiente quedaron verificadas. RET-A2 sustituye la semántica inicial
+   de calendario y conserva sus protecciones y evidencias. El PR #74 se integró
+   sin squash en `9d46eb3c0835eb42ead10ef164d47a29fec90496`; `0042` quedó
+   aplicada sin drift y el Worker staging se validó apagado y encendido con
+   `205cc3de-7f5d-4eff-bb9e-aa2fb798de7a` y
+   `4907b52c-30f9-491b-b75b-aff9943e8726`. Evidencia:
+   `docs/verification/2026-09-14-ret-a1-closed-quote-retention-local.md`,
+   `docs/verification/2026-09-14-ret-a1-closed-quote-retention-staging.md` y
+   `docs/decisions/0023-closed-quote-retention.md`.
+- [x] **RET-A2 — visibilidad y retención total de cotizaciones (validado en staging
+   2026-09-15):** QuotesPage filtra en Worker por `quotes.created_at` a los
+   últimos 30 días y ofrece `Mostrar anteriores` para consultar todo el histórico
+   combinando búsqueda, estado, origen web y paginación existente. La
+   configuración owner-only conserva `1`, `3`, `6`, `12`, `24` meses o `Nunca`;
+   el valor final de borrado es `closed_at + retention_months`, mientras
+   `grace_days` solo fija el aviso dentro de ese plazo con tope en `closed_at`.
+   `retention_purge_at` queda inmóvil después de marcar; `Nunca` suspende marcas y
+   purgas y conserva las fechas comunicadas para una reactivación explícita. La
+   migración aditiva `0043_quote_retention_total_period.sql` quedó aplicada sin
+   drift, actualiza únicamente el marcador inicial de `0041` y crea el índice de
+   creación; `0041`/`0042` permanecen intactas. El Worker exacto de staging se
+   validó primero con el flag apagado y después encendido; settings finales:
+   3 meses totales y 30 días de aviso. El fixture sintético 00151 se marcó y
+   purgó por el cron real con ledger, historial, agregado y auditoría, sin
+   `DELETE` manual. Producción, Vercel, DNS, Supabase y el repositorio público
+   permanecen fuera de alcance. Evidencia:
+   `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-local.md`,
+   `docs/verification/2026-09-15-ret-a2-quote-visibility-retention-staging.md`
+   y `docs/decisions/0023-closed-quote-retention.md`.
+- [x] **UI-LISTS — Corte local de listados operativos (2026-09-10):** Pedidos,
+  Cotizaciones y Clientes comparten una distribución reutilizable: filas
+  compactas desde 960 px útiles, fila rica de dos niveles entre 600 y 959 px y
+  tarjetas desde 600 px hacia abajo. La lista elimina el selector de estado,
+  conserva Ver y la siguiente acción visibles, mueve acciones secundarias a un
+  Menu accesible y agrupa la actividad de Clientes. La revisión visual real
+  cubrió 1440, 1024, 393 y 320 px; `pnpm check` pasó con 823 tests y 8
+  comprobaciones de inventario. El preview usa fixtures sintéticos bajo
+  `.review-shots` ignorado; no se desplegaron cambios ni se modificaron
+  staging, producción, secretos o servicios remotos. Evidencia:
+  `docs/verification/2026-09-10-operational-lists-local.md`.
+- [x] Staging actualizado el 2026-09-09 al `main` integrado (`1eb6b5b`) en el
+  Worker `publiex-admin`, versión
+  `edd7e682-25e4-47ea-9fd7-eb1099e3a4bf`, con `--keep-vars`. El smoke autenticado
+  confirmó Productos, Cotizaciones, Configuración, Informes y Página web; la
+  web pública staging continuó operativa. `0034_analytics_product_views.sql`
+  no se aplicó y queda pendiente de autorización remota antes de validar
+  analíticas `product_view`. Evidencia:
+  `docs/verification/2026-09-09-admin-feedback-staging.md`.
+- [x] Gate de sesión Auth0 verificado el 2026-09-09: staging publicó el commit
+  `56f4c76` en la versión Worker
+  `3f9bb6fa-6faf-461a-ab18-3abb551928b4`; el administrativo ya no monta el
+  shell mientras `/api/v1/session` está en `checking` y conserva el redirect a
+  Auth0 para `unauthorized`. El test focal y el smoke remoto llegaron a
+  Universal Login y mantuvieron activa la sesión autenticada. Evidencia:
+  `docs/verification/2026-09-09-auth-session-gate-staging.md`.
 - [x] Preparación local F4-A2 verificada el 2026-09-03: `create-batch-plan.mjs`
   exige mapping explícito, SHA-256, tamaños, claves seguras y scope de staging;
   limita a 25 operaciones, ordena determinísticamente y solo emite
@@ -1303,22 +1557,32 @@ Gate:
   sin roles ni alta de empleados todavía. Evidencia en
   `docs/verification/2026-09-08-auth0-login-foundation-local.md` y decisión
   `docs/decisions/0020-auth0-bff-login.md`.
+- [x] La entrada local del administrativo redirige directamente a `/auth/login`
+  cuando no hay sesión; la pantalla propia queda reservada para errores de
+  callback y el retorno explícito de logout. El proxy de desarrollo reenvía
+  `/auth/*` al Worker para conservar el mismo origen. Evidencia:
+  `docs/verification/2026-09-09-auth0-direct-login-local.md`.
+- [x] Staging publicó el commit `8b42ac6` en la versión Worker
+  `e25fdcbd-18a2-4685-8f92-eac3563b9075` después de enrutar `/auth/*` con
+  `run_worker_first`, corrigiendo el acceso del BFF Auth0. El smoke remoto llegó
+  al Universal Login con correo, contraseña y recuperación visibles. No se
+  modificaron datos ni producción. Evidencia:
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`.
 - [x] La fundación anterior de Access/RBAC (`0032`, `admin_users` y
   `INTERNAL_AUTH_ENABLED`) queda conservada como evidencia/rollback, pero está
   supersedida por Auth0 y no se combina con su sesión.
 - [x] Sesión de Cloudflare Access ajustada a una semana para la aplicación
-  `Publiex Admin`; se conserva únicamente como rollback mientras se configura
-  Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers ni
-  secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
-- [ ] Gate de staging Auth0 (en ejecución): tenant gratuito, callbacks/logout,
-  propietario manual, secretos separados, `0033_auth_sessions.sql`,
-  `AUTH0_ENABLED` y despliegue ya están aplicados; login correcto y logout
-  pasaron smoke el 2026-09-09. Faltan contraseña incorrecta, callback remoto con
-  nonce alterado, expiración/inactividad y revocación remotas, caída controlada
-  de Auth0/Turso, auditoría final y retiro
-  de credenciales temporales.
-  Evidencia parcial: `docs/verification/2026-09-09-auth0-staging-gate.md`.
-  Producción no entra en este gate.
+  `Publiex Admin`; se conserva únicamente como rollback mientras se cierran los
+  gates de Auth0. No se cambiaron proveedor, allowlist, WARP, MFA, DNS, Workers
+  ni secretos. Evidencia: `docs/verification/2026-09-08-cloudflare-access-session.md`.
+- [x] Gate restante de staging Auth0: cerrado por confirmación explícita del
+  dueño el 2026-09-10. La configuración básica, el owner y el smoke del
+  Universal Login tienen evidencia en
+  `docs/verification/2026-09-09-auth0-worker-routing-staging.md`; el smoke de
+  login/logout, el rechazo de `state` manipulado y el rollback remoto con
+  `AUTH0_ENABLED` constan en
+  `docs/verification/2026-09-09-auth0-staging-gate.md`. Los controles de
+  hardening y producción permanecen en sus gates separados.
 - [ ] Completar en staging/producción la auditoría operativa de autenticación,
   autorización, rate limiting, secretos y PII.
 - [ ] Verificar límites gratuitos y alertas de consumo.

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Input, Select, Switch, Textarea } from "@publiex/ui";
+import {
+  QUOTE_RETENTION_GRACE_OPTIONS,
+  QUOTE_RETENTION_MONTH_OPTIONS,
+} from "@publiex/api-contract";
 import type {
   CompanyProfileResponse,
   DocumentSettingsResponse,
@@ -8,6 +12,9 @@ import type {
   ExportSettingsResponse,
   PaymentCurrency,
   PaymentMethodSettingsResponse,
+  QuoteRetentionGraceDays,
+  QuoteRetentionMonths,
+  QuoteRetentionSettingsResponse,
   ReminderSettingsResponse,
   UpdateCompanyProfileRequest,
   UpdateDocumentSettingsRequest,
@@ -15,8 +22,9 @@ import type {
   UpdatePaymentMethodSettingsRequest,
   UpdateReminderSettingsRequest,
 } from "@publiex/api-contract";
-import { RefreshCw, Save } from "lucide-react";
+import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 
+import { rememberLogoutIntent } from "../../app/auth-navigation";
 import {
   getCompanyProfile,
   getDocumentSettings,
@@ -28,12 +36,15 @@ import {
   putDocumentSettings,
   putExportSettings,
   putPaymentMethodSettings,
+  getQuoteRetentionSettings,
+  putQuoteRetentionSettings,
   putReminderSettings,
   putSetting,
   requestPasswordChange,
   SETTINGS_KEYS,
 } from "./settings-api";
 import { settleSequentially, settingsErrorMessage } from "./settings-state";
+import { GoogleContactsSettings } from "./GoogleContactsSettings";
 import "./settings.css";
 
 const DEFAULT_COMPANY_NAME = "Publiex Maracaibo";
@@ -47,6 +58,7 @@ export type SettingsSequenceForm = {
   readonly nextValue: string;
   readonly padding: string;
   readonly revision: number;
+  readonly hasIssuedDocuments?: boolean;
 };
 
 export type SettingsValues = {
@@ -78,6 +90,14 @@ export type SettingsValues = {
   readonly paymentAccounts: readonly SettingsPaymentAccountForm[];
   readonly defaultExportFolder: string;
   readonly exportRevision: number;
+  readonly quoteRetentionMonths: string;
+  readonly quoteRetentionGraceDays: string;
+  readonly quoteRetentionPaused: boolean;
+  readonly quoteRetentionRevision: number;
+  readonly quoteRetentionEligibleCount: number;
+  readonly quoteRetentionPendingPurgeCount: number;
+  readonly quoteRetentionNextExecutionAt: string;
+  readonly quoteRetentionNextPurgeAt: string | null;
 };
 
 export type SettingsPaymentMethodForm = {
@@ -118,7 +138,6 @@ type SettingsTextField =
 type SequenceField = "prefix" | "nextValue" | "padding";
 type ReminderField = "reminderOrderDays" | "reminderQuoteDays" | "reminderInactiveMonths";
 type PaymentMethodField = "label" | "displayOrder";
-type PaymentAccountField = "methodCode" | "label" | "details" | "displayOrder";
 type SettingsStatus = "loading" | "ready" | "error";
 
 export type SettingsSessionStatus = "checking" | "authorized" | "unauthorized";
@@ -155,14 +174,12 @@ export interface SettingsViewProps {
   readonly onEmailAfterDoneChange: (checked: boolean) => void;
   readonly onPaymentMethodChange: (code: string, field: PaymentMethodField, value: string) => void;
   readonly onPaymentMethodActiveChange: (code: string, checked: boolean) => void;
-  readonly onPaymentAccountChange: (
-    clientId: string,
-    field: PaymentAccountField,
-    value: string,
-  ) => void;
-  readonly onPaymentAccountActiveChange: (clientId: string, checked: boolean) => void;
-  readonly onAddPaymentAccount: () => void;
+  readonly onPaymentMethodCurrencyChange?: (code: string, currency: PaymentCurrency) => void;
+  readonly onAddPaymentMethod?: () => void;
+  readonly onRemovePaymentMethod?: (code: string) => void;
   readonly onExportFolderChange: (value: string) => void;
+  readonly onQuoteRetentionChange?: (value: string) => void;
+  readonly onQuoteRetentionGraceChange?: (value: string) => void;
   readonly session?: SettingsSession;
   readonly passwordChangeStatus?: PasswordChangeStatus;
   readonly onRequestPasswordChange?: () => void;
@@ -175,6 +192,58 @@ const sequenceLabels: Record<DocumentType, string> = {
   order: "pedidos",
   receipt: "recibos",
 };
+
+function canManageQuoteRetention(session: SettingsSession | undefined): boolean {
+  if (session?.status !== "authorized" || !session.user) return false;
+  if (session.user.roles.includes("owner_admin")) {
+    return true;
+  }
+  // Auth0 sessions intentionally do not invent directory roles. The Worker
+  // accepts the authenticated Auth0 session as the admin boundary, so the UI
+  // must keep the policy editable when that provider omits role metadata.
+  return session.user.roles.length === 0 && (session.user.permissions?.length ?? 0) === 0;
+}
+
+function retentionMonthValue(months: QuoteRetentionMonths): string {
+  return months === null ? "never" : String(months);
+}
+
+function retentionMonthsValue(value: string): QuoteRetentionMonths | undefined {
+  if (value === "never") return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) &&
+    (QUOTE_RETENTION_MONTH_OPTIONS as readonly number[]).includes(parsed)
+    ? (parsed as QuoteRetentionMonths)
+    : undefined;
+}
+
+function retentionGraceValue(days: QuoteRetentionGraceDays): string {
+  return String(days);
+}
+
+function retentionGraceDaysValue(value: string): QuoteRetentionGraceDays | undefined {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) &&
+    (QUOTE_RETENTION_GRACE_OPTIONS as readonly number[]).includes(parsed)
+    ? (parsed as QuoteRetentionGraceDays)
+    : undefined;
+}
+
+function retentionExecutionLabel(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toISOString().replace("T", " ").replace(".000Z", " UTC");
+}
+
+function retentionPurgeLabel(value: string | null, paused = false): string {
+  if (paused) {
+    return value
+      ? `Suspendida; fecha conservada: ${retentionExecutionLabel(value)}`
+      : "Suspendida; se conserva la fecha de cada pendiente";
+  }
+  if (!value) return "Se fija al marcar una cotización elegible";
+  return retentionExecutionLabel(value);
+}
 
 export function SettingsView({
   status,
@@ -190,16 +259,29 @@ export function SettingsView({
   onEmailAfterDoneChange,
   onPaymentMethodChange,
   onPaymentMethodActiveChange,
-  onPaymentAccountChange,
-  onPaymentAccountActiveChange,
-  onAddPaymentAccount,
+  onPaymentMethodCurrencyChange = () => undefined,
+  onAddPaymentMethod = () => undefined,
+  onRemovePaymentMethod = () => undefined,
   onExportFolderChange,
+  onQuoteRetentionChange = () => undefined,
+  onQuoteRetentionGraceChange = () => undefined,
   session,
   passwordChangeStatus = "idle",
   onRequestPasswordChange,
   onRetry,
   onSave,
 }: SettingsViewProps) {
+  const canManageRetention = canManageQuoteRetention(session);
+  const retentionSelection =
+    retentionMonthsValue(values.quoteRetentionMonths) === undefined
+      ? "3"
+      : values.quoteRetentionMonths;
+  const retentionPaused = retentionSelection === "never";
+  const retentionGraceSelection =
+    retentionGraceDaysValue(values.quoteRetentionGraceDays) === undefined
+      ? "30"
+      : values.quoteRetentionGraceDays;
+
   return (
     <div className="page settings-page">
       <header className="page__header settings-page__header">
@@ -376,25 +458,50 @@ export function SettingsView({
 
           <section className="page__panel settings-advanced-section">
             <div className="page__panel-head">
-              <h2>Métodos de pago</h2>
-              <span className="settings-section__hint">
-                Activa, renombra y ordena los métodos disponibles en nuevos pagos
-              </span>
+              <div>
+                <h2>Métodos de pago</h2>
+                <span className="settings-section__hint">
+                  Activa, renombra y ordena los métodos disponibles en nuevos pagos
+                </span>
+              </div>
+              <Button variant="secondary" size="sm" type="button" onClick={onAddPaymentMethod}>
+                <Plus size={15} aria-hidden="true" />
+                Agregar método
+              </Button>
             </div>
             <div className="settings-method-list">
               {values.paymentMethods.map((method) => (
-                <div className="settings-method-row" key={method.code}>
+                <div
+                  className={`settings-method-row${method.revision === 0 ? " settings-method-row--draft" : ""}`}
+                  key={method.code}
+                >
                   <div className="settings-method-row__identity">
                     <Input
-                      label={`Nombre de ${method.code}`}
+                      label="Nombre visible"
                       value={method.label}
                       onChange={(event) =>
                         onPaymentMethodChange(method.code, "label", event.target.value)
                       }
                     />
-                    <span className="settings-pill" aria-label={`Moneda ${method.currency}`}>
-                      {method.currency === "VES" ? "Bs." : "USD"}
-                    </span>
+                    {method.revision === 0 ? (
+                      <Select
+                        label="Moneda"
+                        value={method.currency}
+                        onChange={(event) =>
+                          onPaymentMethodCurrencyChange(
+                            method.code,
+                            event.target.value as PaymentCurrency,
+                          )
+                        }
+                      >
+                        <option value="USD">USD</option>
+                        <option value="VES">Bs.</option>
+                      </Select>
+                    ) : (
+                      <span className="settings-pill" aria-label={`Moneda ${method.currency}`}>
+                        {method.currency === "VES" ? "Bs." : "USD"}
+                      </span>
+                    )}
                   </div>
                   <Input
                     label="Orden"
@@ -409,90 +516,98 @@ export function SettingsView({
                   />
                   <Switch
                     checked={method.isActive}
-                    label={`${method.label}: activo`}
+                    label={method.isActive ? "Activo" : "Inactivo"}
                     onCheckedChange={(checked) => onPaymentMethodActiveChange(method.code, checked)}
                   />
+                  {method.revision === 0 ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      className="settings-method-remove"
+                      aria-label={`Quitar nuevo método ${method.label || "sin nombre"}`}
+                      onClick={() => onRemovePaymentMethod(method.code)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </div>
-            <div className="settings-accounts__head">
-              <div>
-                <h3>Cuentas y referencias visibles</h3>
-                <p>Datos informativos para el operador. No se guardan credenciales ni secretos.</p>
-              </div>
-              <Button variant="secondary" type="button" onClick={onAddPaymentAccount}>
-                Agregar cuenta
-              </Button>
-            </div>
-            {values.paymentAccounts.length === 0 ? (
-              <p className="settings-empty">
-                No hay cuentas configuradas. Puedes agregarlas cuando las necesites.
+            <div className="settings-payment-note" role="note">
+              <strong>Solo se guarda el método, nunca cuentas ni credenciales</strong>
+              <p>
+                Crea un método con su nombre y moneda, o edita los existentes. Los métodos ya usados
+                no se eliminan: desactívalos para conservar las referencias históricas de cada pago.
               </p>
-            ) : (
-              <div className="settings-account-list">
-                {values.paymentAccounts.map((account) => (
-                  <fieldset className="settings-account-card" key={account.clientId}>
-                    <legend>{account.label || "Nueva cuenta"}</legend>
-                    <div className="settings-grid settings-grid--three">
-                      <Select
-                        className="settings-account-method"
-                        label="Método"
-                        value={account.methodCode}
-                        aria-label={`Método de ${account.label || "nueva cuenta"}`}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "methodCode", event.target.value)
-                        }
-                      >
-                        {values.paymentMethods.map((method) => (
-                          <option key={method.code} value={method.code}>
-                            {method.label}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        label="Nombre de la cuenta"
-                        value={account.label}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "label", event.target.value)
-                        }
-                      />
-                      <Input
-                        label="Orden"
-                        type="number"
-                        min="0"
-                        step="1"
-                        inputMode="numeric"
-                        value={account.displayOrder}
-                        onChange={(event) =>
-                          onPaymentAccountChange(
-                            account.clientId,
-                            "displayOrder",
-                            event.target.value,
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="settings-account-card__footer">
-                      <Textarea
-                        label="Detalle visible (banco, teléfono o referencia)"
-                        value={account.details}
-                        rows={2}
-                        onChange={(event) =>
-                          onPaymentAccountChange(account.clientId, "details", event.target.value)
-                        }
-                      />
-                      <Switch
-                        checked={account.isActive}
-                        label={`${account.label || "Cuenta"}: activa`}
-                        onCheckedChange={(checked) =>
-                          onPaymentAccountActiveChange(account.clientId, checked)
-                        }
-                      />
-                    </div>
-                  </fieldset>
-                ))}
+            </div>
+          </section>
+
+          <section className="page__panel settings-retention-section">
+            <div className="page__panel-head">
+              <div>
+                <h2>Retención de cotizaciones cerradas</h2>
+                <span className="settings-section__hint">
+                  Política administrativa para limpiar cotizaciones cerradas antiguas
+                </span>
               </div>
-            )}
+            </div>
+            <div className="settings-grid settings-grid--wide">
+              <Select
+                label="Eliminar después de"
+                value={retentionSelection}
+                disabled={!canManageRetention || saving}
+                hint="Tiempo total desde el cierre. Solo el propietario puede cambiar esta política."
+                onChange={(event) => onQuoteRetentionChange(event.target.value)}
+              >
+                {QUOTE_RETENTION_MONTH_OPTIONS.map((months) => (
+                  <option value={String(months)} key={months}>
+                    {months} {months === 1 ? "mes" : "meses"}
+                  </option>
+                ))}
+                <option value="never">Nunca</option>
+              </Select>
+              <Select
+                label="Avisar con"
+                value={retentionGraceSelection}
+                disabled={!canManageRetention || saving}
+                hint="Aviso previo dentro del plazo total; se fija al marcar."
+                onChange={(event) => onQuoteRetentionGraceChange(event.target.value)}
+              >
+                {QUOTE_RETENTION_GRACE_OPTIONS.map((days) => (
+                  <option value={String(days)} key={days}>
+                    {days} días
+                  </option>
+                ))}
+              </Select>
+              <div className="settings-retention-summary" role="status">
+                <strong>
+                  {retentionPaused
+                    ? `${values.quoteRetentionPendingPurgeCount} pendientes suspendidas`
+                    : `${values.quoteRetentionEligibleCount} cotizaciones cumplen el plazo`}
+                </strong>
+                <span>
+                  Próxima ejecución: {retentionExecutionLabel(values.quoteRetentionNextExecutionAt)}
+                </span>
+                <span>
+                  Fecha efectiva más próxima:{" "}
+                  {retentionPurgeLabel(values.quoteRetentionNextPurgeAt, retentionPaused)}
+                </span>
+              </div>
+            </div>
+            <p className="settings-note settings-note--inline" role="note">
+              <strong>El borrado final es irreversible</strong>
+              <span>
+                Hay dos plazos: «Eliminar después de» es el tiempo total contado desde closed_at y
+                fija la fecha efectiva de borrado. «Avisar con» muestra el aviso antes de esa fecha;
+                si supera el plazo, el aviso ocurre al cerrar. Cambiar la política solo afecta
+                nuevas marcas; las pendientes conservan su fecha comunicada. Solo se procesan
+                cotizaciones cerradas sin pedido vinculado; reabrirla antes de la purga la excluye.
+                {retentionPaused
+                  ? ` La política está en Nunca: no se marcan ni purgan cotizaciones; ${values.quoteRetentionPendingPurgeCount} pendientes conservan su fecha para cuando se reactive una política.`
+                  : ""}
+              </span>
+            </p>
           </section>
 
           <section className="page__panel">
@@ -549,7 +664,11 @@ export function SettingsView({
                     ? "Verificando sesión"
                     : "Sesión no validada"}
               </span>
-              <a className="publiex-button publiex-button--secondary" href="/auth/logout">
+              <a
+                className="publiex-button publiex-button--secondary"
+                href="/auth/logout"
+                onClick={() => rememberLogoutIntent()}
+              >
                 Cerrar sesión
               </a>
               <Button
@@ -637,8 +756,8 @@ export function SettingsView({
                 <div>
                   <h3>Secuencias</h3>
                   <p>
-                    El siguiente número nunca puede retroceder ni colisionar con un documento
-                    existente.
+                    El próximo número a emitir nunca puede retroceder ni colisionar con un número
+                    usado. Si el último número externo fue 150, escribe 151.
                   </p>
                 </div>
               </div>
@@ -650,12 +769,18 @@ export function SettingsView({
                       <Input
                         label="Prefijo"
                         value={sequence.prefix}
+                        disabled={sequence.hasIssuedDocuments === true}
+                        hint={
+                          sequence.hasIssuedDocuments === true
+                            ? "Bloqueado porque ya existe un documento."
+                            : undefined
+                        }
                         onChange={(event) =>
                           onSequenceChange(sequence.documentType, "prefix", event.target.value)
                         }
                       />
                       <Input
-                        label="Siguiente número"
+                        label="Próximo número a emitir"
                         type="number"
                         min="1"
                         step="1"
@@ -673,6 +798,12 @@ export function SettingsView({
                         step="1"
                         inputMode="numeric"
                         value={sequence.padding}
+                        disabled={sequence.hasIssuedDocuments === true}
+                        hint={
+                          sequence.hasIssuedDocuments === true
+                            ? "Bloqueado porque ya existe un documento."
+                            : undefined
+                        }
                         onChange={(event) =>
                           onSequenceChange(sequence.documentType, "padding", event.target.value)
                         }
@@ -714,6 +845,8 @@ export function SettingsView({
               sincronización local porque no forman parte de la arquitectura vigente.
             </span>
           </aside>
+
+          <GoogleContactsSettings session={session} />
 
           {error ? (
             <p className="settings-form__error" role="alert">
@@ -770,6 +903,14 @@ function defaultValues(): SettingsValues {
     paymentAccounts: [],
     defaultExportFolder: "",
     exportRevision: 1,
+    quoteRetentionMonths: "3",
+    quoteRetentionGraceDays: "30",
+    quoteRetentionPaused: false,
+    quoteRetentionRevision: 1,
+    quoteRetentionEligibleCount: 0,
+    quoteRetentionPendingPurgeCount: 0,
+    quoteRetentionNextExecutionAt: new Date().toISOString(),
+    quoteRetentionNextPurgeAt: null,
   };
 }
 
@@ -891,11 +1032,47 @@ function toPaymentMethodSettingsRequest(
   };
 }
 
+function newPaymentMethodCode(methods: readonly SettingsPaymentMethodForm[]): string {
+  const existing = new Set(methods.map((method) => method.code));
+  let code = "";
+  do {
+    code = `CUSTOM_${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`;
+  } while (existing.has(code));
+  return code;
+}
+
+function nextPaymentMethodOrder(methods: readonly SettingsPaymentMethodForm[]): string {
+  const maximum = methods.reduce((currentMaximum, method) => {
+    const value = Number(method.displayOrder);
+    return Number.isSafeInteger(value) && value >= 0
+      ? Math.max(currentMaximum, value)
+      : currentMaximum;
+  }, 0);
+  return String(maximum + 1);
+}
+
 function toExportSettingsRequest(values: SettingsValues): UpdateExportSettingsRequest | undefined {
   if (values.defaultExportFolder.length > 512) return undefined;
   return {
     default_folder: values.defaultExportFolder,
     revision: values.exportRevision,
+  };
+}
+
+function toQuoteRetentionRequest(values: SettingsValues):
+  | {
+      retention_months: QuoteRetentionMonths;
+      grace_days: QuoteRetentionGraceDays;
+      revision: number;
+    }
+  | undefined {
+  const retentionMonths = retentionMonthsValue(values.quoteRetentionMonths);
+  const graceDays = retentionGraceDaysValue(values.quoteRetentionGraceDays);
+  if (retentionMonths === undefined || graceDays === undefined) return undefined;
+  return {
+    retention_months: retentionMonths,
+    grace_days: graceDays,
+    revision: values.quoteRetentionRevision,
   };
 }
 
@@ -906,6 +1083,7 @@ function valuesFromResponses(
   reminders: ReminderSettingsResponse,
   paymentSettings: PaymentMethodSettingsResponse,
   exports: ExportSettingsResponse,
+  quoteRetention: QuoteRetentionSettingsResponse,
 ): SettingsValues {
   return {
     tradeName: company.trade_name,
@@ -929,6 +1107,7 @@ function valuesFromResponses(
       nextValue: String(sequence.next_value),
       padding: String(sequence.padding),
       revision: sequence.revision,
+      hasIssuedDocuments: sequence.has_issued_documents ?? false,
     })),
     companyRevision: company.revision,
     documentsRevision: documents.revision,
@@ -958,6 +1137,14 @@ function valuesFromResponses(
     })),
     defaultExportFolder: exports.default_folder,
     exportRevision: exports.revision,
+    quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+    quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
+    quoteRetentionPaused: quoteRetention.retention_paused,
+    quoteRetentionRevision: quoteRetention.revision,
+    quoteRetentionEligibleCount: quoteRetention.eligible_count,
+    quoteRetentionPendingPurgeCount: quoteRetention.pending_purge_count,
+    quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
+    quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
   };
 }
 
@@ -977,17 +1164,27 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     setFeedback(undefined);
 
     try {
-      const [company, documents, backup, reminders, paymentSettings, exports] = await Promise.all([
-        getCompanyProfile(),
-        getDocumentSettings(),
-        getSetting(SETTINGS_KEYS.backupEnabled),
-        getReminderSettings(),
-        getPaymentMethodSettings(),
-        getExportSettings(),
-      ]);
+      const [company, documents, backup, reminders, paymentSettings, exports, quoteRetention] =
+        await Promise.all([
+          getCompanyProfile(),
+          getDocumentSettings(),
+          getSetting(SETTINGS_KEYS.backupEnabled),
+          getReminderSettings(),
+          getPaymentMethodSettings(),
+          getExportSettings(),
+          getQuoteRetentionSettings(),
+        ]);
       if (requestId !== requestRef.current) return;
       setValues(
-        valuesFromResponses(company, documents, backup?.value, reminders, paymentSettings, exports),
+        valuesFromResponses(
+          company,
+          documents,
+          backup?.value,
+          reminders,
+          paymentSettings,
+          exports,
+          quoteRetention,
+        ),
       );
       setStatus("ready");
     } catch (loadError) {
@@ -1036,13 +1233,20 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     }
     const paymentSettingsRequest = toPaymentMethodSettingsRequest(values);
     if (!paymentSettingsRequest) {
-      setError("Revisa el orden de los métodos y cuentas antes de guardar.");
+      setError("Revisa el orden de los métodos antes de guardar.");
       setFeedback(undefined);
       return;
     }
     const exportSettingsRequest = toExportSettingsRequest(values);
     if (!exportSettingsRequest) {
       setError("La carpeta sugerida para exportes no puede superar 512 caracteres.");
+      setFeedback(undefined);
+      return;
+    }
+    const canManageRetention = canManageQuoteRetention(session);
+    const quoteRetentionRequest = canManageRetention ? toQuoteRetentionRequest(values) : undefined;
+    if (canManageRetention && !quoteRetentionRequest) {
+      setError("Selecciona un periodo y una gracia válidos para la retención de cotizaciones.");
       setFeedback(undefined);
       return;
     }
@@ -1057,6 +1261,10 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       () => putReminderSettings(reminderRequest),
       () => putPaymentMethodSettings(paymentSettingsRequest),
       () => putExportSettings(exportSettingsRequest),
+      () =>
+        canManageRetention && quoteRetentionRequest
+          ? putQuoteRetentionSettings(quoteRetentionRequest)
+          : Promise.resolve(undefined),
     ]);
     const company = results[0]?.status === "fulfilled" ? results[0].value : undefined;
     const documents = results[1]?.status === "fulfilled" ? results[1].value : undefined;
@@ -1064,8 +1272,9 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     const reminders = results[3]?.status === "fulfilled" ? results[3].value : undefined;
     const paymentSettings = results[4]?.status === "fulfilled" ? results[4].value : undefined;
     const exports = results[5]?.status === "fulfilled" ? results[5].value : undefined;
+    const quoteRetention = results[6]?.status === "fulfilled" ? results[6].value : undefined;
 
-    if (company && documents && reminders && paymentSettings && exports) {
+    if (company && documents && reminders && paymentSettings && exports && quoteRetention) {
       setValues(
         valuesFromResponses(
           company,
@@ -1074,9 +1283,18 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
           reminders,
           paymentSettings,
           exports,
+          quoteRetention,
         ),
       );
-    } else if (company || documents || backup || reminders || paymentSettings || exports) {
+    } else if (
+      company ||
+      documents ||
+      backup ||
+      reminders ||
+      paymentSettings ||
+      exports ||
+      quoteRetention
+    ) {
       setValues((current) => ({
         ...current,
         ...(company ? { tradeName: company.trade_name, companyRevision: company.revision } : {}),
@@ -1089,6 +1307,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
                 nextValue: String(sequence.next_value),
                 padding: String(sequence.padding),
                 revision: sequence.revision,
+                hasIssuedDocuments: sequence.has_issued_documents ?? false,
               })),
             }
           : {}),
@@ -1127,6 +1346,18 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
         ...(exports
           ? { defaultExportFolder: exports.default_folder, exportRevision: exports.revision }
           : {}),
+        ...(quoteRetention
+          ? {
+              quoteRetentionMonths: retentionMonthValue(quoteRetention.retention_months),
+              quoteRetentionGraceDays: retentionGraceValue(quoteRetention.grace_days),
+              quoteRetentionPaused: quoteRetention.retention_paused,
+              quoteRetentionRevision: quoteRetention.revision,
+              quoteRetentionEligibleCount: quoteRetention.eligible_count,
+              quoteRetentionPendingPurgeCount: quoteRetention.pending_purge_count,
+              quoteRetentionNextExecutionAt: quoteRetention.next_execution_at,
+              quoteRetentionNextPurgeAt: quoteRetention.next_purge_at,
+            }
+          : {}),
       }));
     }
 
@@ -1136,7 +1367,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
     if (rejected) {
       setError(settingsErrorMessage(rejected.reason, "save"));
       setFeedback(
-        company || documents || backup || reminders || paymentSettings || exports
+        company || documents || backup || reminders || paymentSettings || exports || quoteRetention
           ? "Algunos cambios se guardaron; revisa el mensaje y actualiza."
           : undefined,
       );
@@ -1144,7 +1375,7 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
       setFeedback("Cambios guardados correctamente.");
     }
     setSaving(false);
-  }, [values]);
+  }, [session, values]);
 
   return (
     <SettingsView
@@ -1184,42 +1415,46 @@ export function SettingsPage({ session }: SettingsPageProps = {}) {
           ),
         }))
       }
-      onPaymentAccountChange={(clientId, field, value) =>
+      onPaymentMethodCurrencyChange={(code, currency) =>
         setValues((current) => ({
           ...current,
-          paymentAccounts: current.paymentAccounts.map((account) =>
-            account.clientId === clientId ? { ...account, [field]: value } : account,
+          paymentMethods: current.paymentMethods.map((method) =>
+            method.code === code && method.revision === 0 ? { ...method, currency } : method,
           ),
         }))
       }
-      onPaymentAccountActiveChange={(clientId, isActive) =>
+      onAddPaymentMethod={() =>
         setValues((current) => ({
           ...current,
-          paymentAccounts: current.paymentAccounts.map((account) =>
-            account.clientId === clientId ? { ...account, isActive } : account,
-          ),
-        }))
-      }
-      onAddPaymentAccount={() =>
-        setValues((current) => ({
-          ...current,
-          paymentAccounts: [
-            ...current.paymentAccounts,
+          paymentMethods: [
+            ...current.paymentMethods,
             {
-              clientId: `draft-${crypto.randomUUID()}`,
-              id: null,
-              methodCode: current.paymentMethods[0]?.code ?? "",
-              label: "",
-              details: "",
+              code: newPaymentMethodCode(current.paymentMethods),
+              label: "Nuevo método",
+              currency: "USD",
               isActive: true,
-              displayOrder: String(current.paymentAccounts.length + 1),
+              displayOrder: nextPaymentMethodOrder(current.paymentMethods),
               revision: 0,
             },
           ],
         }))
       }
+      onRemovePaymentMethod={(code) =>
+        setValues((current) => ({
+          ...current,
+          paymentMethods: current.paymentMethods.filter(
+            (method) => method.code !== code || method.revision !== 0,
+          ),
+        }))
+      }
       onExportFolderChange={(defaultExportFolder) =>
         setValues((current) => ({ ...current, defaultExportFolder }))
+      }
+      onQuoteRetentionChange={(quoteRetentionMonths) =>
+        setValues((current) => ({ ...current, quoteRetentionMonths }))
+      }
+      onQuoteRetentionGraceChange={(quoteRetentionGraceDays) =>
+        setValues((current) => ({ ...current, quoteRetentionGraceDays }))
       }
       session={session}
       passwordChangeStatus={passwordChangeStatus}

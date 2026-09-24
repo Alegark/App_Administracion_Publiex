@@ -2,12 +2,13 @@ import { useContext, useEffect, useRef, useState } from "react";
 
 import type { CustomerSummary } from "@publiex/api-contract";
 import { Badge, Button, Input, SearchInput, Tabs } from "@publiex/ui";
-import { UserPlus } from "lucide-react";
+import { Eye, UserPlus } from "lucide-react";
 
 import { CurrencyContext } from "../../app/currency-utils";
 import { getCustomer } from "./customers-api";
 import { CustomerDetailPage } from "./CustomerDetailPage";
 import { CustomerFormModal } from "./CustomerFormModal";
+import { GoogleContactsImportPanel } from "./GoogleContactsImportPanel";
 import type { CustomerNavigationIntent } from "./customer-navigation";
 import { createCustomerDetailCoordinator, type CustomerDetailState } from "./customer-contact";
 import {
@@ -96,76 +97,83 @@ export function CustomersListPanel({
   emptyMessage = "Todavía no hay clientes. Crea el primero.",
 }: CustomersListPanelProps) {
   return (
-    <section className="page__panel" aria-label="Lista de clientes">
-      <div className="data-list__head customers-list__row" aria-hidden="true">
-        <span>Cliente</span>
-        <span>Pedidos</span>
-        <span>Comprado</span>
-        <span>Saldo</span>
-        <span>Última compra</span>
-        <span>Acciones</span>
-      </div>
-
-      {status === "loading" ? (
-        <p className="customer-detail__empty" role="status">
-          Cargando clientes…
-        </p>
-      ) : status === "error" ? (
-        <div>
-          <p className="customer-detail__empty" role="status">
-            No se pudieron cargar los clientes.
-          </p>
-          <div className="customers-list__retry">
-            <Button variant="secondary" onClick={onRetry}>
-              Reintentar
-            </Button>
-          </div>
+    <div className="operational-list-container">
+      <section className="page__panel customers-list-panel" aria-label="Lista de clientes">
+        <div className="data-list__head customers-list__row" aria-hidden="true">
+          <span>Cliente</span>
+          <span>Actividad</span>
+          <span>Comprado</span>
+          <span>Saldo</span>
+          <span>Ficha</span>
         </div>
-      ) : customers.length === 0 ? (
-        <p className="customer-detail__empty" role="status">
-          {query ? `No se encontraron clientes para “${query}”.` : emptyMessage}
-        </p>
-      ) : (
-        <ul className="data-list">
-          {customers.map((customer) => (
-            <li key={customer.id} className="data-list__row customers-list__row">
-              <div className="data-row__main">
-                <strong>{customerDisplayName(customer)}</strong>
-                <span className="customers-list__meta">
-                  <Badge tone={customer.type === "empresa" ? "info" : "neutral"}>
-                    {customer.type === "empresa" ? "Empresa" : "Persona"}
-                  </Badge>
-                  {customer.phone ?? "Sin teléfono"}
-                </span>
-              </div>
-              <div className="data-row__cell" data-label="Pedidos">
-                <strong>{customer.order_count}</strong>
-              </div>
-              <div className="data-row__cell" data-label="Comprado">
-                <strong>{formatMoney(customer.total_spend_minor)}</strong>
-              </div>
-              <div className="data-row__cell" data-label="Saldo">
-                {customer.balance_minor > 0 ? (
-                  <Badge tone="danger">{formatMoney(customer.balance_minor)}</Badge>
-                ) : (
-                  <Badge tone="success">Sin saldo</Badge>
-                )}
-              </div>
-              <div className="data-row__cell" data-label="Última compra">
-                <span className={customer.last_purchase_date ? undefined : "customers-list__muted"}>
-                  {formatLastPurchase(customer.last_purchase_date)}
-                </span>
-              </div>
-              <div className="data-row__actions">
-                <Button size="sm" variant="secondary" onClick={() => onSelect(customer.id)}>
-                  Ver
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+
+        {status === "loading" ? (
+          <p className="customer-detail__empty" role="status">
+            Cargando clientes…
+          </p>
+        ) : status === "error" ? (
+          <div>
+            <p className="customer-detail__empty" role="status">
+              No se pudieron cargar los clientes.
+            </p>
+            <div className="customers-list__retry">
+              <Button variant="secondary" onClick={onRetry}>
+                Reintentar
+              </Button>
+            </div>
+          </div>
+        ) : customers.length === 0 ? (
+          <p className="customer-detail__empty" role="status">
+            {query ? `No se encontraron clientes para “${query}”.` : emptyMessage}
+          </p>
+        ) : (
+          <ul className="data-list">
+            {customers.map((customer) => (
+              <li key={customer.id} className="data-list__row customers-list__row">
+                <div className="data-row__main customers-list__identity" data-label="Cliente">
+                  <strong>{customerDisplayName(customer)}</strong>
+                  <span className="customers-list__meta">
+                    <Badge tone={customer.type === "empresa" ? "info" : "neutral"}>
+                      {customer.type === "empresa" ? "Empresa" : "Persona"}
+                    </Badge>
+                    {customer.phone ?? "Sin teléfono"}
+                  </span>
+                </div>
+                <div className="data-row__main customers-list__activity" data-label="Actividad">
+                  <strong>
+                    {customer.order_count} {customer.order_count === 1 ? "pedido" : "pedidos"}
+                  </strong>
+                  <span
+                    className={
+                      customer.last_purchase_date ? "data-row__hint" : "customers-list__muted"
+                    }
+                  >
+                    {customer.last_purchase_date
+                      ? `Última compra: ${formatLastPurchase(customer.last_purchase_date)}`
+                      : "Sin compras"}
+                  </span>
+                </div>
+                <div className="data-row__cell" data-label="Comprado">
+                  <strong>{formatMoney(customer.total_spend_minor)}</strong>
+                </div>
+                <div className="data-row__cell" data-label="Saldo">
+                  {customer.balance_minor > 0 ? (
+                    <Badge tone="danger">{formatMoney(customer.balance_minor)}</Badge>
+                  ) : (
+                    <Badge tone="success">Sin saldo</Badge>
+                  )}
+                </div>
+                <div className="data-row__actions" data-label="Ficha">
+                  <Button size="sm" variant="secondary" onClick={() => onSelect(customer.id)}>
+                    <Eye size={14} aria-hidden="true" /> Ver
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -229,14 +237,6 @@ export function CustomersPage({
     void detailCoordinator.current?.load(initialCustomerId, setDetailState).catch(() => undefined);
   }, [initialCustomerId]);
 
-  const withBalance = customers.filter((customer) => customer.balance_minor > 0);
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-  const sixMonthsAgoKey = sixMonthsAgo.toISOString().slice(0, 10);
-  const inactive = customers.filter(
-    (customer) =>
-      customer.last_purchase_date === null || customer.last_purchase_date <= sixMonthsAgoKey,
-  );
   const visible = customers;
   const activeAdvancedCount = countCustomerAdvancedFilters(advancedApplied);
   const hasCustomerFilters = filter !== "todos" || activeAdvancedCount > 0;
@@ -357,10 +357,7 @@ export function CustomersPage({
       <header className="page__header">
         <div className="page__heading">
           <h1>Clientes</h1>
-          <p>
-            {customers.length} clientes · {withBalance.length} con saldo · {inactive.length} por
-            contactar
-          </p>
+          <p>{customers.length} clientes</p>
         </div>
         <div className="page__actions">
           <Button onClick={() => setCreateOpen(true)}>
@@ -490,6 +487,8 @@ export function CustomersPage({
           aria-label="Buscar clientes"
         />
       </div>
+
+      <GoogleContactsImportPanel />
 
       <CustomersListPanel
         status={status}

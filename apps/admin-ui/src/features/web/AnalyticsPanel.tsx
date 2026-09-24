@@ -1,4 +1,4 @@
-import { BarChart3, Eye, MousePointerClick, MessageCircle, ShoppingCart } from "lucide-react";
+import { BarChart3, Eye, MousePointerClick, Send, ShoppingCart } from "lucide-react";
 import { Badge, Select } from "@publiex/ui";
 import type { WebsiteAnalyticsResponse } from "@publiex/api-contract";
 import type { CSSProperties, ReactNode } from "react";
@@ -9,19 +9,26 @@ interface AnalyticsPanelProps {
   readonly onRangeChange?: (days: number) => void;
 }
 
-function formatUsdMinor(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(value / 100);
-}
-
 function metricValue(value: number | null): string {
   return value === null ? "No disponible" : new Intl.NumberFormat("es-VE").format(value);
 }
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat("es-VE").format(value);
+}
+
+function formatUsdMinor(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100);
+}
+
+function conversionRate(addToCartEvents: number, whatsappIntents: number): string {
+  if (addToCartEvents === 0) return whatsappIntents === 0 ? "0%" : "Sin base";
+  return `${Math.round((whatsappIntents / addToCartEvents) * 100)}%`;
 }
 
 function currentMonthDays(): number {
@@ -74,12 +81,12 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
     ? analytics.traffic.daily.map((point) => ({
         date: point.date,
         value: point.visitors,
-        detail: `${formatCount(point.visitors)} visitas; ${formatCount(point.pageviews)} vistas de página`,
+        detail: `${formatCount(point.visitors)} visitas`,
       }))
     : analytics.commerce.daily.map((point) => ({
         date: point.date,
-        value: point.add_to_cart + point.whatsapp_checkout,
-        detail: `${formatCount(point.add_to_cart + point.whatsapp_checkout)} eventos; ${formatCount(point.add_to_cart)} clics en Agregar; ${formatCount(point.whatsapp_checkout)} intentos por WhatsApp`,
+        value: (point.product_view ?? 0) + point.add_to_cart,
+        detail: `${formatCount((point.product_view ?? 0) + point.add_to_cart)} eventos; ${formatCount(point.product_view ?? 0)} vistas de producto; ${formatCount(point.add_to_cart)} clics en Agregar`,
       }));
   const chartDays = Math.max(chartPoints.length, 1);
   const maxValue = Math.max(1, ...chartPoints.map((point) => point.value));
@@ -97,7 +104,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           <h2>Actividad del catálogo</h2>
           <p className="web-panel__hint">
             {hasTraffic
-              ? "Visitas y vistas de página confirmadas por Cloudflare; los eventos comerciales se conservan por separado en Turso."
+              ? "Visitas confirmadas por Cloudflare; los eventos comerciales se conservan por separado en Turso."
               : "Eventos comerciales propios almacenados en Turso. Las visitas se muestran solo cuando la fuente técnica está conectada."}
           </p>
         </div>
@@ -150,23 +157,92 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           icon={<Eye size={18} />}
         />
         <AnalyticsMetric
-          label="Vistas de página"
-          value={metricValue(analytics.traffic.pageviews)}
-          hint="Web Analytics"
-          icon={<BarChart3 size={18} />}
-        />
-        <AnalyticsMetric
           label="Clics en Agregar"
           value={metricValue(analytics.commerce.add_to_cart_events)}
           hint={`${metricValue(analytics.commerce.units_added)} unidades`}
           icon={<ShoppingCart size={18} />}
         />
         <AnalyticsMetric
-          label="Intentos por WhatsApp"
-          value={metricValue(analytics.commerce.whatsapp_intents)}
-          hint={formatUsdMinor(analytics.commerce.potential_value_usd_minor)}
-          icon={<MessageCircle size={18} />}
+          label="Vistas de producto"
+          value={metricValue(analytics.commerce.product_view_events ?? 0)}
+          hint="Detalle abierto desde el catálogo"
+          icon={<MousePointerClick size={18} />}
         />
+        <AnalyticsMetric
+          label="Clics a WhatsApp"
+          value={metricValue(analytics.commerce.whatsapp_intents)}
+          hint="Pedidos iniciados"
+          icon={<Send size={18} />}
+        />
+      </section>
+
+      <section
+        className="page__panel web-analytics__commerce-summary"
+        aria-label="Resumen comercial"
+      >
+        <div className="page__panel-head">
+          <div>
+            <h2>Resumen comercial</h2>
+            <p className="web-panel__hint">Indicadores de intención, no ventas confirmadas.</p>
+          </div>
+          <Badge tone="neutral">Sin PII</Badge>
+        </div>
+        <div className="web-analytics__commerce-grid">
+          <div>
+            <span>Unidades agregadas</span>
+            <strong>{formatCount(analytics.commerce.units_added)}</strong>
+          </div>
+          <div>
+            <span>Valor potencial estimado</span>
+            <strong>{formatUsdMinor(analytics.commerce.potential_value_usd_minor)}</strong>
+          </div>
+          <div>
+            <span>WhatsApp / agregar</span>
+            <strong>
+              {conversionRate(
+                analytics.commerce.add_to_cart_events,
+                analytics.commerce.whatsapp_intents,
+              )}
+            </strong>
+            <small>{formatCount(analytics.commerce.whatsapp_intents)} clics de WhatsApp</small>
+          </div>
+        </div>
+        <p className="web-analytics__privacy-note">
+          El valor es orientativo: se calcula con los carritos enviados a WhatsApp y no identifica
+          individualmente a los visitantes.
+        </p>
+      </section>
+
+      <section className="page__panel web-analytics__daily-card" aria-label="Potencial por día">
+        <div className="page__panel-head">
+          <div>
+            <h2>Potencial por día</h2>
+            <p className="web-panel__hint">
+              Valor de los carritos enviados a WhatsApp en cada fecha.
+            </p>
+          </div>
+          <Badge tone="neutral">USD</Badge>
+        </div>
+        <div className="web-analytics__table-wrap">
+          <table className="web-analytics__daily-table">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Clics WhatsApp</th>
+                <th scope="col">Valor potencial</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analytics.commerce.daily.map((point) => (
+                <tr key={point.date}>
+                  <th scope="row">{point.date}</th>
+                  <td>{formatCount(point.whatsapp_checkout)}</td>
+                  <td>{formatUsdMinor(point.amount_usd_minor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="page__panel web-analytics__chart-card">
@@ -254,7 +330,7 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
           <div className="page__panel-head">
             <div>
               <h2>Productos con interés</h2>
-              <p className="web-panel__hint">Eventos de añadido al carrito</p>
+              <p className="web-panel__hint">Vistas de producto y añadidos al carrito</p>
             </div>
             <MousePointerClick size={18} aria-hidden="true" className="web-analytics__accent" />
           </div>
@@ -268,7 +344,9 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                     <strong>{product.product_name}</strong>
                     <span>{product.product_slug}</span>
                   </div>
-                  <b>{product.units_added} uds.</b>
+                  <b>
+                    {product.product_views ?? 0} vistas · {product.units_added} uds.
+                  </b>
                 </li>
               ))}
             </ul>
@@ -291,9 +369,12 @@ export function AnalyticsPanel({ analytics, loading = false, onRangeChange }: An
                 <li key={source.source}>
                   <div>
                     <strong>{source.source}</strong>
-                    <span>{source.add_to_cart} carritos</span>
+                    <span>
+                      {source.product_view ?? 0} vistas · {source.add_to_cart} añadidos ·{" "}
+                      {source.whatsapp_checkout} WhatsApp
+                    </span>
                   </div>
-                  <b>{source.whatsapp_checkout} WhatsApp</b>
+                  <b>{(source.product_view ?? 0) + source.add_to_cart} eventos</b>
                 </li>
               ))}
             </ul>

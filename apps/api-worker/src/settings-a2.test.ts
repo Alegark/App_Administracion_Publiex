@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   COMPANY_PROFILE_ENDPOINT,
   DOCUMENT_SETTINGS_ENDPOINT,
+  QUOTES_ENDPOINT,
   type CompanyProfileResponse,
   type DocumentSettingsResponse,
 } from "@publiex/api-contract";
@@ -296,5 +297,113 @@ describe("SET-A2 company and document settings API", () => {
       { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD },
     );
     expect(invalid.status).toBe(400);
+  });
+
+  it("marca números emitidos y bloquea cambios de formato o retrocesos", async () => {
+    const { handler, token } = await setup();
+    const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+    const initialResponse = await handler(
+      authorizedRequest(DOCUMENT_SETTINGS_ENDPOINT, token),
+      env,
+    );
+    const initial = (await initialResponse.json()) as DocumentSettingsResponse;
+    expect(initial.sequences.find((sequence) => sequence.document_type === "quote")).toMatchObject({
+      has_issued_documents: false,
+    });
+
+    const create = await handler(
+      authorizedRequest(QUOTES_ENDPOINT, token, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "88888888-8888-4888-8888-888888888888",
+        },
+        body: JSON.stringify({
+          currency: "USD",
+          business_date: "2026-08-27",
+          customer_id: null,
+          customer_name_snapshot: null,
+          contact_phone_snapshot: null,
+          contact_email_snapshot: null,
+          general_discount_minor: 0,
+          tax_enabled: false,
+          tax_rate_basis_points: 0,
+          items: [
+            {
+              sort_order: 0,
+              category_name_snapshot: "Prueba",
+              product_name_snapshot: "Documento",
+              quantity: 1,
+              listed_unit_price_minor: 100,
+              applied_unit_price_minor: 100,
+              is_custom: true,
+            },
+          ],
+        }),
+      }),
+      env,
+    );
+    expect(create.status).toBe(201);
+
+    const emittedResponse = await handler(
+      authorizedRequest(DOCUMENT_SETTINGS_ENDPOINT, token),
+      env,
+    );
+    const emitted = (await emittedResponse.json()) as DocumentSettingsResponse;
+    const quoteSequence = emitted.sequences.find((sequence) => sequence.document_type === "quote");
+    if (!quoteSequence) throw new Error("falta secuencia de cotizaciones");
+    expect(quoteSequence.has_issued_documents).toBe(true);
+
+    const formatChange = await handler(
+      authorizedRequest(DOCUMENT_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          tax_enabled: emitted.tax_enabled,
+          tax_rate_basis_points: emitted.tax_rate_basis_points,
+          default_payment_method: emitted.default_payment_method,
+          default_delivery_note: emitted.default_delivery_note,
+          default_terms: emitted.default_terms,
+          revision: emitted.revision,
+          sequences: emitted.sequences.map(
+            ({ document_type, prefix, next_value, padding, revision }) => ({
+              document_type,
+              prefix: document_type === "quote" ? "Q-" : prefix,
+              next_value,
+              padding,
+              revision,
+            }),
+          ),
+        }),
+      }),
+      env,
+    );
+    expect(formatChange.status).toBe(400);
+
+    const retreat = await handler(
+      authorizedRequest(DOCUMENT_SETTINGS_ENDPOINT, token, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          tax_enabled: emitted.tax_enabled,
+          tax_rate_basis_points: emitted.tax_rate_basis_points,
+          default_payment_method: emitted.default_payment_method,
+          default_delivery_note: emitted.default_delivery_note,
+          default_terms: emitted.default_terms,
+          revision: emitted.revision,
+          sequences: emitted.sequences.map(
+            ({ document_type, prefix, next_value, padding, revision }) => ({
+              document_type,
+              prefix,
+              next_value: document_type === "quote" ? 1 : next_value,
+              padding,
+              revision,
+            }),
+          ),
+        }),
+      }),
+      env,
+    );
+    expect(retreat.status).toBe(400);
   });
 });

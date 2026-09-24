@@ -131,7 +131,7 @@ function rowReceipt(row: SqlRow, items: readonly ReceiptItem[]): Receipt {
     order_document_number: requiredRowText(row, "order_document_number", 100),
     order_status: rowStatus(row),
     customer_id: nullableRowText(row, "customer_id", 200),
-    customer_name_snapshot: requiredRowText(row, "customer_name_snapshot", 300),
+    customer_name_snapshot: nullableRowText(row, "customer_name_snapshot", 300),
     contact_phone_snapshot: nullableRowText(row, "contact_phone_snapshot", 100),
     contact_email_snapshot: nullableRowText(row, "contact_email_snapshot", 320),
     document_snapshot: nullableRowText(row, "document_snapshot", 100),
@@ -294,6 +294,16 @@ export class ReceiptRepository {
     if (sequenceUpdate.rowsAffected !== 1) throw new RevisionConflictError();
 
     const receiptId = this.clock.uuid();
+    const previous = await transaction.execute(
+      `SELECT id FROM receipts
+       WHERE order_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 1`,
+      [orderId],
+    );
+    const supersedesReceiptId = previous.rows[0]
+      ? requiredRowText(previous.rows[0], "id", 200)
+      : null;
     const insert = await transaction.execute(
       `INSERT INTO receipts (
          id, document_number, order_id, order_document_number, order_status,
@@ -302,7 +312,7 @@ export class ReceiptRepository {
          business_date, items_subtotal_minor, general_discount_minor, tax_enabled,
          tax_rate_basis_points, tax_minor, total_minor, paid_minor, balance_minor,
          generated_for_payment_id, supersedes_receipt_id, created_by, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         receiptId,
         documentNumber,
@@ -310,7 +320,7 @@ export class ReceiptRepository {
         requiredRowText(order, "document_number", 100),
         rowStatus({ order_status: order.status }),
         nullableRowText(order, "customer_id", 200),
-        requiredRowText(order, "customer_name_snapshot", 300),
+        nullableRowText(order, "customer_name_snapshot", 300),
         nullableRowText(order, "contact_phone_snapshot", 100),
         nullableRowText(order, "contact_email_snapshot", 320),
         nullableRowText(order, "document_snapshot", 100),
@@ -325,6 +335,7 @@ export class ReceiptRepository {
         rowInteger(order, "paid_minor"),
         rowInteger(order, "balance_minor"),
         paymentId,
+        supersedesReceiptId,
         actor,
         now,
       ],

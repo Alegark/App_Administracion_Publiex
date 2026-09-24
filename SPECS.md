@@ -129,7 +129,8 @@ y pipeline de despliegue:
 bundle, origen o política de acceso entre ambas. El administrativo exige el
 login Auth0 del Worker/BFF; Cloudflare Access queda como rollback durante el
 cutover y no se combina con Auth0. La web pública permanece anónima y consume
-únicamente la allowlist de `GET /api/v1/catalog/*`. Los dos Workers pueden
+únicamente la allowlist de `GET /api/v1/catalog/*` y el POST versionado de
+captura de cotización descrito en COT-A2. Los dos Workers pueden
 coordinar Turso y R2 dentro del mismo entorno, pero mantienen secretos,
 bindings, telemetría y deploys separados. La decisión y su plan de cutover están en
 `docs/decisions/0011-separated-public-admin-deployments.md`.
@@ -311,15 +312,21 @@ USDC no viene preconfigurado, pero puede añadirse después.
 - mostrar hora local configurada;
 - conservar fecha comercial cuando aplique.
 
-## 7.4 No borrar históricos
+## 7.4 Conservación y retención de históricos
 
-Usar estado/archivo cuando existan relaciones:
+Conservar históricos por defecto y usar estado/archivo cuando existan
+relaciones:
 
 - producto activo/inactivo;
-- cotización cerrada;
 - pedido conservado;
 - pagos conservados;
 - auditoría de correcciones.
+
+Las cotizaciones cerradas tienen la excepción explícita de RET-A1/RET-A2: solo el
+propietario puede configurar una política de retención, y el proceso aprobado
+puede purgar de forma irreversible las cotizaciones `closed` que cumplan su
+plazo, gracia y exclusiones. Las cotizaciones abiertas, convertidas o
+vinculadas a un pedido se conservan.
 
 ## 7.5 Auditoría
 
@@ -449,10 +456,30 @@ Regla canónica de contacto V1:
 - V1 no verifica que una cuenta exista en WhatsApp: la acción solo construye el
   enlace manual aprobado cuando hay teléfono válido y disponibilidad declarada.
 
-El archivo masivo de contactos del dueño será un corte posterior, únicamente
-cuando la aplicación esté terminada. Deberá incluir preview, normalización,
-deduplicación, reporte de excepciones y confirmación explícita antes de escribir;
-no puede sobrescribir datos silenciosamente ni forma parte del corte actual.
+### Google Contacts para Clientes (GC-A1–GC-A3 local)
+
+La conexión opcional de Google Contacts usa una cuenta comercial dedicada por
+entorno cuando sea posible y, si la agenda es mixta, un grupo comercial
+seleccionado por `resourceName`. La dirección es únicamente Google Contacts →
+Publiex: People API se consulta con `contacts.readonly`, nunca se escribe en
+Google y nunca se integra la API de WhatsApp. People API no indica si un número
+fue usado en WhatsApp, por lo que `whatsapp_available` inicia en `false` y solo
+puede marcarse mediante una selección explícita dentro de la confirmación.
+
+El Worker conserva una réplica mínima, ejecuciones y propuestas; no guarda la
+respuesta cruda, fotos, notas ni campos no allowlisted. Cada alta, vínculo,
+actualización o baja de origen exige preview, normalización, deduplicación,
+revisiones actuales, idempotencia y confirmación explícita. Desconectar revoca
+si es posible y elimina material de token sin borrar Clientes, vínculos ni
+auditoría. El refresh token permanece cifrado con AES-GCM en Turso y la clave
+solo existe como secret de Worker por entorno.
+
+La capacidad está restringida inicialmente a `owner_admin` con
+`customers.contacts.manage` resuelto por el directorio interno de Access. El
+flujo Auth0 vigente no entrega aún ese permiso al Worker y debe fallar cerrado
+hasta que una decisión posterior defina esa frontera. El refresco programado
+reutiliza el cron existente y fija aproximadamente doce horas desde la última
+sincronización exitosa; nunca aplica Clientes en segundo plano.
 
 Ficha calculada:
 
@@ -552,9 +579,23 @@ alcance.
 
 Permitido.
 
-`customer_id` puede ser null. Si hay datos puntuales, guardar snapshot de contacto sin obligar a crear ficha CRM.
+`customer_id` puede ser null tanto en cotizaciones como en pedidos. La identidad
+comercial puede ser una de estas cuatro opciones:
 
-Cotización sí debe tener al menos un contacto/datos identificables.
+- cliente existente, resolviendo en el servidor el snapshot vigente aunque no
+  tenga teléfono o correo;
+- contacto temporal, guardando nombre obligatorio y datos opcionales solo en el
+  snapshot de la cotización o pedido;
+- sin cliente/contacto, con todos los campos de identidad en null;
+- crear cliente nuevo desde el editor y continuar como cliente existente.
+
+Un registro sin cliente no puede mezclar datos parciales de identidad. Si se
+elige esa opción, nombre, teléfono, correo, documento y dirección se persisten
+como null. El contacto temporal nunca crea una ficha CRM por sí solo.
+
+Los listados, recibos, pagos, dashboard, vistas previas y PDFs presentan
+`Sin cliente asignado` cuando el snapshot es null. Convertir una cotización sin
+cliente a pedido conserva null y no fabrica un nombre.
 
 ---
 
@@ -761,7 +802,43 @@ Estados:
 - `converted` / Convertida
 - `closed` / Cerrada/no concretada
 
-No eliminar cotizaciones cerradas del histórico.
+La vigencia comercial y la retención técnica son reglas distintas. Una
+cotización abierta no se cierra automáticamente y una cotización convertida
+conserva su relación con el pedido. Las cotizaciones cerradas pueden entrar en
+una política administrativa de retención; la purga nunca alcanza cotizaciones
+abiertas, convertidas o vinculadas a un pedido.
+
+## Retención de cotizaciones cerradas (RET-A1 / RET-A2)
+
+La política es exclusiva del propietario y ofrece `1`, `3`, `6`, `12`, `24`
+meses o `Nunca`; el valor inicial recomendado es `3` meses. El plazo total se
+calcula en UTC desde `closed_at`, con ajuste calendario para fin de mes. El
+aviso es una segunda configuración independiente con opciones `7`, `15`, `30`
+o `60` días; su valor inicial recomendado es `30` días. La fecha final
+`retention_purge_at` siempre es `closed_at + retention_months`; el proceso
+diario marca la cotización como pendiente en `purge_at - grace_days`, con tope
+en `closed_at`. Después de esa fecha, un lote transaccional de hasta 50
+cotizaciones elimina la fila y sus dependencias comerciales. Cambiar la
+política conserva la fecha ya fijada de las cotizaciones pendientes y solo se
+aplica a nuevas marcas. Reabrir una cotización antes de la purga la excluye,
+limpia la fecha efectiva y restaura el estado activo de retención.
+
+El proceso usa el cron existente con una guarda de una ejecución por día UTC y
+un flag independiente para detener nuevas marcas y purgas. Conserva para
+siempre el número en `quote_number_history`, un registro mínimo sin PII y un
+agregado mensual de importes/conteos. Los PDFs relacionados se convierten en
+tombstones para la limpieza R2 existente; los guards COT-A3 se invalidan por
+cascade. El borrado final es irreversible y no se aplica a cotizaciones
+vinculadas a órdenes.
+
+Cuando la gracia supera el plazo total, el aviso se fija al mismo `closed_at`.
+Si la política cambia a `Nunca`, el scheduled handler no marca ni purga: los
+pendientes quedan suspendidos y conservan su `retention_purge_at` ya
+comunicado. Al reactivar una política, la ejecución retoma esas fechas
+persistidas y solo marca nuevas cotizaciones con la política vigente. La API
+expone `retention_paused` y `pending_purge_count` para que Settings muestre el
+estado suspendido. El flag apagado detiene el scheduled handler completo y no
+restaura filas purgadas.
 
 ## Cierre sugerido
 
@@ -788,6 +865,96 @@ Copiar sin reescritura:
 - precios;
 - descuentos;
 - observaciones relevantes.
+
+## Captura pública desde el carrito (COT-A2)
+
+El clic de llevar a WhatsApp puede crear una cotización `open` numerada con
+origen `web`, actor `system:public-web`, sin cliente, contacto ni datos de
+identidad. La cotización conserva los productos, descuentos, IVA y precios
+calculados por el servidor. Después el administrativo puede asignar un cliente
+existente, crear uno en contexto, guardar un contacto temporal, mantenerla sin
+cliente/contacto, cerrarla o convertirla a pedido usando los flujos existentes.
+
+La web pública envía `POST /api/v1/catalog/quote-checkouts` con contrato v1
+estricto e `Idempotency-Key` UUID v4. La solicitud solo contiene líneas por ID,
+cantidad, factura, moneda visible y el total USD mostrado como detector de
+cambio; el servidor nunca acepta precios, descuentos, actor o cliente desde el
+navegador. La validación exige producto publicado y activo, además de
+pertenencia de la variante cuando se envía. `web_available_quantity` igual a
+`0` o `null` significa `Por encargo`: sigue siendo una línea cotizable y no se
+interpreta como producto inexistente. La respuesta es una allowlist pública
+con referencia, importes, tasa visible cuando aplique y líneas confirmadas;
+nunca incluye snapshots, auditoría, usuario, cliente, correo o teléfono.
+
+El alcance usa el scope de idempotencia `public-quote-checkout:v1`, normaliza
+líneas repetidas y conserva el resultado público mínimo para replay. Un replay
+devuelve la misma referencia aunque después cambie el catálogo o se edite la
+cotización. El límite inicial es 16 KiB, 1–50 líneas y 1–1000 unidades por
+línea. La interfaz de rate limit distribuido queda preparada, pero su recurso
+remoto requiere un gate separado; si falta, la captura responde 503.
+
+`PUBLIC_QUOTE_CAPTURE_ENABLED=false` es el valor inicial y conserva el envío
+manual previo. Con la captura habilitada, el CTA público sigue mostrando
+`Enviar pedido al WhatsApp`: el navegador crea la captura silenciosamente,
+genera una clave nueva para cada clic completado y abre WhatsApp en la misma
+pestaña con `Pedido #<referencia>` y el resumen confirmado. No se persiste ni
+se reutiliza una cotización completada en el navegador, de modo que el
+siguiente clic deliberado crea una nueva oportunidad; el carrito se conserva
+ante errores. Un 409 de precio muestra el nuevo total para aceptación
+explícita; no se crea la cotización hasta que el usuario reintenta con ese
+importe. No existe GET público por referencia.
+
+## Guard comercial de repetición pública (COT-A3)
+
+Con `PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED=true`, el Worker público entrega una
+cookie técnica first-party aleatoria con `Secure`, `HttpOnly`, `SameSite=Lax` y
+`Path=/`. Solo envía al RPC el SHA-256 de esa cookie; no se guardan cookies,
+IP, User-Agent ni huellas de hardware. El servidor calcula la huella canónica
+con los `productId`, `variantId`, cantidades, `needsInvoice` y el total USD
+validado, sin usar la moneda de visualización.
+
+La tabla acotada de guardas conserva el resultado público de la primera
+cotización durante diez minutos. Para el mismo navegador y huella no se
+consume secuencia ni cuota diaria, se devuelve la misma referencia y el
+checkout abre WhatsApp normalmente. Cambiar producto, variante, cantidad,
+factura o total validado, usar otro navegador o superar la ventana permite una
+nueva cotización. La reclamación y finalización de la guarda suceden dentro de
+la transacción Turso que crea la cotización; las solicitudes concurrentes
+comparten una sola referencia. Una limpieza limitada elimina guardas vencidas.
+
+El argumento RPC de contexto es opcional para permitir desplegar primero el
+administrativo y después el público. `PUBLIC_QUOTE_DUPLICATE_GUARD_ENABLED=false`
+mantiene una cotización por clic y deja intactas las guardas y cotizaciones ya
+creadas. El límite distribuido de cinco intentos por sesenta segundos y la
+cuota global de cien cotizaciones por día permanecen vigentes.
+
+## Numeración configurable y renumeración de cotizaciones (NUM-A1)
+
+Las secuencias tienen prefijo, relleno y próximo número configurables antes de
+emitir el primer documento. La Configuración etiqueta el último campo como
+`Próximo número a emitir`; si el último número externo fue 150, se ingresa 151.
+Después de emitir un documento, prefijo y relleno quedan bloqueados. El
+próximo número solo puede avanzar y debe producir un número que no esté en el
+historial de la secuencia.
+
+Cada cotización conserva su UUID interno y puede usar la acción administrativa
+`Cambiar número` en estado abierta, cerrada o convertida. Solo la ruta privada
+autorizada para owner/admin acepta un entero positivo y una razón obligatoria;
+el servidor aplica el prefijo y relleno vigentes. La confirmación muestra el
+número anterior y el nuevo. En una cotización convertida el número del pedido
+permanece intacto.
+
+`quote_number_history` es append-only, reserva cada número emitido o
+renumerado y se backfillea con las cotizaciones existentes. El historial no se
+elimina al borrar una cotización. La reclamación del número, el cambio de
+`quotes.document_number`, la revisión optimista, el avance de secuencia cuando
+corresponde, la actualización del resultado de replay COT-A3 y la auditoría
+son una única transacción idempotente. Los conflictos únicos o de revisión no
+consumen número ni dejan cambios parciales.
+
+Los PDFs y mensajes anteriores mantienen el número con el que fueron emitidos;
+los documentos futuros leen el número actual y la UI advierte esta diferencia.
+La acción no renumera pedidos ni recibos.
 
 ---
 
@@ -1037,6 +1204,9 @@ Persistente entre reinicios.
 No usar ID primario como número de documento.
 
 Configurable desde Configuración con advertencia y sin permitir duplicados.
+Después de la primera emisión, el prefijo y el relleno no cambian; el próximo
+número solo avanza. Las correcciones de cotización se registran en un historial
+append-only y no liberan números anteriores.
 
 ---
 
@@ -1098,13 +1268,18 @@ No enviar automáticamente sin confirmación V1.
 
 # 20. WhatsApp V1
 
-No integrar WhatsApp API.
+No integrar WhatsApp API ni webhooks en este corte. COT-A2 agrega una captura
+server-side de la cotización antes de abrir el enlace manual; no envía el
+mensaje por cuenta propia ni considera el clic una venta.
 
 Funciones:
 
 - abrir chat del cliente;
 - prellenar texto cuando sea posible;
 - facilitar envío manual de presupuesto/recibo.
+- crear una cotización abierta desde el carrito público cuando la captura esté
+  habilitada, conservando el carrito y permitiendo reabrir el enlace después;
+- mantener el flujo manual existente cuando la captura esté deshabilitada.
 
 Desktop:
 - abrir WhatsApp Web/app;
@@ -1574,6 +1749,8 @@ La web:
 - muestra productos con `is_web_visible=true`;
 - carrito;
 - envío a WhatsApp;
+- captura opcional de cotización desde el carrito mediante
+  `POST /api/v1/catalog/quote-checkouts`;
 - tasa pública;
 - analíticas actuales.
 

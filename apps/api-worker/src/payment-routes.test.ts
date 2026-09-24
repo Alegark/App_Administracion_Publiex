@@ -145,13 +145,15 @@ async function seedOrderItem(executor: TursoExecutor, orderId = "order-1") {
 }
 
 function paymentInput(orderId = "order-1", overrides: Partial<CreatePaymentRequest> = {}) {
-  return {
+  const { idempotency_key: _ignored, ...rest } = {
     order_id: orderId,
-    currency: "USD",
+    currency: "USD" as const,
     amount_minor: 250,
     method_code: "CASH_USD",
     ...overrides,
-  } satisfies CreatePaymentRequest;
+  };
+  void _ignored;
+  return rest;
 }
 
 async function readBody(response: Response): Promise<Record<string, unknown>> {

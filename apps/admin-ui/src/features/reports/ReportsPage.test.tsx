@@ -83,7 +83,7 @@ const customers: CustomersReportResponse = {
 const payments: PaymentsReportResponse = {
   report: "payments",
   period: sales.period,
-  filters: { category_id: null },
+  filters: { category_id: null, payment_method_codes: ["CASH_USD"] },
   kpis: { payment_count: 2, usd_minor: 5000, ves_minor: 120000 },
   rows: [
     {

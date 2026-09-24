@@ -125,6 +125,7 @@ function paymentInput(orderId = "order-1", overrides: Partial<CreatePaymentReque
     currency: "USD",
     amount_minor: 250,
     method_code: "CASH_USD",
+    idempotency_key: `payment-key-${orderId}-${overrides.amount_minor ?? 250}`,
     ...overrides,
   } satisfies CreatePaymentRequest;
 }
@@ -325,6 +326,22 @@ describe("PaymentRepository", () => {
         "order-1",
       ]),
     ).toEqual({ rows: [{ count: 1 }], rowsAffected: 1 });
+  });
+
+  it("rechaza un alta sin idempotency_key", async () => {
+    const { repository } = await setup();
+    await expect(
+      repository.create(
+        {
+          order_id: "order-1",
+          currency: "USD",
+          amount_minor: 250,
+          method_code: "CASH_USD",
+        } as CreatePaymentRequest,
+        "owner",
+        "payment-missing-key",
+      ),
+    ).rejects.toBeInstanceOf(PaymentValidationError);
   });
 
   it("audita y publica el evento recorded al crear un pago", async () => {

@@ -71,20 +71,21 @@ export class PaymentMethodSettingsRepository {
       const currentMethods = new Map(current.methods.map((method) => [method.code, method]));
       const currentAccounts = new Map(current.accounts.map((account) => [account.id, account]));
       const requestedMethods = new Map(input.methods.map((method) => [method.code, method]));
+      const newMethods = input.methods.filter((method) => method.revision === 0);
       const requestedAccountIds = new Set(
         input.accounts
           .map((account) => account.id)
           .filter((id): id is string => typeof id === "string"),
       );
 
-      if (requestedMethods.size !== currentMethods.size) {
+      if (requestedMethods.size < currentMethods.size) {
         throw new PaymentMethodSettingsValidationError(
-          "La lista de métodos debe conservar los métodos existentes.",
+          "La lista de métodos debe conservar los métodos existentes; los nuevos se agregan aparte.",
         );
       }
       for (const currentMethod of current.methods) {
         const requested = requestedMethods.get(currentMethod.code);
-        if (!requested) {
+        if (!requested || requested.revision === 0) {
           throw new PaymentMethodSettingsValidationError(
             "La lista de métodos debe conservar los métodos existentes.",
           );
@@ -96,6 +97,13 @@ export class PaymentMethodSettingsRepository {
         }
         if (requested.revision !== currentMethod.revision) throw new RevisionConflictError();
       }
+      for (const method of newMethods) {
+        if (currentMethods.has(method.code)) {
+          throw new PaymentMethodSettingsValidationError(
+            "El código del nuevo método ya está en uso.",
+          );
+        }
+      }
       for (const account of current.accounts) {
         if (!requestedAccountIds.has(account.id)) {
           throw new PaymentMethodSettingsValidationError(
@@ -104,7 +112,10 @@ export class PaymentMethodSettingsRepository {
         }
       }
 
-      const methodCodes = new Set(current.methods.map((method) => method.code));
+      const methodCodes = new Set([
+        ...currentMethods.keys(),
+        ...newMethods.map((method) => method.code),
+      ]);
       for (const account of input.accounts) {
         if (!methodCodes.has(account.method_code)) {
           throw new PaymentMethodSettingsValidationError("La cuenta usa un método inexistente.");
@@ -117,6 +128,26 @@ export class PaymentMethodSettingsRepository {
       }
 
       const now = this.clock.nowIso();
+      for (const method of newMethods) {
+        const methodInsert = await transaction.execute(
+          `INSERT INTO payment_methods (code, label, currency, is_active, display_order)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            method.code,
+            method.label.trim(),
+            method.currency,
+            method.is_active ? 1 : 0,
+            method.display_order,
+          ],
+        );
+        if (methodInsert.rowsAffected !== 1) throw new TursoUnavailableError();
+        const settingsInsert = await transaction.execute(
+          `INSERT INTO payment_method_settings (code, revision, updated_at, updated_by)
+           VALUES (?, 1, ?, ?)`,
+          [method.code, now, actor],
+        );
+        if (settingsInsert.rowsAffected !== 1) throw new TursoUnavailableError();
+      }
       for (const currentMethod of current.methods) {
         const requested = requestedMethods.get(currentMethod.code);
         if (!requested) throw new PaymentMethodSettingsValidationError();

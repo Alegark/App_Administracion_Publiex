@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { PRODUCT_MEDIA_MAX_ITEMS } from "@publiex/api-contract";
 import type { ProductMedia } from "@publiex/api-contract";
 import { Badge, Button, Input, Modal, useToast } from "@publiex/ui";
 import { ArrowDown, ArrowUp, ImageOff, Save, Star, Trash2, Upload } from "lucide-react";
@@ -18,6 +19,8 @@ import {
 interface ProductMediaManagerProps {
   readonly productId: string | null;
   readonly readOnly: boolean;
+  readonly pendingFiles?: readonly File[];
+  readonly onPendingFilesChange?: (files: readonly File[]) => void;
 }
 
 type MediaStatus = "idle" | "loading" | "ready" | "error";
@@ -61,15 +64,23 @@ export function ProductMediaPreview({ productId, item }: ProductMediaPreviewProp
   );
 }
 
-export function ProductMediaManager({ productId, readOnly }: ProductMediaManagerProps) {
+export function ProductMediaManager({
+  productId,
+  readOnly,
+  pendingFiles = [],
+  onPendingFilesChange,
+}: ProductMediaManagerProps) {
   const [media, setMedia] = useState<readonly ProductMedia[]>([]);
   const [status, setStatus] = useState<MediaStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<ProductMedia | null>(null);
   const { toast } = useToast();
+
+  function updatePendingFiles(files: readonly File[]) {
+    onPendingFilesChange?.(files);
+  }
 
   useEffect(() => {
     if (!productId) {
@@ -180,14 +191,51 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
     );
   }
 
-  function uploadSelectedFile() {
-    if (!productId || !selectedFile || readOnly || busy) return;
-    void runMutation(
-      "upload",
-      () => uploadProductMedia(productId, selectedFile),
-      "Imagen subida y asociada al producto.",
-    );
-    setSelectedFile(null);
+  function chooseFiles(files: FileList | null) {
+    if (!files || readOnly) return;
+    const next = [...pendingFiles];
+    const existing = new Set(next.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
+    for (const file of Array.from(files)) {
+      const key = `${file.name}:${file.size}:${file.lastModified}`;
+      if (existing.has(key)) continue;
+      existing.add(key);
+      next.push(file);
+      if (next.length >= PRODUCT_MEDIA_MAX_ITEMS) break;
+    }
+    updatePendingFiles(next.slice(0, PRODUCT_MEDIA_MAX_ITEMS));
+  }
+
+  function removePendingFile(file: File) {
+    updatePendingFiles(pendingFiles.filter((candidate) => candidate !== file));
+  }
+
+  async function uploadPendingFiles() {
+    if (!productId || readOnly || busy || pendingFiles.length === 0) return;
+    setBusy("pending-upload");
+    setError(null);
+    let remaining = [...pendingFiles];
+    try {
+      for (const file of pendingFiles) {
+        const next = await uploadProductMedia(productId, file);
+        setMedia(next);
+        setAltDrafts((current) => {
+          const merged = { ...current };
+          for (const item of next) merged[item.media_id] = item.alt_text ?? "";
+          return merged;
+        });
+        remaining = remaining.filter((candidate) => candidate !== file);
+        updatePendingFiles(remaining);
+      }
+      toast("Imágenes subidas y asociadas al producto.", "success");
+    } catch (uploadError: unknown) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "No se pudieron subir todas las imágenes.",
+      );
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -201,34 +249,68 @@ export function ProductMediaManager({ productId, readOnly }: ProductMediaManager
             <h3 id="product-media-title">Imágenes</h3>
             <p>La portada, el orden y el texto alternativo se guardan junto al archivo en R2.</p>
           </div>
-          {!readOnly && productId ? (
+          {!readOnly ? (
             <div className="product-media__upload">
               <label className="publiex-button publiex-button--secondary publiex-button--sm">
                 <Upload size={15} aria-hidden="true" />
-                Elegir imagen
+                Elegir imágenes
                 <input
                   type="file"
                   accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
-                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                  multiple
+                  onChange={(event) => {
+                    chooseFiles(event.target.files);
+                    event.currentTarget.value = "";
+                  }}
                   disabled={Boolean(busy)}
                 />
               </label>
-              {selectedFile ? (
+              {pendingFiles.length > 0 && productId ? (
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={uploadSelectedFile}
+                  onClick={() => void uploadPendingFiles()}
                   disabled={Boolean(busy)}
                 >
-                  Subir {selectedFile.name}
+                  Subir {pendingFiles.length} pendiente{pendingFiles.length === 1 ? "" : "s"}
                 </Button>
               ) : null}
             </div>
           ) : null}
         </div>
 
+        {pendingFiles.length > 0 ? (
+          <div className="product-media__pending" aria-live="polite">
+            <div className="product-media__pending-head">
+              <strong>
+                {pendingFiles.length} imagen{pendingFiles.length === 1 ? "" : "es"} pendiente
+                {pendingFiles.length === 1 ? "" : "s"}
+              </strong>
+              <span>{productId ? "Listas para subir" : "Se subirán al guardar el producto"}</span>
+            </div>
+            <ul className="product-media__pending-list">
+              {pendingFiles.map((file) => (
+                <li key={`${file.name}:${file.size}:${file.lastModified}`}>
+                  <span title={file.name}>{file.name}</span>
+                  {!readOnly ? (
+                    <button
+                      type="button"
+                      onClick={() => removePendingFile(file)}
+                      disabled={Boolean(busy)}
+                    >
+                      Quitar
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {!productId ? (
-          <p className="product-editor__empty">Guarda el producto para administrar sus imágenes.</p>
+          <p className="product-editor__empty">
+            Puedes seleccionar imágenes ahora; se asociarán al producto después de guardarlo.
+          </p>
         ) : status === "loading" ? (
           <p className="product-editor__message" role="status">
             Cargando imágenes…

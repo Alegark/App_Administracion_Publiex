@@ -77,7 +77,7 @@ interface NormalizedPaymentInput {
   readonly reference: string | null;
   readonly note: string | null;
   readonly exchangeRateMinorPerUsd: number | null;
-  readonly idempotencyKey: string | null;
+  readonly idempotencyKey: string;
 }
 
 interface OrderBalanceRow {
@@ -127,7 +127,7 @@ function normalizeInput(input: CreatePaymentRequest): NormalizedPaymentInput {
   const methodCode = optionalText(input.method_code, "method_code", 100);
   const reference = optionalText(input.reference, "reference", 120);
   const note = optionalText(input.note, "note", 500);
-  const idempotencyKey = optionalText(input.idempotency_key, "idempotency_key", 200);
+  const idempotencyKey = requiredText(input.idempotency_key, "idempotency_key", 200);
   const rawRate = input.exchange_rate_minor_per_usd;
 
   if (input.currency === "USD") {
@@ -247,13 +247,19 @@ function rowPaymentListItem(row: SqlRow): PaymentListItem {
   return {
     ...rowPayment(row),
     order_document_number: boundedRowText(row, "order_document_number", 200),
-    customer_name_snapshot: boundedRowText(row, "customer_name_snapshot", 300),
+    customer_name_snapshot: nullableBoundedRowText(row, "customer_name_snapshot", 300),
   };
 }
 
 function boundedRowText(row: SqlRow, key: string, maxLength: number): string {
   const value = rowRequiredText(row, key);
   if (value.length > maxLength) throw new TursoUnavailableError();
+  return value;
+}
+
+function nullableBoundedRowText(row: SqlRow, key: string, maxLength: number): string | null {
+  const value = rowText(row, key);
+  if (value !== null && value.length > maxLength) throw new TursoUnavailableError();
   return value;
 }
 
@@ -339,20 +345,17 @@ export class PaymentRepository {
       this.createWithin(transaction, normalized, normalizedActor, normalizedRequestId);
 
     try {
-      if (normalized.idempotencyKey) {
-        return (
-          await withIdempotency(
-            this.executor,
-            this.clock,
-            PAYMENT_IDEMPOTENCY_SCOPE,
-            normalized.idempotencyKey,
-            normalizedActor,
-            normalized,
-            operation,
-          )
-        ).value;
-      }
-      return await inTransaction(this.executor, operation);
+      return (
+        await withIdempotency(
+          this.executor,
+          this.clock,
+          PAYMENT_IDEMPOTENCY_SCOPE,
+          normalized.idempotencyKey,
+          normalizedActor,
+          normalized,
+          operation,
+        )
+      ).value;
     } catch (error) {
       if (error instanceof PaymentExceedsBalanceError) {
         await this.recordFailureEvent(normalizedActor, normalizedRequestId, normalized.orderId);

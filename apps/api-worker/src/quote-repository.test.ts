@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { applyMigrations } from "./migrate";
 import {
   DuplicateQuoteItemSortOrderError,
+  QuoteNumberConflictError,
   QuoteRepository,
   QuoteValidationError,
 } from "./quote-repository";
@@ -179,6 +180,18 @@ describe("QuoteRepository", () => {
       request_id: "quote-create",
     });
     expect(audit.rows[0]?.meta).not.toContain("Cliente Original");
+    const history = await executor.execute(
+      "SELECT document_number, change_type, actor, request_id FROM quote_number_history WHERE quote_id = ?",
+      [created.id],
+    );
+    expect(history.rows).toEqual([
+      {
+        document_number: "00001",
+        change_type: "issued",
+        actor: "owner",
+        request_id: "quote-create",
+      },
+    ]);
   });
 
   it("mantiene snapshots al leer aunque cambien customer y producto", async () => {
@@ -292,6 +305,51 @@ describe("QuoteRepository", () => {
         "quote-variant",
       ),
     ).rejects.toThrow(/variante/);
+  });
+
+  it("crea una cotizacion sin identidad comercial y conserva null al reabrir", async () => {
+    const { repository } = await createRepository();
+    const quote = await repository.create(
+      {
+        ...base,
+        customer_id: null,
+        customer_name_snapshot: null,
+        contact_phone_snapshot: null,
+        contact_email_snapshot: null,
+        document_snapshot: null,
+        address_snapshot: null,
+      },
+      "owner",
+      "quote-no-identity",
+    );
+
+    expect(quote).toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+      status: "open",
+    });
+    await expect(repository.get(quote.id)).resolves.toMatchObject({
+      customer_id: null,
+      customer_name_snapshot: null,
+    });
+  });
+
+  it("acepta un cliente existente aunque su ficha no tenga telefono ni email", async () => {
+    const { executor, repository } = await createRepository();
+    await executor.execute("UPDATE customers SET phone = NULL, email = NULL WHERE id = ?", [
+      "customer-1",
+    ]);
+
+    const quote = await repository.create({ ...base }, "owner", "quote-customer-without-contact");
+
+    expect(quote).toMatchObject({
+      customer_id: "customer-1",
+      customer_name_snapshot: "Cliente Original",
+      contact_phone_snapshot: null,
+      contact_email_snapshot: null,
+    });
   });
 
   it("filtra cotizaciones por cliente sin exponer cotizaciones sin cliente", async () => {
@@ -453,14 +511,14 @@ describe("QuoteRepository", () => {
     ).rejects.toThrow("pedido ya esta vinculado");
   });
 
-  it("get ausente y list resumen no exponen snapshots de contacto", async () => {
+  it("get ausente y list resumen exponen el nombre snapshot, no los contactos", async () => {
     const { repository } = await createRepository();
     expect(await repository.get("missing")).toBeUndefined();
     expect(await repository.list()).toEqual([]);
     const created = await repository.create(base, "owner", "quote-list");
     const list = await repository.list();
     expect(list[0]).toMatchObject({ id: created.id, document_number: "00001", status: "open" });
-    expect(list[0]).not.toHaveProperty("customer_name_snapshot");
+    expect(list[0]).toMatchObject({ customer_name_snapshot: "Cliente Original" });
   });
 
   it("busca cotizaciones por documento, cliente y contacto", async () => {
@@ -484,5 +542,178 @@ describe("QuoteRepository", () => {
     expect(await repository.list({ q: "example.com" })).toHaveLength(1);
     expect(await repository.list({ q: "J-9876" })).toHaveLength(1);
     expect(await repository.list({ q: "missing" })).toEqual([]);
+  });
+
+  it("filtra en Turso por created_at sin ocultar cotizaciones antiguas en memoria", async () => {
+    const { executor, repository } = await createRepository();
+    const recent = await repository.create(base, "owner", "quote-recent");
+    const older = await repository.create(
+      { ...base, customer_id: null, customer_name_snapshot: "Cliente anterior" },
+      "owner",
+      "quote-older",
+    );
+    await executor.execute("UPDATE quotes SET created_at = ? WHERE id = ?", [
+      "2026-07-20T00:00:00.000Z",
+      older.id,
+    ]);
+    await executor.execute("UPDATE quotes SET created_at = ? WHERE id = ?", [
+      "2026-08-22T00:00:00.000Z",
+      recent.id,
+    ]);
+
+    await expect(repository.list({ created_from: "2026-08-01T00:00:00.000Z" })).resolves.toEqual([
+      expect.objectContaining({ id: recent.id }),
+    ]);
+    await expect(repository.list()).resolves.toEqual([
+      expect.objectContaining({ id: recent.id }),
+      expect.objectContaining({ id: older.id }),
+    ]);
+  });
+
+  it("renumera de forma transaccional, conserva historial y actualiza el replay web", async () => {
+    const { executor, repository } = await createRepository();
+    const created = await repository.create(base, "owner", "quote-renumber-create");
+    await executor.execute(
+      `INSERT INTO public_quote_duplicate_guards
+         (visitor_hash, fingerprint_hash, quote_id, result_json, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        "v".repeat(64),
+        "f".repeat(64),
+        created.id,
+        JSON.stringify({ reference: created.document_number, total_minor: created.total_minor }),
+        "2026-08-22T00:00:00.000Z",
+        "2026-08-22T00:10:00.000Z",
+      ],
+    );
+
+    const advanced = await repository.renumber(
+      created.id,
+      created.revision,
+      42,
+      "Corrección del consecutivo",
+      "owner",
+      "quote-renumber-42",
+    );
+
+    expect(advanced).toMatchObject({
+      id: created.id,
+      document_number: "00042",
+      revision: 2,
+      status: "open",
+    });
+    const advancedSequence = await executor.execute(
+      "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+    );
+    expect(advancedSequence.rows[0]).toMatchObject({ next_value: 43 });
+
+    const replayGuard = await executor.execute(
+      "SELECT result_json FROM public_quote_duplicate_guards WHERE quote_id = ?",
+      [created.id],
+    );
+    expect(JSON.parse(String(replayGuard.rows[0]?.result_json))).toMatchObject({
+      reference: "00042",
+      total_minor: created.total_minor,
+    });
+
+    const lowered = await repository.renumber(
+      created.id,
+      advanced.revision,
+      7,
+      "Ajuste al número externo",
+      "owner",
+      "quote-renumber-7",
+    );
+    expect(lowered.document_number).toBe("00007");
+    const retainedSequence = await executor.execute(
+      "SELECT next_value FROM document_sequences WHERE document_type = 'quote'",
+    );
+    expect(retainedSequence.rows[0]).toMatchObject({ next_value: 43 });
+
+    const history = await executor.execute(
+      "SELECT document_number, change_type, reason, actor, request_id FROM quote_number_history WHERE quote_id = ? ORDER BY assigned_at ASC, id ASC",
+      [created.id],
+    );
+    expect(history.rows).toEqual([
+      {
+        document_number: "00001",
+        change_type: "issued",
+        reason: "Emisión inicial de cotización",
+        actor: "owner",
+        request_id: "quote-renumber-create",
+      },
+      {
+        document_number: "00042",
+        change_type: "renumbered",
+        reason: "Corrección del consecutivo",
+        actor: "owner",
+        request_id: "quote-renumber-42",
+      },
+      {
+        document_number: "00007",
+        change_type: "renumbered",
+        reason: "Ajuste al número externo",
+        actor: "owner",
+        request_id: "quote-renumber-7",
+      },
+    ]);
+
+    const audit = await executor.execute(
+      "SELECT action, request_id, meta FROM audit_log WHERE entity_id = ? ORDER BY occurred_at ASC, id ASC",
+      [created.id],
+    );
+    const renumberAudit = audit.rows.find(
+      (row) => row.action === "renumber" && row.request_id === "quote-renumber-42",
+    );
+    expect(renumberAudit).toMatchObject({ action: "renumber", request_id: "quote-renumber-42" });
+    expect(JSON.parse(String(renumberAudit?.meta))).toMatchObject({
+      event: "renumbered",
+      old_document_number: "00001",
+      new_document_number: "00042",
+      reason: "Corrección del consecutivo",
+    });
+
+    await expect(
+      repository.renumber(
+        created.id,
+        lowered.revision,
+        1,
+        "Intento de reutilizar número",
+        "owner",
+        "quote-renumber-reused",
+      ),
+    ).rejects.toBeInstanceOf(QuoteNumberConflictError);
+
+    await executor.execute(
+      "UPDATE quotes SET status = 'converted', converted_order_id = ? WHERE id = ?",
+      ["order-unchanged", created.id],
+    );
+    const converted = await repository.renumber(
+      created.id,
+      lowered.revision,
+      8,
+      "Corrección posterior a conversión",
+      "owner",
+      "quote-renumber-converted",
+    );
+    expect(converted).toMatchObject({
+      document_number: "00008",
+      status: "converted",
+      converted_order_id: "order-unchanged",
+    });
+
+    await executor.execute("DELETE FROM quotes WHERE id = ?", [created.id]);
+    const recreated = await repository.create(base, "owner", "quote-after-delete");
+    expect(recreated.document_number).toBe("00043");
+    await expect(
+      repository.renumber(
+        recreated.id,
+        recreated.revision,
+        1,
+        "No reutilizar un número histórico",
+        "owner",
+        "quote-history-after-delete",
+      ),
+    ).rejects.toBeInstanceOf(QuoteNumberConflictError);
   });
 });

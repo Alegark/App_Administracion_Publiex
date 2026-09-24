@@ -780,26 +780,17 @@ Hace 4 días
 
 ---
 
-# 28. Cotizaciones antiguas
+# 28. Visibilidad de cotizaciones antiguas
 
-Después del umbral:
+El listado de Cotizaciones muestra por defecto las creadas en los últimos 30
+días. El control `Mostrar anteriores` retira ese filtro y permite consultar el
+histórico completo; el texto debe dejar claro que las anteriores se ocultan
+solo de la vista y no se borran. El control conserva su estado accesible y se
+combina con búsqueda, estado y la insignia `Web · Pendiente de revisión`.
 
-```text
-5 cotizaciones llevan +3 días abiertas
-[Revisar]
-```
-
-Vista múltiple:
-
-```text
-[ ] Cliente A
-[ ] Cliente B
-[ ] Cliente C
-
-[Cerrar seleccionadas]
-```
-
-Permitir abrir una antes.
+En móvil la búsqueda ocupa el ancho disponible y el control queda en una línea
+propia con un target mínimo de 44 px. En escritorio pueden compartir la fila de
+filtros sin comprimir el campo de búsqueda.
 
 ---
 
@@ -837,6 +828,12 @@ Reglas visuales:
 - el estado vacío explica cuándo no hay coincidencias por filtros y conserva
   un reintento visible para errores.
 
+En la lista operativa, Clientes conserva cinco grupos: Cliente, Actividad,
+Comprado, Saldo y Ficha. Actividad junta el número de pedidos y la última
+compra; Comprado y Saldo forman una pareja comparable y Ver queda en un pie
+compacto. En ventanas estrechas se mantiene la identidad arriba, la actividad
+debajo y las métricas con sus etiquetas.
+
 ---
 
 # 30. Ficha del cliente
@@ -867,6 +864,30 @@ Pagos
 Datos
 Notas
 ```
+
+---
+
+## 30.1 Bandeja de Google Contacts
+
+La revisión vive en Clientes. Ajustes solo muestra la cuenta enmascarada, el
+alcance de solo lectura, el grupo comercial (si existe), la última
+sincronización correcta, la próxima elegibilidad aproximada y las acciones
+`Conectar/Reautorizar` y `Desconectar`. Desconectar siempre pide confirmación y
+no comunica borrado de Clientes.
+
+La bandeja separa `Nuevos`, `Coincidencias`, `Conflictos`, `Inválidos` y
+`Eliminados en Google`. Cada propuesta muestra origen, valor normalizado,
+Cliente candidato y resolución explícita: teléfono canónico, nombre/tipo,
+correo, `whatsapp_available` y aceptar/rechazar. La acción de confirmar queda
+deshabilitada mientras exista una fila seleccionada sin resolución válida.
+
+En escritorio la propuesta puede usar una tabla rica sin comprimir nombres ni
+teléfonos. En 393 px las filas pasan a tarjetas apiladas, los campos ocupan el
+ancho disponible y todos los controles mantienen un objetivo mínimo de 44 px.
+Los estados de carga, sin conexión, error y reautorización son visibles en la
+misma superficie; una acción solo se presenta completada después de la
+respuesta confirmada del Worker. No se muestran tokens, respuestas crudas ni
+PII adicional.
 
 ---
 
@@ -1315,6 +1336,14 @@ Pendiente · Pago parcial
 [Marcar hecho]
 ```
 
+Los listados operativos adaptan su composición al ancho útil del contenedor:
+usan una fila horizontal desde aproximadamente 960 px, una fila rica de dos
+niveles entre 600 y 959 px y tarjetas por debajo de 600 px. En Pedidos y
+Cotizaciones la tarjeta ordena número/estado, cliente, fecha/cantidad/revisión,
+importes etiquetados y banda de acciones. Cliente y metadatos ocupan todo el
+ancho; el siguiente paso puede ocupar una línea completa. Mantener 16 px de
+padding de tarjeta, 12 px entre tarjetas y targets de al menos 44 px.
+
 ## Drawers móvil
 
 Un drawer desktop puede convertirse en:
@@ -1338,6 +1367,11 @@ No mantener un panel lateral estrecho en móvil.
 - iconos con texto/tooltip si no son obvios;
 - respetar zoom.
 
+Los menús de acciones deben enfocar la primera opción al abrir, saltar opciones
+deshabilitadas, recorrer con flechas, cerrar con Escape y restaurar el foco al
+disparador; los separadores y acciones destructivas conservan semántica
+visible.
+
 ---
 
 # 41. Espaciado
@@ -1357,6 +1391,9 @@ Usar escala consistente:
 No valores aleatorios por componente.
 
 Desktop: densidad moderada, no excesivamente aireada.
+
+Las bandas de acciones usan al menos 8 px entre controles; las tarjetas usan
+12–16 px entre elementos y 16 px de padding.
 
 ---
 
@@ -1409,6 +1446,12 @@ derecho, mientras que cantidades conservan un eje estable entre filas. En la
 lista de Pedidos, la cantidad y `línea(s)` se presentan juntas en una sola fila
 en escritorio; en móvil la etiqueta queda a la izquierda y el grupo de valor
 se mantiene unido a la derecha sin desbordamiento.
+
+Pedidos y Cotizaciones usan cuatro grupos: Documento y cliente, Estado,
+Importe y Acciones. En el ancho intermedio los tres primeros permanecen
+alineados y Acciones ocupa un segundo nivel; en móvil se usa la tarjeta rica
+indicada en esta sección, sin selector de estado en el listado. Clientes usa
+cinco grupos y concentra Actividad.
 
 ---
 

@@ -118,9 +118,10 @@ Reglas de catálogo que permanecen:
 
 - `main` es la fuente integrada y verificada del código; no representa por sí
   sola un despliegue a producción.
-- Cada corte nuevo parte de `main` en una rama corta
-  `codex/<id-del-corte>-<slug>`. Una rama no permanece abierta para recibir
-  módulos o planes distintos.
+- Cada corte nuevo parte de `main` en una rama corta con un nombre descriptivo
+  y un prefijo neutral (`fix/...`, `feat/...`, `docs/...`, etc.). No usar
+  `codex/` en ramas nuevas salvo solicitud explícita del dueño. Una rama no
+  permanece abierta para recibir módulos o planes distintos.
 - Antes del commit: revisar el diff y el estado del árbol, excluir secretos y
   artefactos, actualizar la evidencia necesaria y ejecutar `pnpm check`; si hay
   UI, completar además la revisión responsive por navegador indicada por el
@@ -128,6 +129,14 @@ Reglas de catálogo que permanecen:
 - Al completar el plan, Luna debe considerar commit, push y pull request parte
   de la definición de terminado aunque el dueño no esté presente. No debe dejar
   un corte verificado únicamente en el disco local.
+- El cierre Git y las operaciones de GitHub se ejecutan desde la terminal
+  integrada de la app de Codex con `git` y GitHub CLI (`gh`) cuando estén
+  disponibles. No abrir el navegador para redactar, crear o actualizar un PR.
+- Antes de commit/push/PR, comprobar `gh auth status`. Si falta la sesión,
+  pedir al dueño que complete `gh auth login` y continuar por CLI después; no
+  pedir, copiar ni guardar tokens o contraseñas. El navegador queda reservado
+  para ese inicio de sesión cuando GitHub CLI lo requiera y para la revisión
+  visual de UI.
 - Una vez que el implementador y el revisor técnico terminaron el código, las
   correcciones y los gates, el cierre Git puramente mecánico lo ejecuta el
   responsable de entrega: comprobar el estado y el diff ya aprobado, crear el

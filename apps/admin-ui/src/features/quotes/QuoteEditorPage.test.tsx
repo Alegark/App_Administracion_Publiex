@@ -19,6 +19,9 @@ describe("QuoteEditorPage rendered contract", () => {
     );
     expect(html).toContain("Nueva cotización");
     expect(html).toContain("Cliente");
+    expect(html).toContain("Cliente existente");
+    expect(html).toContain("Contacto temporal");
+    expect(html).toContain("Sin cliente");
     expect(html).toContain("Productos");
     expect(html).toContain("Fecha de negocio");
     expect(html).toContain("Descuento general");
@@ -28,6 +31,7 @@ describe("QuoteEditorPage rendered contract", () => {
     expect(html).not.toContain("Pago registrado");
     expect(html).not.toContain("PDF");
     expect(html).not.toContain("Imagen");
+    expect(html).not.toContain("Cambiar número");
     expect(html).not.toContain("<select");
     expect(html).not.toContain("<main");
   });
@@ -47,6 +51,7 @@ describe("QuoteEditorPage rendered contract", () => {
     expect(html).toContain("Editar cotización");
     expect(html).toContain("Cliente existente");
     expect(html).toContain("Cancelar");
+    expect(html).toContain("Cambiar número");
     expect(html).toContain("Guardar cambios");
   });
 });

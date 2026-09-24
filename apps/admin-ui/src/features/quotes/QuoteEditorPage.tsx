@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductSummary } from "@publiex/api-contract";
-import type { Customer, CustomerSummary, Quote } from "@publiex/api-contract";
-import { Button, Input, Textarea, useToast } from "@publiex/ui";
-import { ArrowLeft, Plus, Save, Search, Trash2 } from "lucide-react";
+import type { Quote } from "@publiex/api-contract";
+import { Button, Input, Select, Textarea, useToast } from "@publiex/ui";
+import { ArrowLeft, Hash, Plus, Save, Search, Trash2 } from "lucide-react";
 
-import { listCustomers, getCustomer } from "../customers/customers-api";
+import { mutationErrorMessage } from "../../app/mutation-guard";
+import { CommercialIdentitySelector } from "../customers/CommercialIdentitySelector";
+import type { CommercialIdentityValue } from "../customers/commercial-identity";
 import { listProducts, getProduct } from "../products/products-api";
-import { createQuote, getQuote, QuoteMutationError, updateQuote } from "./quotes-api";
+import {
+  createQuote,
+  getQuote,
+  QuoteMutationError,
+  renumberQuote,
+  updateQuote,
+} from "./quotes-api";
+import { QuoteNumberDialog } from "./QuoteNumberDialog";
 import {
   buildQuoteRequest,
   createEmptyDraft,
@@ -14,7 +23,6 @@ import {
   estimateQuoteTotals,
   formatMinor,
   formatPriceMinor,
-  isLatestRequest,
   validateQuoteDraft,
   type QuoteEditorDraft,
   type QuoteEditorLineDraft,
@@ -26,6 +34,7 @@ export interface QuoteEditorPageProps {
   readonly quoteId?: string;
   readonly onBack: () => void;
   readonly onSaved: (quote: Quote) => void;
+  readonly onChanged?: () => void;
   readonly initialDraft?: QuoteEditorDraft;
 }
 
@@ -42,6 +51,8 @@ const emptyLine = (sortOrder: number): QuoteEditorLineDraft => ({
   appliedPrice: "0.00",
   manualDiscount: "0.00",
   custom: true,
+  quantityDiscountTiers: [],
+  quantityDiscountPerUnitMinor: 0,
 });
 
 function updateLine(
@@ -62,16 +73,17 @@ export function QuoteEditorPage({
   quoteId,
   onBack,
   onSaved,
+  onChanged,
   initialDraft,
 }: QuoteEditorPageProps) {
   const { toast } = useToast();
   const [draft, setDraft] = useState<QuoteEditorDraft>(initialDraft ?? createEmptyDraft);
+  const [quote, setQuote] = useState<Quote | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [productDetails, setProductDetails] = useState<Record<string, Product>>({});
-  const [customerQuery, setCustomerQuery] = useState("");
   const [productQuery, setProductQuery] = useState("");
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -79,7 +91,12 @@ export function QuoteEditorPage({
   const [resourceRetry, setResourceRetry] = useState(0);
   const [conflictPending, setConflictPending] = useState(false);
   const [reloadingConflict, setReloadingConflict] = useState(false);
-  const customerRequestSequence = useRef(0);
+  const [renumberOpen, setRenumberOpen] = useState(false);
+  const [renumberNumber, setRenumberNumber] = useState("");
+  const [renumberReason, setRenumberReason] = useState("");
+  const [renumberError, setRenumberError] = useState<string | null>(null);
+  const [renumberSaving, setRenumberSaving] = useState(false);
+  const productRequestSequence = useRef(0);
   const [customOpen, setCustomOpen] = useState(false);
   const [customLine, setCustomLine] = useState(emptyLine(0));
 
@@ -90,16 +107,10 @@ export function QuoteEditorPage({
     setHydrating(!canUseInitialDraft);
     const load = async () => {
       try {
-        const [customerResult, productResult, quote] = await Promise.all([
-          listCustomers(),
-          listProducts({ is_active: true, limit: 50 }),
-          mode === "edit" && quoteId ? getQuote(quoteId) : Promise.resolve(null),
-        ]);
+        const quote = mode === "edit" && quoteId ? await getQuote(quoteId) : null;
         if (!active) return;
-        setCustomers(customerResult);
-        setProducts(productResult.products);
         if (quote) {
-          setDraft(draftFromQuote(quote));
+          setQuote(quote);
           setRevision(quote.revision);
           const linkedIds = [
             ...new Set(
@@ -120,6 +131,24 @@ export function QuoteEditorPage({
           if (!active) return;
           const details = detailResults.filter((product): product is Product => product !== null);
           setProductDetails(Object.fromEntries(details.map((product) => [product.id, product])));
+          const byId = Object.fromEntries(details.map((product) => [product.id, product]));
+          const base = draftFromQuote(quote);
+          setDraft({
+            ...base,
+            items: base.items.map((item) => {
+              if (!item.productId || item.custom) return item;
+              const product = byId[item.productId];
+              if (!product) return item;
+              return {
+                ...item,
+                quantityDiscountTiers: product.quantity_discounts.map((tier) => ({
+                  minimum_quantity: tier.minimum_quantity,
+                  amount_off_minor_usd: tier.amount_off_minor_usd,
+                  is_active: tier.is_active,
+                })),
+              };
+            }),
+          });
           if (details.length !== linkedIds.length)
             toast(
               "Algunos productos no pudieron actualizar sus variantes; se conservaron los snapshots.",
@@ -140,21 +169,32 @@ export function QuoteEditorPage({
     };
   }, [mode, quoteId, resourceRetry, initialDraft, toast]);
 
-  const customerResults = useMemo(() => {
-    const query = customerQuery.trim().toLowerCase();
-    return customers
-      .filter(
-        (customer) =>
-          !query || `${customer.name ?? ""} ${customer.phone ?? ""}`.toLowerCase().includes(query),
-      )
-      .slice(0, 8);
-  }, [customerQuery, customers]);
-  const productResults = useMemo(() => {
-    const query = productQuery.trim().toLowerCase();
-    return products
-      .filter((product) => !query || product.name.toLowerCase().includes(query))
-      .slice(0, 8);
-  }, [productQuery, products]);
+  useEffect(() => {
+    const query = productQuery.trim();
+    const requestId = productRequestSequence.current + 1;
+    productRequestSequence.current = requestId;
+    if (query.length < 2) {
+      setProducts([]);
+      return;
+    }
+    let active = true;
+    setSearchError(null);
+    void listProducts({ q: query, is_active: true, limit: 8, offset: 0 })
+      .then((result) => {
+        if (active && requestId === productRequestSequence.current) setProducts(result.products);
+      })
+      .catch(() => {
+        if (active && requestId === productRequestSequence.current) {
+          setProducts([]);
+          setSearchError("No se pudieron buscar productos.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [productQuery]);
+
+  const productResults = useMemo(() => products.slice(0, 8), [products]);
 
   const estimate = estimateQuoteTotals(draft);
   const subtotal = estimate.subtotal;
@@ -162,31 +202,27 @@ export function QuoteEditorPage({
   const estimatedTax = estimate.tax;
   const estimatedTotal = estimate.total;
 
-  const chooseCustomer = async (summary: CustomerSummary) => {
-    const requestId = customerRequestSequence.current + 1;
-    customerRequestSequence.current = requestId;
+  const identityValue: CommercialIdentityValue = {
+    mode: draft.customerMode,
+    customerId: draft.customerId,
+    customerName: draft.customerName,
+    phone: draft.phone,
+    email: draft.email,
+    document: draft.document,
+    address: draft.address,
+  };
+
+  const handleIdentityChange = (identity: CommercialIdentityValue) => {
     setDraft((current) => ({
       ...current,
-      customerId: summary.id,
-      customerName: summary.name ?? "",
-      phone: summary.phone ?? "",
+      customerMode: identity.mode,
+      customerId: identity.customerId,
+      customerName: identity.customerName,
+      phone: identity.phone,
+      email: identity.email,
+      document: identity.document,
+      address: identity.address,
     }));
-    try {
-      const customer: Customer = await getCustomer(summary.id);
-      if (!isLatestRequest(requestId, customerRequestSequence.current)) return;
-      setDraft((current) => ({
-        ...current,
-        customerId: customer.id,
-        customerName: customer.name ?? customer.legal_name ?? customer.trade_name ?? "",
-        phone: customer.phone ?? "",
-        email: customer.email ?? "",
-        document: customer.document_number ?? "",
-        address: customer.address ?? "",
-      }));
-    } catch {
-      if (isLatestRequest(requestId, customerRequestSequence.current))
-        toast("No se pudo completar el snapshot del cliente.", "warning");
-    }
   };
 
   const addProduct = async (summary: ProductSummary) => {
@@ -216,10 +252,17 @@ export function QuoteEditorPage({
             ).toFixed(2),
             manualDiscount: "0.00",
             custom: false,
+            quantityDiscountTiers: product.quantity_discounts.map((tier) => ({
+              minimum_quantity: tier.minimum_quantity,
+              amount_off_minor_usd: tier.amount_off_minor_usd,
+              is_active: tier.is_active,
+            })),
+            quantityDiscountPerUnitMinor: 0,
           },
         ],
       }));
       setProductQuery("");
+      setProducts([]);
     } catch {
       toast("No se pudo cargar el producto.", "warning");
     }
@@ -244,6 +287,7 @@ export function QuoteEditorPage({
     setReloadingConflict(true);
     try {
       const current = await getQuote(quoteId);
+      setQuote(current);
       setRevision(current.revision);
       setDraft(draftFromQuote(current));
       setConflictPending(false);
@@ -252,6 +296,51 @@ export function QuoteEditorPage({
       toast("No se pudo cargar la versión vigente.", "warning");
     } finally {
       setReloadingConflict(false);
+    }
+  };
+
+  const openRenumber = () => {
+    if (!quote || renumberSaving) return;
+    setRenumberOpen(true);
+    setRenumberNumber("");
+    setRenumberReason("");
+    setRenumberError(null);
+  };
+
+  const handleRenumber = async () => {
+    if (!quote || renumberSaving) return;
+    const parsed = /^\d+$/u.test(renumberNumber) ? Number(renumberNumber) : NaN;
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed >= Number.MAX_SAFE_INTEGER) {
+      setRenumberError("Escribe un número entero positivo.");
+      return;
+    }
+    if (!renumberReason.trim()) {
+      setRenumberError("La razón es obligatoria.");
+      return;
+    }
+    setRenumberSaving(true);
+    setRenumberError(null);
+    try {
+      const updated = await renumberQuote(quote.id, quote.revision, {
+        new_number: parsed,
+        reason: renumberReason.trim(),
+      });
+      setQuote(updated);
+      setRevision(updated.revision);
+      setRenumberOpen(false);
+      toast(`Número cambiado a ${updated.document_number}.`, "success");
+      onChanged?.();
+    } catch (value) {
+      if (value instanceof QuoteMutationError && value.code === "DOCUMENT_NUMBER_CONFLICT") {
+        setRenumberError("Ese número ya está reservado. Elige otro.");
+      } else if (value instanceof QuoteMutationError && value.code === "REVISION_CONFLICT") {
+        setRenumberError("La cotización cambió. Actualiza la vista e inténtalo de nuevo.");
+        await reloadCurrentVersion();
+      } else {
+        setRenumberError(mutationErrorMessage(value, "No se pudo cambiar el número."));
+      }
+    } finally {
+      setRenumberSaving(false);
     }
   };
 
@@ -308,12 +397,40 @@ export function QuoteEditorPage({
           <Button variant="secondary" onClick={onBack} disabled={saving}>
             <ArrowLeft size={15} aria-hidden="true" /> Cancelar
           </Button>
+          {mode === "edit" ? (
+            <Button
+              variant="secondary"
+              onClick={openRenumber}
+              disabled={hydrating || renumberSaving || !quote}
+            >
+              <Hash size={15} aria-hidden="true" /> Cambiar número
+            </Button>
+          ) : null}
           <Button onClick={() => void save()} disabled={saving || hydrating}>
             <Save size={15} aria-hidden="true" />{" "}
             {saving ? "Guardando…" : mode === "create" ? "Guardar cotización" : "Guardar cambios"}
           </Button>
         </div>
       </header>
+
+      {quote ? (
+        <QuoteNumberDialog
+          open={renumberOpen}
+          quote={quote}
+          newNumber={renumberNumber}
+          reason={renumberReason}
+          saving={renumberSaving}
+          error={renumberError}
+          onNewNumberChange={setRenumberNumber}
+          onReasonChange={setRenumberReason}
+          onClose={() => {
+            if (renumberSaving) return;
+            setRenumberOpen(false);
+            setRenumberError(null);
+          }}
+          onConfirm={() => void handleRenumber()}
+        />
+      ) : null}
 
       {resourceError ? (
         <section className="page__panel quote-editor__error" role="alert">
@@ -344,6 +461,11 @@ export function QuoteEditorPage({
           </ul>
         </section>
       ) : null}
+      {searchError ? (
+        <p className="quote-editor__search-error" role="status">
+          {searchError}
+        </p>
+      ) : null}
 
       <fieldset className="quote-editor__form" disabled={hydrating || saving}>
         <div className="quote-editor__layout">
@@ -353,74 +475,11 @@ export function QuoteEditorPage({
               aria-labelledby="quote-customer-title"
             >
               <h2 id="quote-customer-title">Cliente</h2>
-              <Input
-                label="Buscar cliente"
-                value={customerQuery}
-                onChange={(event) => setCustomerQuery(event.target.value)}
-                placeholder="Nombre o teléfono"
+              <CommercialIdentitySelector
+                value={identityValue}
+                onChange={handleIdentityChange}
+                disabled={hydrating || saving}
               />
-              <div className="quote-editor__picker" aria-label="Resultados de clientes">
-                {customerResults.map((customer) => (
-                  <Button
-                    key={customer.id}
-                    size="sm"
-                    variant={draft.customerId === customer.id ? "primary" : "secondary"}
-                    onClick={() => void chooseCustomer(customer)}
-                  >
-                    {customer.name ?? customer.legal_name ?? customer.id}
-                  </Button>
-                ))}
-              </div>
-              <div className="quote-editor__selected">
-                <strong>{draft.customerName || "Contacto personalizado"}</strong>
-                {draft.customerId ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setDraft((current) => ({ ...current, customerId: null }))}
-                  >
-                    Usar contacto personalizado
-                  </Button>
-                ) : null}
-              </div>
-              <div className="quote-editor__fields quote-editor__fields--two">
-                <Input
-                  label="Nombre identificable"
-                  value={draft.customerName}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, customerName: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Teléfono"
-                  value={draft.phone}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, phone: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Email"
-                  type="email"
-                  value={draft.email}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, email: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Documento"
-                  value={draft.document}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, document: event.target.value }))
-                  }
-                />
-                <Input
-                  label="Dirección"
-                  value={draft.address}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, address: event.target.value }))
-                  }
-                />
-              </div>
             </section>
 
             <section
@@ -443,18 +502,32 @@ export function QuoteEditorPage({
                 onChange={(event) => setProductQuery(event.target.value)}
                 placeholder="Nombre de producto"
               />
-              <div className="quote-editor__picker" aria-label="Resultados de productos">
-                {productResults.map((product) => (
-                  <Button
-                    key={product.id}
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void addProduct(product)}
-                  >
-                    <Search size={13} aria-hidden="true" /> {product.name}
-                  </Button>
-                ))}
-              </div>
+              {productQuery.trim() ? (
+                <div
+                  className="quote-editor__picker"
+                  role="listbox"
+                  aria-label="Sugerencias de productos"
+                >
+                  {productQuery.trim().length < 2 ? (
+                    <p className="quote-editor__search-hint">Escribe al menos 2 caracteres.</p>
+                  ) : productResults.length > 0 ? (
+                    productResults.map((product) => (
+                      <Button
+                        key={product.id}
+                        className="quote-editor__suggestion"
+                        size="sm"
+                        variant="secondary"
+                        role="option"
+                        onClick={() => void addProduct(product)}
+                      >
+                        <Search size={13} aria-hidden="true" /> {product.name}
+                      </Button>
+                    ))
+                  ) : (
+                    <p className="quote-editor__search-hint">No hay productos que coincidan.</p>
+                  )}
+                </div>
+              ) : null}
               {customOpen ? (
                 <div className="quote-editor__custom">
                   <div className="quote-editor__fields quote-editor__fields--two">
@@ -539,30 +612,31 @@ export function QuoteEditorPage({
                         </Button>
                       </div>
                       {variants.length > 0 ? (
-                        <div
-                          className="quote-editor__variants"
-                          aria-label={`Variantes de ${item.productName}`}
+                        <Select
+                          label="Tipo o tamaño"
+                          value={item.variantId ?? ""}
+                          onChange={(event) => {
+                            const variant = variants.find(
+                              (candidate) => candidate.id === event.target.value,
+                            );
+                            if (!variant) return;
+                            setDraft((current) =>
+                              updateLine(current, index, {
+                                variantId: variant.id,
+                                variantName: variant.name,
+                                listedPrice: (variant.price_minor_usd / 100).toFixed(2),
+                                appliedPrice: (variant.price_minor_usd / 100).toFixed(2),
+                              }),
+                            );
+                          }}
                         >
+                          <option value="">Selecciona una opción</option>
                           {variants.map((variant) => (
-                            <Button
-                              key={variant.id}
-                              size="sm"
-                              variant={item.variantId === variant.id ? "primary" : "secondary"}
-                              onClick={() =>
-                                setDraft((current) =>
-                                  updateLine(current, index, {
-                                    variantId: variant.id,
-                                    variantName: variant.name,
-                                    listedPrice: (variant.price_minor_usd / 100).toFixed(2),
-                                    appliedPrice: (variant.price_minor_usd / 100).toFixed(2),
-                                  }),
-                                )
-                              }
-                            >
+                            <option key={variant.id} value={variant.id}>
                               {variant.name} · {formatPriceMinor(variant.price_minor_usd)}
-                            </Button>
+                            </option>
                           ))}
-                        </div>
+                        </Select>
                       ) : null}
                       <div className="quote-editor__fields quote-editor__fields--line">
                         <Input

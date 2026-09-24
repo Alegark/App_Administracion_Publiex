@@ -1,0 +1,143 @@
+.operational-list-container {
+  min-width: 0;
+  container: operational-list / inline-size;
+}
+
+.operational-list__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.operational-list__primary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.operational-list__primary > .publiex-button {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+
+.operational-list__actions > .publiex-menu {
+  flex: none;
+}
+
+.operational-list__document-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.operational-list__document-heading strong {
+  color: var(--brand-blue);
+  font-size: 0.98rem;
+}
+
+.operational-list__document-heading .data-row__hint {
+  white-space: nowrap;
+}
+
+.operational-list__document-meta {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.operational-list__document-customer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.operational-list__money-total,
+.operational-list__money-balance {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.operational-list__money-total > span,
+.operational-list__money-balance > span {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.operational-list__money-total > strong,
+.operational-list__money-balance > strong {
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.operational-list__actions .publiex-menu__trigger {
+  min-height: 32px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+@container operational-list (min-width: 600px) and (max-width: 959px) {
+  .operational-list__actions {
+    justify-content: flex-start;
+  }
+
+  .operational-list__primary {
+    justify-content: flex-start;
+  }
+}
+
+@container operational-list (max-width: 599px) {
+  .operational-list__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .operational-list__primary {
+    display: contents;
+  }
+
+  .operational-list__primary > .publiex-button {
+    min-height: 44px;
+    width: 100%;
+  }
+
+  .operational-list__primary > .operational-list__view {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .operational-list__primary > .operational-list__next {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .operational-list__primary
+    > .publiex-button:not(.operational-list__view):not(.operational-list__next) {
+    grid-column: 1 / -1;
+  }
+
+  .operational-list__actions > .publiex-menu {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .operational-list__actions > .publiex-menu .publiex-menu__trigger {
+    width: 100%;
+    min-height: 44px;
+  }
+}

@@ -332,7 +332,7 @@ describe("CustomersListPanel", () => {
       }),
     );
 
-    expect(html).toContain('data-label="Pedidos"');
+    expect(html).toContain('data-label="Actividad"');
     expect(html).toContain(">2<");
     expect(html).toContain("USD 15000");
     expect(html).toContain("USD 5000");

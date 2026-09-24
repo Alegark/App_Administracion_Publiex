@@ -271,7 +271,7 @@ describe("ProductMediaRepository", () => {
   });
 
   it("changes cover and promotes the first remaining image after soft delete", async () => {
-    const { repository: repo } = await repository();
+    const { repository: repo, executor } = await repository();
     const first = await repo.attach(input("products/product-1/media-1.webp"), "owner", "req-15");
     await repo.attach(input("products/product-1/media-2.webp"), "owner", "req-16");
     const third = await repo.attach(input("products/product-1/media-3.webp"), "owner", "req-17");
@@ -284,6 +284,18 @@ describe("ProductMediaRepository", () => {
     const remaining = await repo.list("product-1");
     expect(remaining.map((item) => item.sort_order)).toEqual([0, 1]);
     expect(remaining.find((item) => item.is_cover)?.media_id).toBe(first.media_id);
+
+    const relation = await executor.execute(
+      "SELECT COUNT(*) AS total FROM product_media WHERE media_id = ?",
+      [third.media_id],
+    );
+    expect(Number(relation.rows[0]?.total)).toBe(0);
+    const tombstone = await executor.execute(
+      "SELECT status, deleted_at FROM media_objects WHERE id = ?",
+      [third.media_id],
+    );
+    expect(tombstone.rows[0]).toMatchObject({ status: "pending_delete" });
+    expect(tombstone.rows[0]?.deleted_at).toBeTruthy();
   });
 
   it("updates and clears alternative text without changing media order", async () => {
