@@ -35,6 +35,52 @@ const methods: PaymentMethod[] = [
 
 const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function renderModal(
+  balanceMinor: number,
+  paymentMethods: PaymentMethod[] = methods,
+  onSubmit = vi.fn<(input: CreatePaymentRequest) => Promise<Payment>>(),
+) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <ToastProvider>
+        <OrderPaymentModal
+          open
+          onClose={vi.fn()}
+          order={order}
+          balance={{
+            total_minor: balanceMinor,
+            paid_minor: 0,
+            balance_minor: balanceMinor,
+            currency: "USD",
+          }}
+          methods={paymentMethods}
+          onSubmit={onSubmit}
+        />
+      </ToastProvider>,
+    );
+  });
+  const decimalInputs = () =>
+    Array.from(container.querySelectorAll<HTMLInputElement>('input[inputmode="decimal"]'));
+  const button = (text: string) =>
+    Array.from(container.querySelectorAll("button")).find(
+      (item) => item.textContent?.trim() === text,
+    ) as HTMLButtonElement;
+  const cleanup = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  };
+  return { decimalInputs, button, onSubmit, cleanup };
+}
+
 beforeAll(() => {
   reactGlobal.IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -224,5 +270,53 @@ describe("OrderPaymentModal", () => {
     expect(onClose).toHaveBeenCalledOnce();
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("sugiere el saldo en BsF según la tasa escrita y envía céntimos VES", async () => {
+    const modal = await renderModal(1000);
+    modal.onSubmit.mockResolvedValue({} as Payment);
+
+    await act(async () => modal.button("BsF").click());
+    const [amount] = modal.decimalInputs();
+    expect(amount?.value).toBe("1005.00");
+
+    await act(async () => setInputValue(modal.decimalInputs()[1]!, "750,50"));
+    expect(modal.decimalInputs()[0]?.value).toBe("7505.00");
+
+    await act(async () => modal.button("Registrar pago").click());
+    expect(modal.onSubmit).toHaveBeenCalledOnce();
+    expect(modal.onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      currency: "VES",
+      amount_minor: 750500,
+      exchange_rate_minor_per_usd: 75050,
+    });
+
+    await act(async () => modal.button("USD").click());
+    expect(modal.decimalInputs()[0]?.value).toBe("10.00");
+    await modal.cleanup();
+  });
+
+  it("redondea hacia arriba los céntimos VES para cubrir el saldo completo", async () => {
+    const modal = await renderModal(333);
+    await act(async () => modal.button("BsF").click());
+    await act(async () => setInputValue(modal.decimalInputs()[1]!, "750.55"));
+    expect(modal.decimalInputs()[0]?.value).toBe("2499.34");
+    await modal.cleanup();
+  });
+
+  it("no sobrescribe un monto escrito a mano al cambiar la tasa", async () => {
+    const modal = await renderModal(1000);
+    await act(async () => modal.button("BsF").click());
+    await act(async () => setInputValue(modal.decimalInputs()[0]!, "5000.00"));
+    await act(async () => setInputValue(modal.decimalInputs()[1]!, "750.50"));
+    expect(modal.decimalInputs()[0]?.value).toBe("5000.00");
+    await modal.cleanup();
+  });
+
+  it("convierte el saldo al abrir cuando solo hay métodos en BsF", async () => {
+    const vesOnly = methods.filter((method) => method.currency === "VES");
+    const modal = await renderModal(1000, vesOnly);
+    expect(modal.decimalInputs()[0]?.value).toBe("1005.00");
+    await modal.cleanup();
   });
 });
