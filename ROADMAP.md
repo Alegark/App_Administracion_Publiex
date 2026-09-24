@@ -159,6 +159,15 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   `pnpm check` pasó (84 + 10 + 24 + 422 + 412 pruebas, más 8 del inventariado).
   Evidencia: `docs/verification/2026-09-24-customers-contacts-marketing.md`.
 
+- **Corte local products-reports-bundle (2026-09-24):** `variant_count` solo
+  activas; soft-delete de media elimina `product_media` en la misma
+  transacción; fecha de negocio `America/Caracas`; exportadores PDF/XLSX e
+  `/catalog` por import dinámico/lazy; filtro de categoría en informe de
+  productos queda como TODO/DECISION (sin `category_id_snapshot`). Sin
+  migraciones, bindings, secretos ni despliegue. `pnpm check` pasó
+  (84 + 10 + 24 + 428 + 413 pruebas, más 8 del inventariado). Evidencia:
+  `docs/verification/2026-09-24-products-reports-bundle.md`.
+
 - [x] Worker de staging desplegado con Static Assets y protegido por Access OTP.
 - [x] Staging actualizado al commit exacto `5ec1d46` el 2026-08-25; versión
   Worker `ed5a5d92-dd86-497b-ae0a-4eb2d852ef7e`. La migración `0014_orders` y

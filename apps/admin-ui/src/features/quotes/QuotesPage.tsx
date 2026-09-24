@@ -8,6 +8,7 @@ import type { QuoteSummary } from "@publiex/api-contract";
 import { closeQuote, listQuotes, QuoteMutationError } from "./quotes-api";
 import { convertQuoteToOrder, OrderMutationError } from "../orders/orders-api";
 import { mutationErrorMessage } from "../../app/mutation-guard";
+import { businessDateIso } from "../../app/business-date";
 import { QuoteDetailPage } from "./QuoteDetailPage";
 import { QuoteEditorPage } from "./QuoteEditorPage";
 import { OperationalListActions } from "../../components/OperationalListActions";
@@ -301,7 +302,7 @@ export function QuotesPage({ onNavigate, initialQuoteId = null }: QuotesPageProp
     }
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDateIso();
   const staleCount = quotes.filter((quote) => isQuoteStale(quote, today)).length;
   const openCount = quotes.filter((quote) => quote.status === "open").length;
 

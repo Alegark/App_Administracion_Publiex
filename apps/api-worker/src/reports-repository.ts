@@ -295,6 +295,10 @@ export class ReportsRepository {
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        LEFT JOIN products p ON p.id = oi.product_id
+       -- TODO/DECISION: el filtro por category_id usa p.category_id y excluye
+       -- líneas cuyo producto ya no existe. No hay category_id_snapshot; filtrar
+       -- solo por category_name_snapshot es ambiguo (categories.name no es UNIQUE)
+       -- y se rompe si la categoría se renombra. Pendiente: snapshot de id o slug.
        WHERE o.business_date >= ? AND o.business_date < ?
          AND (? IS NULL OR p.category_id = ?)
        GROUP BY oi.product_id, oi.product_name_snapshot, oi.category_name_snapshot

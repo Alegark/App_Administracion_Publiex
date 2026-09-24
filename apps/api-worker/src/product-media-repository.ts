@@ -370,15 +370,22 @@ export class ProductMediaRepository {
         [now, now, mediaId],
       );
       if (deleted.rowsAffected !== 1) throw new TursoUnavailableError();
-      await transaction.execute(
-        "UPDATE product_media SET sort_order = sort_order + ? WHERE product_id = ?",
-        [remaining.length + 1, productId],
+      const detached = await transaction.execute(
+        "DELETE FROM product_media WHERE product_id = ? AND media_id = ?",
+        [productId, mediaId],
       );
-      for (const [index, item] of remaining.entries()) {
+      if (detached.rowsAffected !== 1) throw new TursoUnavailableError();
+      if (remaining.length > 0) {
         await transaction.execute(
-          "UPDATE product_media SET sort_order = ?, is_cover = ? WHERE product_id = ? AND media_id = ?",
-          [index, item.media_id === coverId ? 1 : 0, productId, item.media_id],
+          "UPDATE product_media SET sort_order = sort_order + ? WHERE product_id = ?",
+          [remaining.length + 1, productId],
         );
+        for (const [index, item] of remaining.entries()) {
+          await transaction.execute(
+            "UPDATE product_media SET sort_order = ?, is_cover = ? WHERE product_id = ? AND media_id = ?",
+            [index, item.media_id === coverId ? 1 : 0, productId, item.media_id],
+          );
+        }
       }
       await this.audit(actor, mediaId, "delete", requestId, now, transaction);
       return { media_id: target.media_id, r2_key: target.media.r2_key };
