@@ -53,6 +53,7 @@ export interface MarketingCampaignResults {
   readonly accepted_event_count: number;
   readonly temporary_failure_event_count: number;
   readonly permanent_failure_event_count: number;
+  readonly retry_count?: number;
   readonly unknown_count?: number;
   readonly unknown_event_count?: number;
   readonly last_activity_at: string | null;
@@ -241,7 +242,11 @@ export function isMarketingCampaignResults(value: unknown): value is MarketingCa
     candidate.temporary_failure_event_count,
     candidate.permanent_failure_event_count,
   ];
-  const optionalCounts = [candidate.unknown_count, candidate.unknown_event_count];
+  const optionalCounts = [
+    candidate.retry_count,
+    candidate.unknown_count,
+    candidate.unknown_event_count,
+  ];
   return (
     hasOnlyKeys(candidate, [
       "campaign_id",
@@ -254,6 +259,7 @@ export function isMarketingCampaignResults(value: unknown): value is MarketingCa
       "accepted_event_count",
       "temporary_failure_event_count",
       "permanent_failure_event_count",
+      "retry_count",
       "unknown_count",
       "unknown_event_count",
       "last_activity_at",
@@ -266,6 +272,7 @@ export function isMarketingCampaignResults(value: unknown): value is MarketingCa
         Number(candidate.sending_count) +
         Number(candidate.sent_count) +
         Number(candidate.error_count) +
+        Number(candidate.retry_count ?? 0) +
         Number(candidate.unknown_count ?? 0) +
         Number(candidate.not_queued_count) &&
     (candidate.last_activity_at === null || isIsoDateTime(candidate.last_activity_at))

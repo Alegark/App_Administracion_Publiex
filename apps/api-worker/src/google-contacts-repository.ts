@@ -996,6 +996,9 @@ export class GoogleContactsRepository {
           conflictCount += 1;
         } else {
           const phoneMatches = await this.findCustomersByPhones(transaction, validPhones);
+          const emailMatches = record.primary_email
+            ? await this.findCustomersByEmail(transaction, record.primary_email)
+            : [];
           if (phoneMatches.length > 1) {
             proposal = this.proposalFields(
               record,
@@ -1006,33 +1009,45 @@ export class GoogleContactsRepository {
             );
             conflictCount += 1;
           } else if (phoneMatches.length === 1) {
-            proposal = this.proposalFields(
-              record,
-              phones,
-              "link_customer",
-              "exact_phone",
-              phoneMatches[0],
-            );
-          } else if (validPhones.length === 0 && record.primary_email) {
-            const emailMatches = await this.findCustomersByEmail(transaction, record.primary_email);
-            if (emailMatches.length === 1) {
-              proposal = this.proposalFields(
-                record,
-                phones,
-                "link_customer",
-                "exact_email",
-                emailMatches[0],
-              );
-            } else if (emailMatches.length > 1) {
+            const phoneCustomer = phoneMatches[0];
+            const emailConflictsWithPhone =
+              emailMatches.length > 1 ||
+              (emailMatches.length === 1 && emailMatches[0]!.id !== phoneCustomer!.id);
+            if (emailConflictsWithPhone) {
               proposal = this.proposalFields(
                 record,
                 phones,
                 "ignore",
                 "local_conflict",
-                emailMatches[0],
+                phoneCustomer,
               );
               conflictCount += 1;
+            } else {
+              proposal = this.proposalFields(
+                record,
+                phones,
+                "link_customer",
+                "exact_phone",
+                phoneCustomer,
+              );
             }
+          } else if (emailMatches.length === 1) {
+            proposal = this.proposalFields(
+              record,
+              phones,
+              "link_customer",
+              "exact_email",
+              emailMatches[0],
+            );
+          } else if (emailMatches.length > 1) {
+            proposal = this.proposalFields(
+              record,
+              phones,
+              "ignore",
+              "local_conflict",
+              emailMatches[0],
+            );
+            conflictCount += 1;
           }
           if (!proposal) {
             if (

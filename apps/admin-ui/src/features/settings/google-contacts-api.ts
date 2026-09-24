@@ -10,6 +10,7 @@ import {
 } from "@publiex/api-contract";
 
 import { fetchMutation } from "../../app/mutation-guard";
+import { googleContactsErrorCode, readGoogleContactsJson } from "../google-contacts-response";
 
 export class GoogleContactsSettingsApiError extends Error {
   readonly status: number;
@@ -23,32 +24,16 @@ export class GoogleContactsSettingsApiError extends Error {
   }
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function errorCode(body: unknown): string | undefined {
-  if (!body || typeof body !== "object") return undefined;
-  const error = (body as { error?: unknown }).error;
-  if (!error || typeof error !== "object") return undefined;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
-
 export async function getGoogleContactsStatus(): Promise<GoogleContactsConnectionSnapshot> {
   const response = await fetch(GOOGLE_CONTACTS_STATUS_ENDPOINT, {
     headers: { accept: "application/json" },
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsStatusResponse(body)) {
     throw new GoogleContactsSettingsApiError(
       "No se pudo cargar el estado de Google Contacts.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body.connection;
@@ -59,12 +44,12 @@ export async function startGoogleContactsOAuth(): Promise<GoogleContactsOAuthSta
     method: "POST",
     headers: { accept: "application/json" },
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok || !isGoogleContactsOAuthStartResponse(body)) {
     throw new GoogleContactsSettingsApiError(
       "No se pudo iniciar la conexión de Google Contacts.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
   return body;
@@ -84,12 +69,12 @@ export async function disconnectGoogleContacts(): Promise<void> {
     },
     body: JSON.stringify({ confirm: true }),
   });
-  const body = await readJson(response);
+  const body = await readGoogleContactsJson(response);
   if (!response.ok) {
     throw new GoogleContactsSettingsApiError(
       "No se pudo desconectar Google Contacts.",
       response.status,
-      errorCode(body),
+      googleContactsErrorCode(body),
     );
   }
 }
