@@ -15,6 +15,7 @@ import {
   publicCatalogPath,
   publicCatalogSlug,
   selectCatalogVariant,
+  shouldHandleCatalogLinkClick,
 } from "./public-catalog-state";
 
 const product: CatalogProductDetail = {
@@ -64,6 +65,14 @@ describe("public-catalog-state", () => {
     expect(publicCatalogSlug("/catalog")).toBeNull();
     expect(publicCatalogSlug("/catalog/producto/")).toBeNull();
     expect(publicCatalogSlug("/catalog/producto/%E0%A4%A")).toBeNull();
+  });
+
+  it("deja el enlace nativo cuando el clic abre otra pestaña", () => {
+    const plain = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, button: 0 };
+    expect(shouldHandleCatalogLinkClick(plain)).toBe(true);
+    expect(shouldHandleCatalogLinkClick({ ...plain, ctrlKey: true })).toBe(false);
+    expect(shouldHandleCatalogLinkClick({ ...plain, metaKey: true })).toBe(false);
+    expect(shouldHandleCatalogLinkClick({ ...plain, button: 1 })).toBe(false);
   });
 
   it("formatea USD, BsF y distingue un precio gratis", () => {
