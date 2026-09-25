@@ -33,6 +33,16 @@ export function publicCatalogPath(slug: string): string {
   return `/catalog/producto/${encodeURIComponent(slug)}`;
 }
 
+export function shouldHandleCatalogLinkClick(event: {
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly button: number;
+}): boolean {
+  return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0);
+}
+
 export function formatCatalogMoney(
   minorUsd: number,
   currency: PublicCatalogCurrency,

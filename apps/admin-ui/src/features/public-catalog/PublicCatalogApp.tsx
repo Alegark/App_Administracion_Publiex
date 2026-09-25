@@ -34,6 +34,11 @@ import {
   recordPublicCatalogEvent,
 } from "./public-catalog-api";
 import {
+  applyCatalogDocument,
+  catalogListingDocument,
+  catalogProductDocument,
+} from "./public-catalog-document";
+import {
   activeCatalogDiscount,
   availabilityLabel,
   buildWhatsAppMessage,
@@ -45,6 +50,7 @@ import {
   leadTimeLabel,
   publicCatalogPath,
   publicCatalogSlug,
+  shouldHandleCatalogLinkClick,
   type PublicCartItem,
   type PublicCatalogCurrency,
 } from "./public-catalog-state";
@@ -153,10 +159,12 @@ function ProductImage({
   image,
   productName,
   className = "",
+  priority = false,
 }: {
   readonly image?: CatalogProductImage;
   readonly productName: string;
   readonly className?: string;
+  readonly priority?: boolean;
 }) {
   if (!image?.url) {
     return (
@@ -166,7 +174,18 @@ function ProductImage({
       </div>
     );
   }
-  return <img className={className} src={image.url} alt={imageAlt(image, productName)} />;
+  return (
+    <img
+      className={className}
+      src={image.url}
+      alt={imageAlt(image, productName)}
+      width={800}
+      height={600}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      fetchPriority={priority ? "high" : "low"}
+    />
+  );
 }
 
 function CurrencyToggle({
@@ -213,7 +232,14 @@ function CatalogHeader({
           href="/catalog"
           aria-label="Publiex, inicio del catálogo"
         >
-          <img src={logoUrl} alt="Publiex Maracaibo" />
+          <img
+            src={logoUrl}
+            alt="Publiex Maracaibo"
+            width={34}
+            height={40}
+            decoding="async"
+            fetchPriority="high"
+          />
           <span className="public-catalog__brand-copy">
             <strong>Publiex</strong>
             <small>Maracaibo</small>
@@ -415,13 +441,17 @@ function CatalogPromotionCarousel({
             src={activePromotion.imageUrl}
             alt={`Producto destacado: ${activePromotion.title}`}
             className="public-catalog__promotion-image"
+            width={760}
+            height={200}
             draggable={false}
             decoding="async"
+            loading="eager"
+            fetchPriority="high"
           />
         ) : null}
         <div className="public-catalog__promotion-overlay" aria-live="polite">
           <span className="public-catalog__eyebrow">Publiex Maracaibo</span>
-          <h1 id="public-catalog-title">{activePromotion.title}</h1>
+          <h2 id="public-catalog-title">{activePromotion.title}</h2>
           <p>{activePromotion.subtitle}</p>
           {activePromotion.productSlug ? (
             <button
@@ -498,6 +528,7 @@ function ProductCard({
         className="public-catalog__product-link"
         href={publicCatalogPath(product.slug)}
         onClick={(event) => {
+          if (!shouldHandleCatalogLinkClick(event)) return;
           event.preventDefault();
           onOpen(product.slug);
         }}
@@ -629,6 +660,7 @@ function ProductDetailView({
             image={cover}
             productName={product.name}
             className="public-catalog__hero-image"
+            priority
           />
           {product.images.length > 1 ? (
             <div className="public-catalog__thumbnail-row" aria-label="Imágenes del producto">
@@ -799,7 +831,13 @@ function ProductDetailView({
           >
             <X size={20} aria-hidden="true" />
           </button>
-          <img src={cover.url} alt={imageAlt(cover, product.name)} />
+          <img
+            src={cover.url}
+            alt={imageAlt(cover, product.name)}
+            width={1200}
+            height={900}
+            decoding="async"
+          />
         </div>
       ) : null}
     </section>
@@ -1198,6 +1236,15 @@ export function PublicCatalogApp() {
   }, [detail, detailStatus, trackAnalytics]);
 
   useEffect(() => {
+    const origin = window.location.origin;
+    const head =
+      detail && selectedSlug
+        ? catalogProductDocument(detail, origin)
+        : catalogListingDocument(products, origin);
+    return applyCatalogDocument(head);
+  }, [detail, products, selectedSlug]);
+
+  useEffect(() => {
     const handlePopState = () => {
       setSelectedSlug(publicCatalogSlug(window.location.pathname));
     };
@@ -1361,14 +1408,14 @@ export function PublicCatalogApp() {
           <div className="public-catalog__section-head">
             <div>
               <span className="public-catalog__eyebrow">Catálogo</span>
-              <h2 id="public-products-title">
+              <h1 id="public-products-title">
                 {activeCategory
                   ? (categories.find((category) => category.slug === activeCategory)?.name ??
                     "Productos")
                   : query
                     ? `Resultados para “${query}”`
                     : "Productos destacados"}
-              </h2>
+              </h1>
             </div>
             {productTotal > 0 ? (
               <span className="public-catalog__result-count">{productTotal} productos</span>
