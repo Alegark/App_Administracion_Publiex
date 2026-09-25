@@ -67,6 +67,14 @@
   [`docs/verification/2026-09-24-admin-mobile-touch-targets.md`](docs/verification/2026-09-24-admin-mobile-touch-targets.md).
   Solo CSS local; sin deploy.
 
+- [x] Carga y SEO del catálogo público (2026-09-24, PR #92, en `main` y en
+  staging): `/catalog` usa entry propio, fuentes latinas 400/600/800, imágenes
+  con prioridad o carga diferida y cabecera con título, canónico, Open Graph y
+  JSON-LD. El SHA desplegado es `317ad048c3ddf9ce5061b71938e7335fa41d0a64`,
+  versión de staging `3c9dad88-0799-4d53-983b-56cd30c2fc6c`. Sin prerender,
+  sitemap ni caché de la API. Producción sin cambios. Evidencia:
+  [`docs/verification/2026-09-24-catalog-load-seo.md`](docs/verification/2026-09-24-catalog-load-seo.md).
+
 Separar siempre **local** de **staging**: la rama de integración contiene los
   cortes WEB-A1, WEB-A2a, F5-B2e, F5-B2i, F6-A, F6-A1, F6-A2, F6-B, F6-C, SET-A1, SET-A2, SET-A3 y SET-A4 verificados, pero su presencia no
   demuestra que el Worker remoto ejecute esas versiones. Staging v2 ya tiene las
@@ -130,17 +138,23 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   GC puede estar en el Worker con el sync apagado. Evidencia local:
   `docs/verification/2026-09-15-gc-a1-a2-local-checkpoint.md`.
 
-- **Staging 2026-09-24 (hardening + Auth0 gate, PR #84–#88 y #48):** el Worker
-  `publiex-admin` de staging corre el SHA
-  `6ce1b87c7488983f404fdaf90858dca85579fdcc` como versión
-  `7d63ddc4-578d-4229-a4c5-d75adb771daa` (rollback
+- **Staging 2026-09-24 (catálogo, PR #92):** el Worker `publiex-admin` de
+  staging corre el SHA `317ad048c3ddf9ce5061b71938e7335fa41d0a64` como versión
+  `3c9dad88-0799-4d53-983b-56cd30c2fc6c` (rollback
+  `7d63ddc4-578d-4229-a4c5-d75adb771daa`, SHA `6ce1b87c`). Incluye el entry
+  separado de `/catalog` y la cabecera SEO de ese módulo. Sin migraciones
+  remotas. Smoke: `GET /catalog` → 200 con `index-AIrb5s1t.js`;
+  `GET /api/v1/health` → 200. Evidencia:
+  `docs/verification/2026-09-24-catalog-load-seo.md`.
+
+- **Staging anterior 2026-09-24 (hardening + Auth0 gate, PR #84–#88 y #48):**
+  versión `7d63ddc4-578d-4229-a4c5-d75adb771daa`, SHA
+  `6ce1b87c7488983f404fdaf90858dca85579fdcc` (rollback de entonces
   `228c65cf-bb52-4891-8a73-3ad97d2bb693`, SHA `83d7c8e`). Incluye
   payment-ves-amount-order-tax (#84), worker-security-hardening (#85),
   commercial-flow-corrections (#86), customers-contacts-marketing (#87),
   products-reports-bundle (#88) y auth0-staging-gate-closeout (#48). Sin
-  migraciones remotas (`0001`–`0043` intactas; `0044` no aplicada). Smoke de
-  solo lectura OK (`GET /healthz` → `404` esperado: ruta en
-  `run_worker_first` sin handler en el Worker). Evidencia:
+  migraciones remotas (`0001`–`0043` intactas; `0044` no aplicada). Evidencia:
   `docs/verification/2026-09-24-staging-deploy-hardening-cuts.md`.
 
 - **Corte worker-security-hardening (2026-09-24, desplegado en staging):** Access
