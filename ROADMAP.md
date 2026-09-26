@@ -61,6 +61,11 @@
 
 ## Estado vigente y siguiente corte
 
+- [x] Botón Dashboard en el menú de escritorio (2026-09-25, local): el sidebar
+  lista «Dashboard» antes de Operación y vuelve a `/`. En móvil sigue «Inicio»
+  y no se duplica en «Más». Sin cambio visual del resumen. Evidencia:
+  [`docs/verification/2026-09-25-dashboard-nav.md`](docs/verification/2026-09-25-dashboard-nav.md).
+
 - [x] Touch targets móvil administrativo (2026-09-24): padding/scroll bajo nav,
   moneda 44px, `sm` 44px, pagos/resumen de pedido y pestañas Google Contacts
   en wrap; evidencia en
