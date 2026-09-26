@@ -1,9 +1,8 @@
 # Verificación — botón Dashboard en el menú
 
 - Fecha: 2026-09-25
-- Alcance: sidebar de escritorio en `apps/admin-ui/src/app/App.tsx` y
-  `App.sidebar.test.tsx`. Sin despliegue, migraciones, `wrangler` ni secretos.
-  El resumen del dashboard no cambia.
+- Alcance: sidebar de escritorio, resumen del dashboard y publicación del
+  Worker de staging. Sin migraciones remotas, secretos ni producción.
 
 ## Cambio
 
@@ -28,6 +27,16 @@ pulsarlo la ruta pasa a `/` y `aria-current` queda en `page`.
 
 ## Gates
 
-`pnpm check` del botón. El resumen se revisó en local con mock en
-`127.0.0.1:5173`: eje `$0.00`–`$60.00` y tarjeta de ventas invertida. El
-despliegue a staging queda en un registro posterior.
+`pnpm check` del corte. El resumen se revisó en local con mock en
+`127.0.0.1:5173`: eje `$0.00`–`$60.00` y tarjeta de ventas invertida.
+
+## Staging
+
+- Cuenta `f999898998ad98b3625d53cf11a91d0d`.
+- Worker `publiex-admin` en `https://publiex-admin.publiex.workers.dev`.
+- SHA `e62cf8fc5944790f4dd6b89741264aac3164de17` (merge del PR #94).
+- Versión nueva: `c03708c1-f5bf-4ee7-91ef-85712caaaa4c`.
+- Rollback: `3c9dad88-0799-4d53-983b-56cd30c2fc6c`.
+- Comando: `wrangler deploy --config wrangler.jsonc --keep-vars`.
+- Sin migraciones. Smoke: `GET /api/v1/health` 200, `GET /` 200,
+  `GET /api/v1/quotes` sin sesión 401, `GET /api/v1/catalog/exchange-rate` 200.
