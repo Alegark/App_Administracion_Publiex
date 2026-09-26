@@ -182,6 +182,15 @@ function AdminApp() {
           Publiex
         </a>
         <nav className="nav-groups">
+          <button
+            type="button"
+            className={`nav-item ${active === "Dashboard" ? "nav-item--active" : ""}`.trim()}
+            aria-current={active === "Dashboard" ? "page" : undefined}
+            onClick={() => navigate("Dashboard")}
+          >
+            <LayoutDashboard size={17} strokeWidth={2} aria-hidden="true" />
+            <span>Dashboard</span>
+          </button>
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="nav-group">
               <span className="nav-group__label">{group.label}</span>

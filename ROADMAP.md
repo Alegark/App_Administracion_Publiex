@@ -61,6 +61,13 @@
 
 ## Estado vigente y siguiente corte
 
+- [x] Dashboard en el menú y resumen visual (2026-09-25, local): el sidebar
+  lista «Dashboard» antes de Operación. El resumen usa cuatro tarjetas, con
+  Ventas del mes en azul invertido, gráfico con eje vertical de monto y eje
+  horizontal de día, alertas al lado y pedidos con actividad debajo. En móvil
+  sigue «Inicio». Evidencia:
+  [`docs/verification/2026-09-25-dashboard-nav.md`](docs/verification/2026-09-25-dashboard-nav.md).
+
 - [x] Touch targets móvil administrativo (2026-09-24): padding/scroll bajo nav,
   moneda 44px, `sm` 44px, pagos/resumen de pedido y pestañas Google Contacts
   en wrap; evidencia en
