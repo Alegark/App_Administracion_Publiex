@@ -91,6 +91,19 @@ function formatMinorWithCurrency(formatMoney: (value: number) => string, value: 
   return formatMoney(value / 100);
 }
 
+function amountAxis(maxMinor: number): { ceiling: number; ticks: number[] } {
+  if (!Number.isSafeInteger(maxMinor) || maxMinor <= 0) return { ceiling: 100, ticks: [100, 0] };
+  const rough = maxMinor / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const residual = rough / magnitude;
+  const nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10;
+  const step = nice * magnitude;
+  const ceiling = Math.ceil(maxMinor / step) * step;
+  const ticks: number[] = [];
+  for (let value = ceiling; value >= 0; value -= step) ticks.push(value);
+  return { ceiling, ticks };
+}
+
 function chartDayLabels(days: number): number[] {
   const labels = [1];
   for (let day = 7; day <= days; day += 7) labels.push(day);
@@ -134,30 +147,36 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
     (highest, entry) => Math.max(highest, entry.sales_minor),
     0,
   );
+  const axis = amountAxis(max);
   const chartLabels = chartDayLabels(dashboard.period.days);
 
   return (
     <div className="dashboard">
+      <header className="dashboard__heading">
+        <div>
+          <h1>Dashboard</h1>
+          <p>{dashboard.period.label}</p>
+        </div>
+      </header>
+
       <section className="metrics" aria-label="Resumen del mes">
-        <div className="metrics__main">
+        <article className="metrics__card metrics__card--primary">
           <span className="metrics__label">Ventas del mes</span>
           <strong className="metrics__value">{formatMinor(dashboard.metrics.sales_minor)}</strong>
           <span className="metrics__hint">{dashboard.period.label}</span>
-        </div>
-        <div className="metrics__secondary">
-          <div>
-            <span>Por cobrar</span>
-            <strong>{formatMinor(dashboard.metrics.receivable_minor)}</strong>
-          </div>
-          <div>
-            <span>Pedidos pendientes</span>
-            <strong>{dashboard.metrics.pending_orders}</strong>
-          </div>
-          <div>
-            <span>Hechos por entregar</span>
-            <strong>{dashboard.metrics.ready_orders}</strong>
-          </div>
-        </div>
+        </article>
+        <article className="metrics__card">
+          <span>Por cobrar</span>
+          <strong>{formatMinor(dashboard.metrics.receivable_minor)}</strong>
+        </article>
+        <article className="metrics__card">
+          <span>Pedidos pendientes</span>
+          <strong>{dashboard.metrics.pending_orders}</strong>
+        </article>
+        <article className="metrics__card">
+          <span>Hechos por entregar</span>
+          <strong>{dashboard.metrics.ready_orders}</strong>
+        </article>
       </section>
 
       <div className="dashboard__quick" aria-label="Acciones rápidas">
@@ -168,35 +187,51 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
       </div>
 
       <div className="dashboard__grid">
-        <section className="panel">
+        <section className="panel dashboard__chart">
           <div className="panel__header">
             <h2>Ventas diarias · {dashboard.period.label}</h2>
           </div>
-          <div
-            className="chart"
-            role="img"
-            aria-label={`Ventas diarias de ${dashboard.period.label}`}
-          >
-            {dashboard.daily_sales.map((entry) => (
-              <div key={entry.day} className="chart__col">
-                <div
-                  className={`chart__bar ${entry.sales_minor === max && max > 0 ? "chart__bar--max" : ""}`.trim()}
-                  style={{
-                    height: `${entry.sales_minor === 0 || max === 0 ? 2 : Math.max(4, (entry.sales_minor / max) * 100)}%`,
-                  }}
-                  title={`${entry.day} de ${dashboard.period.label}: ${formatMinor(entry.sales_minor)}`}
-                />
+          <div className="chart-plot">
+            <div className="chart__axis" aria-hidden="true">
+              {axis.ticks.map((tick) => (
+                <span key={tick}>{formatMinor(tick)}</span>
+              ))}
+            </div>
+            <div className="chart-plot__main">
+              <div
+                className="chart"
+                role="img"
+                aria-label={`Ventas diarias de ${dashboard.period.label}. El eje vertical es el monto y el horizontal es el día.`}
+              >
+                {dashboard.daily_sales.map((entry) => {
+                  const orders =
+                    entry.order_count === 1 ? "1 pedido" : `${entry.order_count} pedidos`;
+                  const tip = `${entry.day} de ${dashboard.period.label}: ${formatMinor(entry.sales_minor)}, ${orders}`;
+                  const height =
+                    entry.sales_minor <= 0 || axis.ceiling <= 0
+                      ? 2
+                      : Math.max(4, (entry.sales_minor / axis.ceiling) * 100);
+                  return (
+                    <button key={entry.day} type="button" className="chart__col" aria-label={tip}>
+                      <span
+                        className={`chart__bar ${entry.sales_minor === max && max > 0 ? "chart__bar--max" : ""}`.trim()}
+                        style={{ height: `${height}%` }}
+                      />
+                      <span className="chart__tip">{tip}</span>
+                    </button>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-          <div className="chart__labels" aria-hidden="true">
-            {chartLabels.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
+              <div className="chart__labels" aria-hidden="true">
+                {chartLabels.map((label) => (
+                  <span key={label}>{label}</span>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel dashboard__attention">
           <div className="panel__header">
             <h2>Necesita atención</h2>
           </div>
@@ -222,7 +257,7 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel dashboard__pending">
           <div className="panel__header">
             <h2>Pedidos pendientes</h2>
             <Button size="sm" variant="secondary" onClick={() => onNavigate("Pedidos")}>
@@ -266,7 +301,7 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel dashboard__activity">
           <div className="panel__header">
             <h2>Actividad reciente</h2>
           </div>
@@ -293,19 +328,6 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
           )}
         </section>
       </div>
-
-      {dashboard.opportunities.map((opportunity) => (
-        <section className="opportunity" key={opportunity.key}>
-          <span>
-            {opportunity.count}{" "}
-            {opportunity.count === 1 ? "cliente valioso lleva" : "clientes valiosos llevan"} +6
-            meses sin comprar
-          </span>
-          <Button size="sm" variant="secondary" onClick={() => onNavigate(opportunity.target)}>
-            Ver clientes
-          </Button>
-        </section>
-      ))}
     </div>
   );
 }

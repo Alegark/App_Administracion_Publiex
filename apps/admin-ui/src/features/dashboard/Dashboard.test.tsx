@@ -60,6 +60,9 @@ describe("DashboardView", () => {
     expect(html).toContain("#00001 · Cliente");
     expect(html).toContain("$45.00");
     expect(html).toContain("Pago de $78.00 registrado");
+    expect(html).toContain("chart__axis");
+    expect(html).toContain("$150.00");
+    expect(html).toContain("$0.00");
   });
 
   it("marca el eje mensual cada siete días y conserva el último día del mes", () => {
@@ -140,15 +143,9 @@ describe("DashboardView", () => {
 
     await act(async () => buttonByLabel("Nuevo pedido")?.click());
     await act(async () => buttonByLabel("Nueva cotización")?.click());
-    await act(async () => buttonByLabel("Ver clientes")?.click());
     await act(async () => buttonByLabel("Ver pedido")?.click());
 
-    expect(onNavigate.mock.calls).toEqual([
-      ["Nuevo pedido"],
-      ["Nueva cotizacion"],
-      ["Clientes"],
-      ["Pedidos"],
-    ]);
+    expect(onNavigate.mock.calls).toEqual([["Nuevo pedido"], ["Nueva cotizacion"], ["Pedidos"]]);
     root.unmount();
   });
 });
