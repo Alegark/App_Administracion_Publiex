@@ -122,7 +122,7 @@ describe("DashboardView", () => {
     expect(html).not.toContain("Marcar hecho");
   });
 
-  it("envía cada acción rápida a su destino sin ejecutar mutaciones", async () => {
+  it("abre el pedido desde la lista y no muestra altas en el resumen", async () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -141,11 +141,11 @@ describe("DashboardView", () => {
         (button) => button.textContent?.trim() === label,
       );
 
-    await act(async () => buttonByLabel("Nuevo pedido")?.click());
-    await act(async () => buttonByLabel("Nueva cotización")?.click());
+    expect(buttonByLabel("Nuevo pedido")).toBeUndefined();
+    expect(buttonByLabel("Nueva cotización")).toBeUndefined();
     await act(async () => buttonByLabel("Ver pedido")?.click());
 
-    expect(onNavigate.mock.calls).toEqual([["Nuevo pedido"], ["Nueva cotizacion"], ["Pedidos"]]);
+    expect(onNavigate.mock.calls).toEqual([["Pedidos"]]);
     root.unmount();
   });
 });

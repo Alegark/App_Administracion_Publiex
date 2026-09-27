@@ -121,13 +121,6 @@
   font-size: 0.85rem;
 }
 
-.dashboard__quick {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-
 .dashboard__grid {
   display: grid;
   grid-template-columns: 1.7fr 1fr;
@@ -411,27 +404,6 @@
   }
 }
 
-@media (min-width: 901px) {
-  .dashboard {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .dashboard__heading {
-    grid-column: 1;
-    align-self: end;
-  }
-
-  .dashboard__quick {
-    grid-column: 2;
-    align-self: end;
-  }
-
-  .metrics,
-  .dashboard__grid {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 900px) {
   .panel__header {
     align-items: center;
@@ -446,13 +418,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .dashboard__quick {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    justify-content: stretch;
-    gap: var(--space-3);
   }
 
   .dashboard__grid {
@@ -474,10 +439,6 @@
 
   .dashboard__chart {
     order: 4;
-  }
-
-  .dashboard__quick .publiex-button {
-    min-height: 44px;
   }
 
   .chart,
