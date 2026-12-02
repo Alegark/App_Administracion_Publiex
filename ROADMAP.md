@@ -32,7 +32,7 @@
 ## Reglas de ejecución
 
 - [ ] Leer `AGENTS.md`, `README.md`, las secciones relevantes de `SPECS.md` y
-  `STYLE.md` antes de actuar.
+  `docs/STYLE.md` antes de actuar.
 - [ ] Trabajar por cortes verticales pequeños: contrato → esquema → API → UI →
   tests → verificación.
 - [ ] Presentar cambio, impacto, alternativas, riesgos, verificación y rollback
@@ -973,8 +973,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   14 pruebas nuevas y 355 en el pipeline completo; formato, typecheck, build,
   estructura y escaneo de bundle quedan en verde. El warning de lint restante
   es preexistente en `CustomerDetailPage.tsx`. Evidencia en
-  `docs/payments-f5b2a/F5-B2a-results.md`; diff en
-  `docs/payments-f5b2a/F5-B2a-diff.md`.
+  `docs/archive/payments-f5b2a/F5-B2a-results.md`; diff en
+  `docs/archive/payments-f5b2a/F5-B2a-diff.md`.
 
 - [x] Corte local F5-B2b verificado el 2026-08-26: rutas HTTP privadas de
   métodos activos, listado por pedido, snapshot de saldo y alta idempotente de
@@ -982,8 +982,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   Pasan 20 pruebas del Worker, 5 del cliente API y 366 en el pipeline completo;
   lint, formato, typecheck, estructura, build con Wrangler dry-run y escaneo de
   bundle quedan en verde. No incluye UI, recibo, PDF ni despliegue. Evidencia en
-  `docs/payments-f5b2b/F5-B2b-results.md`; diff en
-  `docs/payments-f5b2b/F5-B2b-diff.md`.
+  `docs/archive/payments-f5b2b/F5-B2b-results.md`; diff en
+  `docs/archive/payments-f5b2b/F5-B2b-diff.md`.
 
 - [x] Corte local F5-B2c verificado el 2026-08-26: integración de métodos,
   pagos por pedido y saldo en el detalle; panel responsive, registro USD/VES con
@@ -994,8 +994,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   formato, typecheck, estructura, build con Wrangler dry-run, preview HTTP y
   escaneo de bundle en verde. `PaymentsPage` global conserva fixtures porque
   todavía no existe su endpoint de listado.
-  Evidencia en `docs/payments-f5b2c/F5-B2c-results.md`; diff en
-  `docs/payments-f5b2c/F5-B2c-diff.md`.
+  Evidencia en `docs/archive/payments-f5b2c/F5-B2c-results.md`; diff en
+  `docs/archive/payments-f5b2c/F5-B2c-diff.md`.
 
 - [x] Corte local F5-B2d verificado el 2026-08-26: contrato y validadores del
   listado global privado de Pagos, filtros server-side por moneda/método/fechas,
@@ -1007,8 +1007,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   verde. La UI local no presenta overflow horizontal a 1280×720; el runtime
   disponible no permitió un viewport móvil programático, por lo que no se
   afirma smoke autenticado ni despliegue. Evidencia en
-  `docs/payments-f5b2d/F5-B2d-results.md`; diff en
-  `docs/payments-f5b2d/F5-B2d-diff.md`.
+  `docs/archive/payments-f5b2d/F5-B2d-results.md`; diff en
+  `docs/archive/payments-f5b2d/F5-B2d-diff.md`.
 
 - [x] Corte local F5-B2e verificado el 2026-08-26: contrato y guards estrictos
   de recibos, migración aditiva `0017_receipts`, snapshot inmutable de pedido,
@@ -1021,8 +1021,8 @@ Separar siempre **local** de **staging**: la rama de integración contiene los
   build con Wrangler dry-run y escaneo de bundle quedan en verde. El navegador
   local confirmó el shell no autenticado sin overflow a 1280×720; no se afirma
   smoke autenticado ni apertura end-to-end del preview porque la sesión local
-  no estaba validada. Evidencia en `docs/payments-f5b2e/F5-B2e-results.md`; diff
-  en `docs/payments-f5b2e/F5-B2e-diff.md`.
+  no estaba validada. Evidencia en `docs/archive/payments-f5b2e/F5-B2e-results.md`; diff
+  en `docs/archive/payments-f5b2e/F5-B2e-diff.md`.
 - [x] Smoke autenticado remoto F5-B2c/e ejecutado el 2026-09-01/02: el pedido
   sintético `00001` aceptó un pago USD completo, recalculó saldo `$0.00`, apareció
   en el listado global y filtrado por USD, y abrió el recibo con descarga PDF
@@ -1882,7 +1882,7 @@ la verificación del flujo completo.
 - **Secuencia:** implementar → verificar → revisar por navegador/código →
   corregir con el mismo implementador → comprobar → documentar.
 - **Objetivo:** resultado único y observable.
-- **Contexto:** secciones exactas de `SPECS.md`, `STYLE.md` y archivos relevantes.
+- **Contexto:** secciones exactas de `SPECS.md`, `docs/STYLE.md` y archivos relevantes.
 - **Dependencias:** gates previos y aprobación aplicable.
 - **Archivos/servicios permitidos:** alcance explícito.
 - **Acceptance criteria:** checklist verificable.
@@ -2185,8 +2185,8 @@ preview; F5-B2f-PDF añadió la generación local A4 descargable de recibos y
 F5-B2g-PDF hizo lo mismo para presupuestos, ambos paginados y con nombre
 seguro a partir del snapshot. F5-B2i facilitó el compartir manual de presupuesto
 y recibo por WhatsApp con compartir nativo o fallback de descarga y chat
-prellenado, sin persistencia ni API. Evidencia en `docs/payments-f5b2a/`, `docs/payments-f5b2b/`,
-`docs/payments-f5b2c/`, `docs/payments-f5b2d/` y `docs/payments-f5b2e/`, además de
+prellenado, sin persistencia ni API. Evidencia en `docs/archive/payments-f5b2a/`, `docs/archive/payments-f5b2b/`,
+`docs/archive/payments-f5b2c/`, `docs/archive/payments-f5b2d/` y `docs/archive/payments-f5b2e/`, además de
 `docs/verification/2026-08-31-f5b2g-quote-pdf-local.md` y
 `docs/verification/2026-09-02-f5b2i-whatsapp-document-share-local.md`.
 

@@ -41,7 +41,7 @@ Rama: `codex/ret-a2-quote-visibility-retention`
 - `apps/admin-ui/src/features/settings/SettingsPage.tsx`: copy de plazo total,
   aviso previo y estado suspendido.
 - `apps/api-worker/turso/migrations/0043_quote_retention_total_period.sql`.
-- `SPECS.md`, `STYLE.md`, `ROADMAP.md` y
+- `SPECS.md`, `docs/STYLE.md`, `ROADMAP.md` y
   `docs/decisions/0023-closed-quote-retention.md`.
 
 ## Verificación

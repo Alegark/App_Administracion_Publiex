@@ -9,7 +9,7 @@ Convertir el repositorio web/Supabase actual y sus artefactos en evidencia verif
 ## Contexto requerido
 
 - `SPECS.md`: secciones 10.2, 24–28, 43–46 y 48.
-- `STYLE.md`: secciones 1–4, 32–36, 50, 57–58.
+- `docs/STYLE.md`: secciones 1–4, 32–36, 50, 57–58.
 - `docs/data/PRODUCT_CATALOG_MODEL.md`: mapping ya verificado del XLSX.
 - Repositorio: `https://github.com/Alegark/CatalogoPubliex`.
 - Rama baseline: `agent/publish-catalog-updates`; no usar `main` como fuente funcional actual.
@@ -50,7 +50,7 @@ Convertir el repositorio web/Supabase actual y sus artefactos en evidencia verif
 - `docs/spikes/current-publiex-audit.md`
 - `docs/spikes/current-supabase-inventory.md`
 - `docs/decisions/`
-- Ajustes pequeños y justificados a `README.md`, `ROADMAP.md`, `SPECS.md` o `STYLE.md`.
+- Ajustes pequeños y justificados a `README.md`, `ROADMAP.md`, `SPECS.md` o `docs/STYLE.md`.
 
 ## Fuera de alcance
 

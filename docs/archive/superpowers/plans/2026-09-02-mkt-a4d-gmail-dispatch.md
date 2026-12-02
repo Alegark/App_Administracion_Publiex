@@ -64,7 +64,7 @@ el repositorio público, Vercel, producción ni secretos reales.
 - Repositorio/API: consentimiento, claim atómico, idempotencia, presupuesto,
   pausa, fila atascada y `unknown_outcome` sin duplicado.
 - Cliente/UI: confirmación con conteo, pausa, estados aceptado/desconocido y
-  accesibilidad/responsive siguiendo `STYLE.md`.
+  accesibilidad/responsive siguiendo `docs/STYLE.md`.
 - `pnpm check` completo antes de cada corte Git; no se despliega ni se ejecuta
   una smoke Gmail real en este plan.
 

@@ -2,7 +2,7 @@
 
 > Estado: especificación maestra para diseño visual y prototipado.  
 > Plataforma: dos aplicaciones web/PWA coordinadas: administrativo privado y catálogo público, cada una responsive para escritorio, tablet y móvil.
-> Fuentes de verdad: `SPECS.md` para reglas funcionales, `STYLE.md` para identidad y UX, `ROADMAP.md` para implementación.  
+> Fuentes de verdad: `SPECS.md` para reglas funcionales, `docs/STYLE.md` para identidad y UX, `ROADMAP.md` para implementación.
 > Uso: entregar este archivo completo a Figma, Lovable, Base44, v0 u otra herramienta de diseño.  
 > Importante: este documento describe pantallas e interacción; no sustituye contratos técnicos ni autoriza funciones fuera de V1.
 

@@ -22,9 +22,9 @@ trae y clasifica cambios: nunca escribe silenciosamente en `customers`.
 **Tecnología:** TypeScript, React 19, Cloudflare Workers/Wrangler, Turso/libSQL,
 Google People API por HTTPS, OAuth 2.0 con acceso offline y Web Crypto AES-GCM.
 
-**Especificación:** `SPECS.md` §9 Clientes; `STYLE.md` §§29–30 y 45–48;
+**Especificación:** `SPECS.md` §9 Clientes; `docs/STYLE.md` §§29–30 y 45–48;
 `ROADMAP.md` §Estado vigente y siguiente corte; antecedente histórico
-`docs/superpowers/plans/2026-09-10-web-quotes-google-contacts.md`.
+`docs/archive/superpowers/plans/2026-09-10-web-quotes-google-contacts.md`.
 
 ## Restricciones globales
 
@@ -387,7 +387,7 @@ sin comprimir nombres o teléfonos.
 
 ### GC-A1 — Contrato, seguridad y OAuth
 
-**Archivos:** `SPECS.md`, `STYLE.md`, `ROADMAP.md`, nueva ADR, contrato/tests,
+**Archivos:** `SPECS.md`, `docs/STYLE.md`, `ROADMAP.md`, nueva ADR, contrato/tests,
 migración aditiva, `internal-auth.ts`, OAuth/provider/tests, rutas en `index.ts`,
 tipos de env y Settings de conexión.
 

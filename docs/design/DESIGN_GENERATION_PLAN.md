@@ -3,7 +3,7 @@
 > Propósito: construir en una aplicación de diseño el proyecto visual completo de Publiex, incluyendo sistema de componentes, pantallas, estados, responsive y prototipos, antes de trasladarlo al repositorio de desarrollo.  
 > Especificación detallada: `docs/design/UI_UX_BLUEPRINT.md`.  
 > Reglas funcionales: `SPECS.md`.  
-> Identidad y UX: `STYLE.md`.  
+> Identidad y UX: `docs/STYLE.md`.
 > Este archivo ordena el trabajo; no duplica la descripción completa de cada pantalla.
 
 ---
@@ -44,7 +44,7 @@ Entregar juntos:
 
 1. `docs/design/UI_UX_BLUEPRINT.md` — inventario y especificación visual completa.
 2. `docs/design/DESIGN_GENERATION_PLAN.md` — orden de producción y validación.
-3. `STYLE.md` — identidad, tokens y reglas UX.
+3. `docs/STYLE.md` — identidad, tokens y reglas UX.
 4. `SPECS.md` — consulta funcional cuando una interacción sea ambigua.
 5. Logo Publiex horizontal y símbolo P en formatos de alta calidad.
 6. `Presupuesto-00004.pdf` como referencia documental.

@@ -50,7 +50,7 @@ El alcance funcional anterior está decidido y no debe volver a consultarse. Que
 **Objetivo:** recibir automáticamente los productos del carrito en el administrativo y facilitar la identificación del cliente mediante una agenda sincronizada con Google.
 **Arquitectura:** conservar los dos frontends y Workers separados; Turso como fuente operativa. Captura pública limitada de solicitudes y gestión privada de cotizaciones/contactos.
 **Tecnología:** TypeScript, React, Workers, Turso y Google People API por HTTPS/OAuth.
-**Fuentes normativas:** `SPECS.md` §§3–4, 9, 11, 20, analítica y snapshots; `STYLE.md` sobre edición contextual; ADR 0011 y 0020; estado y prioridad exclusivamente en `ROADMAP.md`.
+**Fuentes normativas:** `SPECS.md` §§3–4, 9, 11, 20, analítica y snapshots; `docs/STYLE.md` sobre edición contextual; ADR 0011 y 0020; estado y prioridad exclusivamente en `ROADMAP.md`.
 **Ejecución futura:** una sola identidad Luna max según AGENTS.md, sin subagentes. Este documento contiene decisiones pendientes: no es todavía un contrato listo para implementar.
 
 ## 1. Evidencia inspeccionada

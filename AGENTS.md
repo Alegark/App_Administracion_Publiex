@@ -4,7 +4,7 @@
 
 1. El requisito explícito del dueño prevalece.
 2. `SPECS.md` define alcance, arquitectura, datos y reglas de negocio.
-3. `STYLE.md` define UX/UI y responsive.
+3. `docs/STYLE.md` define UX/UI y responsive.
 4. `ROADMAP.md` define dependencias, gates y el único estado vigente.
 5. `README.md` orienta a personas; no reemplaza el estado del roadmap.
 
@@ -103,7 +103,7 @@ Reglas de catálogo que permanecen:
   cambios de infraestructura o servicios externos.
 - Una aprobación aplica únicamente al cambio consultado.
 - La inspección de solo lectura y la documentación están permitidas.
-- Leer solo las secciones relevantes de `SPECS.md` y `STYLE.md`.
+- Leer solo las secciones relevantes de `SPECS.md` y `docs/STYLE.md`.
 - Inspeccionar patrones antes de crear archivos.
 - Implementar cortes verticales pequeños y verificables.
 - Registrar decisiones durables en `docs/decisions/`.
@@ -165,7 +165,7 @@ No leer todos los documentos por defecto. Empezar con `AGENTS.md` y la sección
 | Tipo de tarea | Lectura adicional mínima |
 |---|---|
 | Regla funcional, dominio o API | Sección relacionada de `SPECS.md` y código/tests afectados |
-| UI o responsive | Sección relacionada de `STYLE.md`, matriz del `ROADMAP.md` y componente equivalente |
+| UI o responsive | Sección relacionada de `docs/STYLE.md`, matriz del `ROADMAP.md` y componente equivalente |
 | Catálogo o migración | `docs/data/PRODUCT_CATALOG_MODEL.md` y auditoría indicada por `SPECS.md` |
 | Arquitectura o seguridad | ADR vigente y sección relacionada de `SPECS.md` |
 | Verificación de un corte | Nota más reciente de `docs/verification/` citada por `ROADMAP.md` |

@@ -17,7 +17,7 @@ reales.
 ## Contexto requerido
 
 - `SPECS.md`: secciones de autenticación, sesión y rol (a confirmar al leer).
-- `STYLE.md`: estado de servicio y sesión en la UI.
+- `docs/STYLE.md`: estado de servicio y sesión en la UI.
 - `docs/decisions/0002-online-cloudflare-turso-r2.md`.
 - `docs/spikes/online-platform-architecture.md` §6 (contrato) y §7 (auth).
 - `packages/api-contract/src/index.ts`: ya declara `SESSION_ENDPOINT`,

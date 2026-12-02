@@ -2,7 +2,7 @@
 
 - Estado: aprobada e implementada localmente; deploy y purga remota pendientes
 - Fecha: 2026-09-01
-- Relacionado con: `SPECS.md` secciones 16 y 27; `STYLE.md` secciones 50–51;
+- Relacionado con: `SPECS.md` secciones 16 y 27; `docs/STYLE.md` secciones 50–51;
   F5-B2f-PDF, F5-B2f-online y `docs/decisions/0012-media-lifecycle-cleanup.md`
 
 ## Contexto
