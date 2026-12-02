@@ -3,14 +3,14 @@
 > **Estado:** Baseline técnica/funcional V1 online  
 > **Última revisión:** 2026-09-04
 > **Propósito:** Fuente principal de verdad para planificación e implementación con múltiples modelos/agentes.  
-> **Documento visual complementario:** `STYLE.md`.
+> **Documento visual complementario:** `docs/STYLE.md`.
 
 ---
 
 ## 0. Contrato para modelos y agentes
 
 1. Este archivo define comportamiento, arquitectura, datos, alcance y reglas de negocio.
-2. `STYLE.md` define UX/UI, responsive y presentación visual.
+2. `docs/STYLE.md` define UX/UI, responsive y presentación visual.
 3. No ampliar alcance silenciosamente.
 4. Si falta una decisión, usar `TODO/DECISION` en vez de inventarla.
 5. No convertir el proyecto en POS, ERP, sistema contable ni sistema de inventario.
@@ -2142,7 +2142,7 @@ corte posterior con decisión de seguridad y pruebas remotas propias.
 
 # 34. UX funcional obligatoria
 
-Detalles visuales en `STYLE.md`.
+Detalles visuales en `docs/STYLE.md`.
 
 Reglas funcionales:
 

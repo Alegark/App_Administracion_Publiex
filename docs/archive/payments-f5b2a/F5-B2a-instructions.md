@@ -272,9 +272,9 @@ repositorio; ver `quote-repository.test.ts` como referencia.
 
 ## Entrega
 
-- Diff final en `docs/payments-f5b2a/F5-B2a-diff.md` con archivos tocados.
+- Diff final en `docs/archive/payments-f5b2a/F5-B2a-diff.md` con archivos tocados.
 - Resumen de pruebas ejecutadas y resultados en
-  `docs/payments-f5b2a/F5-B2a-results.md`.
+  `docs/archive/payments-f5b2a/F5-B2a-results.md`.
 - Lista de `TODO/DECISION` que necesiten aprobación posterior.
 - Si encuentras algo no cubierto, **detente y pregunta** en lugar de
   inventar.

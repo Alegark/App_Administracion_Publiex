@@ -3,7 +3,7 @@
 ## Alcance
 
 El corte UI-LISTS recompone los listados de Pedidos, Cotizaciones y Clientes
-con el patrón documentado en `STYLE.md`, secciones 29 y 39–44:
+con el patrón documentado en `docs/STYLE.md`, secciones 29 y 39–44:
 
 - filas compactas en escritorio, una fila rica de dos niveles en el ancho
   intermedio y tarjetas en móvil según el ancho útil del contenedor;

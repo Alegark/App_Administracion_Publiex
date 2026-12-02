@@ -7,7 +7,7 @@ Un resultado único y observable.
 ## Contexto requerido
 
 - `SPECS.md`: secciones exactas.
-- `STYLE.md`: secciones exactas si existe UI.
+- `docs/STYLE.md`: secciones exactas si existe UI.
 - Archivos fuente relevantes.
 
 ## Acceptance criteria

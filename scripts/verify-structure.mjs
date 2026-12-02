@@ -7,7 +7,7 @@ const requiredPaths = [
   "README.md",
   "ROADMAP.md",
   "SPECS.md",
-  "STYLE.md",
+  "docs/STYLE.md",
   "Cargo.toml",
   "package.json",
   "apps/admin-ui/package.json",
@@ -31,7 +31,7 @@ for (const path of requiredPaths) {
 }
 
 const agents = await readFile(resolve(root, "AGENTS.md"), "utf8");
-for (const source of ["SPECS.md", "STYLE.md", "ROADMAP.md"]) {
+for (const source of ["SPECS.md", "docs/STYLE.md", "ROADMAP.md"]) {
   if (!agents.includes(source)) {
     throw new Error(`AGENTS.md must reference ${source}`);
   }

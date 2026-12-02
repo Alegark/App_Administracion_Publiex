@@ -1,6 +1,6 @@
 # UI compartida
 
-Primitives y patrones visuales reutilizables que siguen `STYLE.md`.
+Primitives y patrones visuales reutilizables que siguen `docs/STYLE.md`.
 
 - Sin reglas de negocio.
 - Sin variantes duplicadas por modulo.
@@ -37,9 +37,9 @@ Overlays y feedback:
 ## Contrato de tokens
 
 Los estilos usan variables CSS con fallback. El consumidor define los tokens de
-`STYLE.md` en `:root`; `apps/admin-ui/src/styles/tokens.css` es la referencia.
+`docs/STYLE.md` en `:root`; `apps/admin-ui/src/styles/tokens.css` es la referencia.
 
-## Pendiente de `STYLE.md` seccion 55
+## Pendiente de `docs/STYLE.md` seccion 55
 
 Se incorporan cuando un corte vertical las necesite: `DataTable`, `RichList`,
 `DateRangePicker`, `MoneyInput`, `QuantityInput`, `ProductPicker`,

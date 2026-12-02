@@ -3,7 +3,7 @@
 - Estado: aceptada para el corte WEB-A1 local; el alcance de Banners fue
   ampliado posteriormente por WEB-A2a
 - Fecha: 2026-08-27
-- Relacionado con: `AGENTS.md`, `SPECS.md` §24, `STYLE.md` §36 y `ROADMAP.md`
+- Relacionado con: `AGENTS.md`, `SPECS.md` §24, `docs/STYLE.md` §36 y `ROADMAP.md`
 
 ## Contexto
 

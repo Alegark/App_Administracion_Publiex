@@ -1,17 +1,17 @@
 # Propuesta de distribución de listados operativos
 
 Fecha: 2026-09-10. Estado: aprobada e implementada en el corte UI-LISTS.
-El patrón implementado se documenta en STYLE.md, se verifica en
+El patrón implementado se documenta en docs/STYLE.md, se verifica en
 `docs/verification/2026-09-10-operational-lists-local.md` y no amplía el
 alcance de SPECS.md.
-Este documento presenta el diseño solicitado. No sustituye SPECS.md, STYLE.md
+Este documento presenta el diseño solicitado. No sustituye SPECS.md, docs/STYLE.md
 ni el estado y orden de trabajo de ROADMAP.md.
 
 ## Diagnóstico
 
 Se revisaron las tres capturas del dueño, AGENTS.md, README.md, el estado vigente
 de ROADMAP.md, las secciones de clientes, cotizaciones, pedidos y móvil de
-SPECS.md, las secciones 5, 14–15, 24–29, 39–44 de STYLE.md, el blueprint visual
+SPECS.md, las secciones 5, 14–15, 24–29, 39–44 de docs/STYLE.md, el blueprint visual
 y la evidencia de pedidos/cotizaciones del 2026-09-10. Se contrastaron con las
 tres páginas, sus CSS y los estilos compartidos de listados.
 
@@ -30,7 +30,7 @@ tres páginas, sus CSS y los estilos compartidos de listados.
 - La evidencia anterior documenta regresiones automatizadas responsive;
   no acredita la calidad visual de este rediseño pendiente.
 
-STYLE.md ya establece lista rica para Pedidos, híbrido para Clientes,
+docs/STYLE.md ya establece lista rica para Pedidos, híbrido para Clientes,
 recomposición móvil y densidad moderada. Se conserva la marca, tipografía,
 paleta, badges, botones y escala de espaciado vigentes.
 
@@ -119,14 +119,14 @@ el patrón de Pedido, sin inventar saldo ni controles que no correspondan.
 - Aislar estilos del patrón para no alterar automáticamente otros consumidores
   de page.css. No convertir Pagos/Informes en tarjetas por una regla global.
 - Tras implementación, verificación y revisión, actualizar las secciones 29,
-  39 y 44 de STYLE.md con el patrón aprobado y registrar evidencia y estado
+  39 y 44 de docs/STYLE.md con el patrón aprobado y registrar evidencia y estado
   donde corresponda. No crear nuevas fuentes de requisitos paralelas.
 - Sin cambios en API, contratos, esquema, cálculos, permisos ni servicios.
 
 ## Alternativas e impacto
 
 Solo aumentar gaps conserva las siete columnas y empeora el espacio disponible.
-Scroll horizontal dificulta operar desde móvil y contradice STYLE.md.
+Scroll horizontal dificulta operar desde móvil y contradice docs/STYLE.md.
 Ocultar todas las acciones añade navegación repetitiva; por eso la siguiente
 acción permanece visible. La propuesta añade un clic a Editar y operaciones
 secundarias, a cambio de filas estables y menos acciones destructivas expuestas.

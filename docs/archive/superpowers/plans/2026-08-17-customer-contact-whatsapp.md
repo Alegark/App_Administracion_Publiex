@@ -18,7 +18,7 @@
 - Use existing `Switch`, `Textarea`, `ToastProvider`, idempotency, revision, audit, and transaction patterns; add no dependency.
 - Preserve the current dirty-tree work. Do not revert edits outside the files assigned to a task.
 - Commits, pushes and deployments require separate owner approval and are not performed by this plan.
-- Acceptance source: `docs/superpowers/specs/2026-08-17-customer-contact-whatsapp-design.md` plus the governing `SPECS.md` and `STYLE.md` sections.
+- Acceptance source: `docs/archive/superpowers/specs/2026-08-17-customer-contact-whatsapp-design.md` plus the governing `SPECS.md` and `docs/STYLE.md` sections.
 
 ## File Map
 
@@ -439,7 +439,7 @@ Expected: PASS.
 **Files:**
 - Modify: `SPECS.md`
 - Modify: `ROADMAP.md`
-- Modify: `docs/superpowers/specs/2026-08-17-customer-contact-whatsapp-design.md`
+- Modify: `docs/archive/superpowers/specs/2026-08-17-customer-contact-whatsapp-design.md`
 - Create: `docs/verification/2026-08-17-f3a-customer-contact-local.md`
 
 **Interfaces:**

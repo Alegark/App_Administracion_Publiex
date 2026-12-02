@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, TypeScript, Vite/Vitest, Cloudflare Workers, Turso/libSQL, R2, contratos compartidos `@publiex/api-contract`.
 
-**Spec:** `SPECS.md`, sección 16 y sección 27; `STYLE.md`, secciones 50–51; `ROADMAP.md`, estado F5-B2f.
+**Spec:** `SPECS.md`, sección 16 y sección 27; `docs/STYLE.md`, secciones 50–51; `ROADMAP.md`, estado F5-B2f.
 
 ## Global Constraints
 
@@ -136,7 +136,7 @@ git commit -m "refactor: generate preview pdfs on demand"
 
 **Files:**
 - Modify: `SPECS.md:981-1012,1608-1639`
-- Modify: `STYLE.md:1481-1543`
+- Modify: `docs/STYLE.md:1481-1543`
 - Modify: `docs/design/UI_UX_BLUEPRINT.md:589-651`
 - Modify: `ROADMAP.md:46-55,598-606,996-997,1384-1396`
 - Create: `docs/decisions/0014-pdf-generation-on-demand.md`
@@ -152,7 +152,7 @@ Usar `rg` para localizar afirmaciones vigentes de `Guardar en documentos` y exig
 
 - [ ] **Step 2: Run check to verify it fails**
 
-Run: `rg -n "Guardar en documentos|persistencia del PDF|panel de documentos" SPECS.md STYLE.md ROADMAP.md`
+Run: `rg -n "Guardar en documentos|persistencia del PDF|panel de documentos" SPECS.md docs/STYLE.md ROADMAP.md`
 
 Expected: aparecen afirmaciones que presentan la persistencia como flujo actual.
 
@@ -162,14 +162,14 @@ Documentar que datos, snapshots e importes se conservan en Turso; el PDF se gene
 
 - [ ] **Step 4: Run check to verify it passes**
 
-Run: `rg -n "DOCUMENT_PERSISTENCE_DISABLED|bajo demanda|artefactos históricos|Guardar en documentos" SPECS.md STYLE.md ROADMAP.md docs/decisions/0014-pdf-generation-on-demand.md docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md`
+Run: `rg -n "DOCUMENT_PERSISTENCE_DISABLED|bajo demanda|artefactos históricos|Guardar en documentos" SPECS.md docs/STYLE.md ROADMAP.md docs/decisions/0014-pdf-generation-on-demand.md docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md`
 
 Expected: el flujo vigente habla de generación bajo demanda y las menciones de persistencia quedan explícitamente históricas o de compatibilidad.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add SPECS.md STYLE.md ROADMAP.md docs/decisions/0014-pdf-generation-on-demand.md docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md
+git add SPECS.md docs/STYLE.md ROADMAP.md docs/decisions/0014-pdf-generation-on-demand.md docs/verification/2026-09-01-f5b2f-pdf-on-demand-local.md
 git commit -m "docs: decide on-demand pdf generation"
 ```
 

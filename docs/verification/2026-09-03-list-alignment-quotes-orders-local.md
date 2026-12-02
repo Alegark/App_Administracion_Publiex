@@ -19,7 +19,7 @@ Archivos:
 - `apps/admin-ui/src/features/quotes/quotes.css`
 - `apps/admin-ui/src/features/orders/OrdersPage.tsx`
 - `apps/admin-ui/src/features/orders/orders.css`
-- `STYLE.md`
+- `docs/STYLE.md`
 
 ## Verificación ejecutada
 

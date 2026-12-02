@@ -46,7 +46,7 @@ staging, producción, la web pública, Supabase, R2 ni proveedores externos.
 | `pnpm.cmd check` | OK; 530 pruebas, build Vite, Wrangler dry-run y escaneo de bundle |
 
 La revisión de estilos confirma que los estados nuevos usan los tokens y
-patrones de `STYLE.md`, con filas apiladas y botones táctiles en móvil. No se
+patrones de `docs/STYLE.md`, con filas apiladas y botones táctiles en móvil. No se
 declara un smoke visual autenticado: este corte aún no ejecuta automatización de
 navegador ni despliegue remoto.
 

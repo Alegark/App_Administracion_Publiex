@@ -12,7 +12,7 @@ secuencias, auditoría y clientes, atravesando core -> SQLite -> API -> UI.
 ## Contexto requerido
 
 - `SPECS.md`: §§7–9, 17, 32–34, 41–42.
-- `STYLE.md`: §§16, 29–31, 39–49.
+- `docs/STYLE.md`: §§16, 29–31, 39–49.
 - `docs/architecture/operational-data-contracts.md`: §§1–4, 8, 11, 14–16.
 - `docs/decisions/0001-operational-data-contracts.md`.
 - `crates/publiex-db/migrations/0001_catalog.sql` como patrón de portabilidad.
