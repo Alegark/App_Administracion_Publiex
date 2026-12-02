@@ -61,6 +61,12 @@
 
 ## Estado vigente y siguiente corte
 
+- [x] Dashboard sin atajos y secuencias apiladas (2026-09-27, staging): el
+  resumen ya no muestra «Nuevo pedido» ni «Nueva cotización». Cada secuencia
+  apila prefijo, próximo número y relleno. Versión
+  `1630197d-75e9-493e-b34e-4798a3c02d6f`, commit `dd6268b`. Evidencia:
+  [`docs/verification/2026-09-27-dashboard-sequences-visual.md`](docs/verification/2026-09-27-dashboard-sequences-visual.md).
+
 - [x] Dashboard en el menú y resumen visual (2026-09-25, local): el sidebar
   lista «Dashboard» antes de Operación. El resumen usa cuatro tarjetas, con
   Ventas del mes en azul invertido, gráfico con eje vertical de monto y eje

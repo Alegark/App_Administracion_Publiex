@@ -179,13 +179,6 @@ export function DashboardView({ dashboard, onNavigate }: DashboardViewProps) {
         </article>
       </section>
 
-      <div className="dashboard__quick" aria-label="Acciones rápidas">
-        <Button onClick={() => onNavigate("Nuevo pedido")}>Nuevo pedido</Button>
-        <Button variant="secondary" onClick={() => onNavigate("Nueva cotizacion")}>
-          Nueva cotización
-        </Button>
-      </div>
-
       <div className="dashboard__grid">
         <section className="panel dashboard__chart">
           <div className="panel__header">
